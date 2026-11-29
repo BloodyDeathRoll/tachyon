@@ -490,7 +490,11 @@ async function linkTap(req: Request, env: Env, client: string, now: number): Pro
   const row = await env.DB.prepare("SELECT json_extract(grants, '$.bio_link.public_url') AS url FROM clients WHERE id = ?").bind(client).first<{ url: string | null }>();
   if (!row?.url || !row.url.startsWith("https://")) throw new HttpError(404, "not found");
   if (req.method === "GET" && !LINK_BOTS.test(req.headers.get("User-Agent") ?? "")) {
-    await env.DB.prepare("INSERT INTO link_taps (client, at) VALUES (?, ?)").bind(client, new Date(now).toISOString()).run();
+    try {
+      await env.DB.prepare("INSERT INTO link_taps (client, at) VALUES (?, ?)").bind(client, new Date(now).toISOString()).run();
+    } catch (e) {
+      console.error("link tap", e); // a lost count, never a dead bio link
+    }
   }
   return new Response(null, { status: 302, headers: { Location: row.url, "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
 }
