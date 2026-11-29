@@ -64,6 +64,12 @@ CREATE TABLE IF NOT EXISTS view_gains (
   gain   INTEGER NOT NULL,
   PRIMARY KEY (client, hour)
 );
+-- One row per tap on the bio link (GET /l/<client>, src/index.ts): the Graph API has no metric for it.
+CREATE TABLE IF NOT EXISTS link_taps (
+  client TEXT NOT NULL,
+  at     TEXT NOT NULL                   -- ISO UTC
+);
+CREATE INDEX IF NOT EXISTS link_taps_client_at ON link_taps (client, at);
 CREATE TABLE IF NOT EXISTS experiments (
   client           TEXT NOT NULL,
   id               TEXT NOT NULL,

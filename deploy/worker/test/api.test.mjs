@@ -158,6 +158,21 @@ test("media: a video uploads under a random key, a replacement deletes the old o
   assert.equal((await put(1, "w45-2", "cover")).status, 200); // a cover may change after publish
 });
 
+test("/l/<client> counts a bio-link tap and sends it on to the client's redirect", async () => {
+  const taps = async () => (await env.DB.prepare("SELECT count(*) AS n FROM link_taps WHERE client = 'rosa'").first()).n;
+  assert.equal((await call("GET", "/l/rosa")).status, 404); // no bio_link grant yet
+  await env.DB.prepare("UPDATE clients SET grants = ? WHERE id = 'rosa'").bind(JSON.stringify({ bio_link: { public_url: "https://rosa.surf/ig" } })).run();
+  const r = await mf.dispatchFetch("http://t/l/rosa", { redirect: "manual", headers: { "User-Agent": "Mozilla/5.0 Instagram 300.0" } });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("Location"), "https://rosa.surf/ig");
+  assert.equal(await taps(), 1);
+  await mf.dispatchFetch("http://t/l/rosa", { redirect: "manual", headers: { "User-Agent": "facebookexternalhit/1.1" } }); // a link preview
+  await mf.dispatchFetch("http://t/l/rosa", { method: "HEAD", redirect: "manual" });
+  assert.equal(await taps(), 1);
+  assert.equal((await call("GET", "/l/nobody")).status, 404);
+  await env.DB.prepare("UPDATE clients SET grants = '{}' WHERE id = 'rosa'").run();
+});
+
 test("/ig/<key> serves a waiting video without sign-in, and nothing else", async () => {
   const bytes = new TextEncoder().encode("0123456789");
   const up = await call("PUT", "/api/media/rosa/w45-1/video", { as: 1, raw: bytes, headers: { "Content-Length": "10" } });

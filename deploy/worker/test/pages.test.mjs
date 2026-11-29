@@ -134,6 +134,14 @@ test("the overview lists a video under its state; the filter runs in the page", 
   assert.doesNotMatch(r.text, /Acme/); // alice is no member of acme: the switcher lists rosa alone
 });
 
+test("the overview's Link taps tile counts the bio link's taps of the last 7 days", async () => {
+  const at = (days) => new Date(Date.now() - days * 86400_000).toISOString();
+  await env.DB.prepare("INSERT INTO link_taps (client, at) VALUES ('rosa', ?), ('rosa', ?), ('rosa', ?), ('acme', ?)").bind(at(1), at(6), at(8), at(1)).run();
+  const r = await call("GET", "/rosa");
+  assert.match(r.text, /<span>Link taps<\/span><strong>2<\/strong>/);
+  await env.DB.prepare("DELETE FROM link_taps").run();
+});
+
 test("the video page: the caption, the R2 player until publish, the permalink after", async () => {
   const r = await call("GET", "/rosa/v/a1");
   assert.equal(r.status, 200);

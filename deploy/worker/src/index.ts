@@ -9,6 +9,8 @@
 //   GET  /app                                      -> 302 to the user's first client's overview
 //   GET  /<client>, /<client>/v/<slot>[/byhand|/qa], POST /<client>/v/<slot>/<action>   src/pages/
 //   GET  /m/<client>/<slot>/video | cover          -> the file, for the pages' player (cookie ok)
+//   GET  /l/<client>                               -> 302 to grants.bio_link.public_url, public: the
+//                                                     bio link; each tap is a link_taps row
 //   GET  /me                                       -> {profile, admin, clients}
 //   POST /auth/logout                              -> {ok}      revokes every session
 //   POST /api/hosts    {id, name, clients, caps}   -> {clients} a PC registers; clients it is
@@ -481,6 +483,18 @@ async function serve(req: Request, bucket: R2Bucket, key: string, type: string):
   return new Response(obj.body, { status: 200, headers: { ...headers, "Content-Length": String(obj.size) } });
 }
 
+// GET /l/<client>, no sign-in: the link in the Instagram bio. Records the tap (Instagram's API
+// has no bio-link metric), then sends the visitor on to the client's own redirect.
+const LINK_BOTS = /bot|crawl|spider|facebookexternalhit|preview/i; // link previews are not taps
+async function linkTap(req: Request, env: Env, client: string, now: number): Promise<Response> {
+  const row = await env.DB.prepare("SELECT json_extract(grants, '$.bio_link.public_url') AS url FROM clients WHERE id = ?").bind(client).first<{ url: string | null }>();
+  if (!row?.url || !row.url.startsWith("https://")) throw new HttpError(404, "not found");
+  if (req.method === "GET" && !LINK_BOTS.test(req.headers.get("User-Agent") ?? "")) {
+    await env.DB.prepare("INSERT INTO link_taps (client, at) VALUES (?, ?)").bind(client, new Date(now).toISOString()).run();
+  }
+  return new Response(null, { status: 302, headers: { Location: row.url, "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+}
+
 // GET /ig/<client>/<slot>/<random>.mp4, no sign-in: the address Instagram fetches the video from
 // (publish.ts, MEDIA_PUBLIC_URL). The key's 128 random bits are the only secret, and only a video
 // still waiting to publish is served: once published the file is deleted, and a replaced one has
@@ -606,6 +620,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (path === "/connect/callback" && req.method === "GET") return callback(env, url, now);
   if (path === "/connect/pick" && req.method === "POST") return pick(env, await req.formData(), now);
   if (path.startsWith("/ig/") && (req.method === "GET" || req.method === "HEAD")) return publicVideo(req, env, path.slice(4));
+  if (/^\/l\/[\w-]{1,64}$/.test(path) && (req.method === "GET" || req.method === "HEAD")) return linkTap(req, env, path.slice(3), now);
 
   const p = path.split("/").slice(1);
   let user: UserRow;
