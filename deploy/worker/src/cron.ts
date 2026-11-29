@@ -78,7 +78,7 @@ function nextAutoAt(now: number): number {
 
 // the measuring check reads ~300 D1 rows; every minute that is ~450k of the free tier's 5M a day.
 // Every 5th minute still takes each hourly row and each window within minutes of its time.
-export const INSIGHTS_EVERY = 5;
+export const INSIGHTS_EVERY = 5; // insights.ts REREAD_MS sits just under it: change the two together
 
 export async function tick(raw: CronEnv, now: number, fetcher: Fetcher = fetch, budget = new Budget()): Promise<Json> {
   const env: CronEnv = { ...raw, DB: countedDB(raw.DB, budget), MEDIA: countedR2(raw.MEDIA, budget) };

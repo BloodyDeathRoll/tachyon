@@ -21,6 +21,9 @@ export const ACCOUNT_METRICS = ["views", "reach", "accounts_engaged", "total_int
 export const HOURLY_DAYS = 30; // an hourly views history for videos published in the last 30 days
 export const PER_MINUTE = 6; // media snapshots per minute at most; the subrequest budget may stop it sooner
 export const MEDIA_COST = 6; // four Graph calls, the meta read, the row
+export const HOURLY_COST = 3; // one Graph call (no optional metrics: the hourly rows show views and reach), the previous row, the row
+export const FRESH_MS = 48 * 3600_000; // a video this young is read on every measuring run, not once an hour: its views climb fastest
+export const REREAD_MS = 4 * 60_000; // just under cron.ts INSIGHTS_EVERY (5 minutes): one re-read per run, never two in a row; change the two together
 export const ACCOUNT_COST = 4;
 
 export type Work = { kind: "media"; slot: string; window: string } | { kind: "hourly"; slot: string } | { kind: "account" } | { kind: "account7d" };
@@ -70,13 +73,13 @@ export async function due(c: Ctx, now: number, all?: PostRow[]): Promise<Work[]>
     (await db.prepare("SELECT post_id || '|' || window AS k FROM metric_snapshots WHERE client = ? AND source = 'ig_media' AND window IN ('24h', '72h', '7d')").bind(c.client).all<{ k: string }>()).results.map((r) => r.k),
   );
   const hour = hourKey(now);
-  const hourly = new Set((await db.prepare("SELECT post_id FROM metric_snapshots WHERE client = ? AND source = 'ig_media' AND window = ?").bind(c.client, hour).all<{ post_id: string }>()).results.map((r) => r.post_id));
+  const hourly = new Map((await db.prepare("SELECT post_id, collected_at FROM metric_snapshots WHERE client = ? AND source = 'ig_media' AND window = ?").bind(c.client, hour).all<{ post_id: string; collected_at: string }>()).results.map((r) => [r.post_id, parse(r.collected_at)]));
   const windows: Work[] = [];
   const hours: Work[] = [];
   for (const p of live) {
     const pub = parse(p.published_at);
     for (const [w, delta] of Object.entries(WINDOWS)) if (!have.has(`${p.slot_id}|${w}`) && now >= pub + delta) windows.push({ kind: "media", slot: p.slot_id, window: w });
-    if (now - pub <= HOURLY_DAYS * 24 * 3600_000 && !hourly.has(p.slot_id)) hours.push({ kind: "hourly", slot: p.slot_id });
+    if (now - pub <= HOURLY_DAYS * 24 * 3600_000 && (!hourly.has(p.slot_id) || (now - pub <= FRESH_MS && now - hourly.get(p.slot_id)! >= REREAD_MS))) hours.push({ kind: "hourly", slot: p.slot_id });
   }
   const out: Work[] = [...windows, ...hours];
   const today = new Date(now).toISOString().slice(0, 10);
@@ -100,12 +103,12 @@ async function one(c: Ctx, graph: Graph, igUserId: string, w: Work, bySlot: Map<
   if (w.kind === "media" || w.kind === "hourly") {
     const p = bySlot.get(w.slot);
     if (!p) return;
-    const m = await fetchMedia(graph, p.ig_media_id);
     if (w.kind === "media") {
+      const m = await fetchMedia(graph, p.ig_media_id);
       await addSnapshot(c, w.slot, "ig_media", w.window, { ...m, _derived: derived(m, await duration(c, w.slot)) });
       if (w.window === "7d" && p.state === "MEASURING") await setState(c, w.slot, "ANALYZED", null, {});
     } else {
-      await addSnapshot(c, w.slot, "ig_media", hourKey(c.now), m);
+      await addSnapshot(c, w.slot, "ig_media", hourKey(c.now), await graph.mediaInsights(p.ig_media_id, MEDIA_METRICS)); // re-read within the hour: the row is replaced, view_gains gets the rise
     }
     return;
   }
@@ -164,12 +167,14 @@ export async function step(
   const all = await posts(c, null); // once a minute, shared by every step below
   const bySlot = new Map(all.filter((p) => p.ig_media_id).map((p) => [p.slot_id, { ig_media_id: String(p.ig_media_id), state: p.state }]));
   const work = await due(c, now, all);
-  const media = work.filter((w) => w.kind === "media" || w.kind === "hourly").slice(0, PER_MINUTE);
+  const cost = (w: Work) => (w.kind === "hourly" ? HOURLY_COST : MEDIA_COST);
+  let cap = PER_MINUTE * MEDIA_COST; // a minute's media share: PER_MINUTE full snapshots, or twice as many hourly rows
+  const media = work.filter((w) => (w.kind === "media" || w.kind === "hourly") && (cap -= cost(w)) >= 0);
   const account = work.filter((w) => w.kind === "account" || w.kind === "account7d");
   const reserve = account.length * ACCOUNT_COST; // kept back for the account rows: live videos alone can fill the budget every minute
   for (const w of [...media, ...account]) {
     const isMedia = w.kind === "media" || w.kind === "hourly";
-    if (!budget.has(isMedia ? MEDIA_COST + reserve : ACCOUNT_COST)) {
+    if (!budget.has(isMedia ? cost(w) + reserve : ACCOUNT_COST)) {
       if (log.at(-1) !== "budget") log.push("budget");
       if (isMedia) continue;
       break;
