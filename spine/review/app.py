@@ -678,7 +678,7 @@ details.cust input{border:1px solid #d1d5db;border-radius:9px;padding:10px 12px;
 .maincol .perf{margin-bottom:28px}
 .perfin{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:36px;align-items:stretch}
 .perfin>div:first-child{display:flex;flex-direction:column}.perfin>div:first-child .stats{margin:auto 0}   /* numbers centred against the graph */
-.perf .stats{grid-template-columns:repeat(4,minmax(0,1fr));padding:0;border-bottom:0}
+.perf .stats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:0;border-bottom:0}   /* one column per tile */
 .perf .stat{padding:0 14px;text-align:center}.perf .stat:first-child{padding-left:0}
 .perf .stat strong{font-size:44px;line-height:1.15}
 .perf .views{margin-top:0}
@@ -1329,7 +1329,6 @@ def render_overview(client: str, q: dict | None = None) -> bytes:
                 ("Views", total("views"), "last 7 days"),
                 ("Reached", total("reach"), "last 7 days"),
                 ("Followers", followers, "now" if roll and roll.get("followers_count") is not None else f"as of {datetime.fromisoformat(days[-1]['date']).strftime('%-d %b')}" if days else "no data yet"),
-                ("Link taps", total("profile_links_taps"), "last 7 days"),
             ))
         chart = views_block(client, db, None, q or {}, f"/{quote(client)}", W=600, H=170, default="hour")   # the wide column: keep text at its size
         perf = f"<section class='card perf'>{updating(client)}<div class=perfin><div><h2>Performance</h2><div class=stats>{stats}</div></div><div>{chart}</div></div>{recs_line(client, db)}</section>"
