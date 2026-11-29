@@ -23,7 +23,7 @@ export const PER_MINUTE = 6; // media snapshots per minute at most; the subreque
 export const MEDIA_COST = 6; // four Graph calls, the meta read, the row
 export const HOURLY_COST = 3; // one Graph call (no optional metrics: the hourly rows show views and reach), the previous row, the row
 export const FRESH_MS = 48 * 3600_000; // a video this young is read on every measuring run, not once an hour: its views climb fastest
-export const REREAD_MS = 4 * 60_000; // just under the cron's 5 measuring minutes: one re-read per run, never two in a row
+export const REREAD_MS = 4 * 60_000; // just under cron.ts INSIGHTS_EVERY (5 minutes): one re-read per run, never two in a row; change the two together
 export const ACCOUNT_COST = 4;
 
 export type Work = { kind: "media"; slot: string; window: string } | { kind: "hourly"; slot: string } | { kind: "account" } | { kind: "account7d" };
