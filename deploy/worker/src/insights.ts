@@ -166,9 +166,12 @@ export async function step(
   const work = await due(c, now, all);
   const media = work.filter((w) => w.kind === "media" || w.kind === "hourly").slice(0, PER_MINUTE);
   const account = work.filter((w) => w.kind === "account" || w.kind === "account7d");
+  const reserve = account.length * ACCOUNT_COST; // kept back for the account rows: live videos alone can fill the budget every minute
   for (const w of [...media, ...account]) {
-    if (!budget.has(w.kind === "media" || w.kind === "hourly" ? MEDIA_COST : ACCOUNT_COST)) {
-      log.push("budget");
+    const isMedia = w.kind === "media" || w.kind === "hourly";
+    if (!budget.has(isMedia ? MEDIA_COST + reserve : ACCOUNT_COST)) {
+      if (log.at(-1) !== "budget") log.push("budget");
+      if (isMedia) continue;
       break;
     }
     try {
