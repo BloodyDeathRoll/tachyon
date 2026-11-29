@@ -276,3 +276,15 @@ test("the newest video is measured first, whatever its place in the schedule", a
   const hours = (await due(ctx(), T0)).filter((w) => w.kind === "hourly" && ["p1", "p2"].includes(w.slot)).map((w) => w.slot);
   assert.deepEqual(hours, ["p2", "p1"]);
 });
+
+test("a minute too tight for a video still takes the account rows: the overview tiles never go stale behind the videos", async () => {
+  const later = T0 + 3600_000; // the next hour: every live video's hourly row and the rolling 7-day row are due
+  const work = await due(ctx(later), later);
+  assert.ok(work.some((w) => w.kind === "hourly"));
+  assert.deepEqual(work.filter((w) => w.kind === "account" || w.kind === "account7d").map((w) => w.kind), ["account7d"]);
+  script.push({ body: { data: [insight("views", 700)] } }, { body: { followers_count: 40 } });
+  assert.deepEqual(await step(env, await rosa(), "tok", later, fetcher, new Budget(9)), ["budget", "account7d"]); // a video (6) would leave too little for the row (4)
+  assert.equal(script.length, 0);
+  const rolling = await env.DB.prepare("SELECT metrics FROM metric_snapshots WHERE window = '7d' AND post_id IS NULL").first();
+  assert.equal(JSON.parse(rolling.metrics).as_of, iso(later));
+});
