@@ -70,7 +70,7 @@ async function accountStats(c: Ctx): Promise<string> {
   const followers = roll?.followers_count ?? last?.followers_count ?? null;
   const asOf = last && /^\d{4}-\d\d-\d\d$/.test(String(last.date)) ? dayLabel(Date.parse(`${String(last.date)}T00:00:00Z`)) : "";
   const folNote = roll?.followers_count != null ? "now" : last ? `as of ${esc(asOf)}` : "no data yet";
-  const stats: [string, unknown, string][] = [["Views", total("views"), "last 7 days"], ["Reached", total("reach"), "last 7 days"], ["Followers", followers, folNote], ["Link taps", total("profile_links_taps"), "last 7 days"]];
+  const stats: [string, unknown, string][] = [["Views", total("views"), "last 7 days"], ["Reached", total("reach"), "last 7 days"], ["Followers", followers, folNote]];
   return stats.map(([lab, v, note]) => `<div class=stat><span>${lab}</span><strong>${num(v)}</strong><small>${note}</small></div>`).join("");
 }
 
