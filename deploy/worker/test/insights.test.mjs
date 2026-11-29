@@ -31,6 +31,7 @@ const mediaAnswers = (views, reach) => [
   { status: 400, body: { error: { code: 100, message: "not supported" } } },
   { status: 400, body: { error: { code: 100, message: "not supported" } } },
 ];
+const hourlyAnswer = (views, reach) => ({ body: { data: [insight("views", views), insight("reach", reach)] } }); // an hourly row: one call, no optional metrics
 
 before(async () => {
   ({ mf, env } = await start());
@@ -103,7 +104,7 @@ test("a minute does at most PER_MINUTE media snapshots, then the account rows; t
   const left = await due(ctx(), T0 + 60_000);
   assert.equal(left.filter((w) => w.kind === "media" || w.kind === "hourly").length, 9 - PER_MINUTE);
   assert.equal(left.filter((w) => w.kind === "account" || w.kind === "account7d").length, 0);
-  for (let i = 0; i < 9 - PER_MINUTE; i++) script.push(...mediaAnswers(1, 1));
+  script.push(...mediaAnswers(1, 1), hourlyAnswer(1, 1), hourlyAnswer(1, 1)); // c's 7d window, then a's and b's hourly rows
   await step(env, await rosa(), "tok", T0 + 60_000, fetcher);
   assert.equal(script.length, 0);
   assert.equal((await post("a")).state, "MEASURING");
@@ -112,8 +113,8 @@ test("a minute does at most PER_MINUTE media snapshots, then the account rows; t
   assert.deepEqual(await due(ctx(), T0 + 120_000), []);
   // a minute with little budget stops before the first snapshot and says so
   await env.DB.prepare("DELETE FROM metric_snapshots WHERE window = 'h:2030-03-10T10'").run();
-  assert.deepEqual(await step(env, await rosa(), "tok", T0 + 120_000, fetcher, new Budget(3)), ["budget"]);
-  for (let i = 0; i < 2; i++) script.push(...mediaAnswers(1, 1));
+  assert.deepEqual(await step(env, await rosa(), "tok", T0 + 120_000, fetcher, new Budget(2)), ["budget"]);
+  script.push(hourlyAnswer(1, 1), hourlyAnswer(1, 1));
   await step(env, await rosa(), "tok", T0 + 120_000, fetcher);
 });
 
@@ -248,7 +249,7 @@ test("the cron minute runs pickup at :17 and insights every 5th minute, after th
   out = await tick(env, T0 + 60_000, fetcher); // :18: no measuring minute (INSIGHTS_EVERY), so no Graph call
   assert.deepEqual(out.rosa, []);
   assert.equal(calls.length, n);
-  script.push(...mediaAnswers(1, 1), ...mediaAnswers(1, 1)); // :20, insights: the two reels pickup made want this hour's row
+  script.push(hourlyAnswer(1, 1), hourlyAnswer(1, 1)); // :20, insights: the two reels pickup made want this hour's row
   out = await tick(env, T0 + 3 * 60_000, fetcher);
   assert.deepEqual(out.rosa, ["insights w hourly", "insights 2030-w10-01 hourly"]);
   out = await tick(env, T0 + 3 * 60_000, fetcher);
@@ -283,8 +284,28 @@ test("a minute too tight for a video still takes the account rows: the overview 
   assert.ok(work.some((w) => w.kind === "hourly"));
   assert.deepEqual(work.filter((w) => w.kind === "account" || w.kind === "account7d").map((w) => w.kind), ["account7d"]);
   script.push({ body: { data: [insight("views", 700)] } }, { body: { followers_count: 40 } });
-  assert.deepEqual(await step(env, await rosa(), "tok", later, fetcher, new Budget(9)), ["budget", "account7d"]); // a video (6) would leave too little for the row (4)
+  assert.deepEqual(await step(env, await rosa(), "tok", later, fetcher, new Budget(6)), ["budget", "account7d"]); // an hourly row (3) would leave too little for the account row (4)
   assert.equal(script.length, 0);
   const rolling = await env.DB.prepare("SELECT metrics FROM metric_snapshots WHERE window = '7d' AND post_id IS NULL").first();
   assert.equal(JSON.parse(rolling.metrics).as_of, iso(later));
+});
+
+test("a video under 48 hours old is read again every measuring run, its rise counted once; an older one waits for the next hour", async () => {
+  const at = T0 + 2 * 3600_000; // 12:17: a fresh hour, nothing read yet
+  await env.DB.prepare("DELETE FROM metric_snapshots WHERE source = 'ig_media' AND window LIKE 'h:%'").run();
+  await env.DB.prepare("UPDATE posts SET state = 'REMOVED' WHERE slot_id NOT IN ('p1', 'p2')").run(); // p2: 4 hours old, p1: 20 days
+  for (const w of ["24h", "72h", "7d"]) await env.DB.prepare("INSERT INTO metric_snapshots (client, post_id, source, window, collected_at, metrics) VALUES ('rosa', 'p1', 'ig_media', ?, ?, '{}')").bind(w, iso(T0)).run(); // p1's windows done
+  const hourly = async (now) => (await due(ctx(now), now)).filter((w) => w.kind === "hourly").map((w) => w.slot);
+  assert.deepEqual(await hourly(at), ["p2", "p1"]);
+  script.push(hourlyAnswer(100, 80), hourlyAnswer(50, 40), { body: { data: [insight("views", 900)] } }, { body: { followers_count: 41 } }); // then this hour's rolling account row
+  await step(env, await rosa(), "tok", at, fetcher);
+  assert.deepEqual(await hourly(at + 60_000), []); // read a minute ago: not again yet
+  assert.deepEqual(await hourly(at + 5 * 60_000), ["p2"]); // the next measuring run: only the young one
+  script.push(hourlyAnswer(130, 95));
+  await step(env, await rosa(), "tok", at + 5 * 60_000, fetcher);
+  assert.equal(script.length, 0);
+  const rows = (await snaps("p2")).filter((s) => s.window.startsWith("h:"));
+  assert.deepEqual(rows.map((s) => JSON.parse(s.metrics).views), [130]); // the hour's row replaced, not doubled
+  const gain = await env.DB.prepare("SELECT gain FROM view_gains WHERE client = 'rosa' AND hour = ?").bind(iso(at).slice(0, 13)).first();
+  assert.equal(gain.gain, 100 + 30 + 50); // p2: 100, then the 30 more; p1: 50; each counted once
 });
