@@ -837,12 +837,6 @@ def header(client: str, title: str) -> str:
                  "<a href='https://developers.facebook.com/tools/explorer/'>Graph API Explorer</a>, "
                  "put it in ~/Projects/tachyon/.env.local as FACEBOOK_ACCESS_TOKEN, then run "
                  f"<code>python -m spine.publisher.auth exchange {ESC(client)}</code>.</div>")
-    from spine.publisher.auth import env_path, read_env
-    if date.today() >= date(2026, 11, 22) and read_env(env_path()).get("META_APP_ID") == "1497581085764373":
-        renew += ("<div class='banner'>Switch back to the original Meta app (1150072321350463). "
-                  "In Firefox, open <a href='https://developers.facebook.com/apps/'>developers.facebook.com/apps</a> "
-                  "and enter the phone code. Then generate a token for that app in "
-                  "<a href='https://developers.facebook.com/tools/explorer/'>Graph API Explorer</a>.</div>")
     return f"{stop}{renew}<h1>{ESC(title)}</h1><p class=sub>{' · '.join(bits)}</p>"
 
 
