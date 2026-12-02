@@ -16,7 +16,7 @@ enabled = true
 # Public OAuth client id of the Tachyon Google project. Empty until the account exists.
 GOOGLE_CLIENT_ID = "995691174904-eagsiav8l0iqm0d7nk29e7131qj9ggoj.apps.googleusercontent.com"
 # The Meta app (docs/CLOUDFLARE-PLAN.md, "Instagram connection"): its public id. Empty until set.
-META_APP_ID = "1497581085764373"
+META_APP_ID = "1203694948895086"
 # Where Instagram fetches a video (no trailing slash): `<MEDIA_PUBLIC_URL>/<r2_key>`. The Worker's
 # own /ig route streams it from the private bucket while it waits to publish (src/index.ts).
 MEDIA_PUBLIC_URL = "https://tachyon.os2.workers.dev/ig"
