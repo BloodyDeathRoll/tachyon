@@ -103,6 +103,16 @@ def test_a_failed_job_reports_its_tail(env, monkeypatch):
     assert f.calls[1][1].endswith("/api/jobs/8/fail") and f.calls[1][2]["result"] == "exit 1: boom\n"
 
 
+def test_a_failed_job_still_sends_its_edited_files_up(env, monkeypatch):
+    """w50-01: the edit rewrote meta.json, the voice-over failed; the re-run pulled the old meta.json back."""
+    job = {"id": 8, "kind": "revise", "client": "rosa", "slot_id": "s", "payload": {"argv": ["spine.revise", "run", "rosa", "s"]}}
+    fake(monkeypatch, (200, job), (200, {"ok": True}))
+    pushed = []
+    monkeypatch.setattr(W, "push_changed", lambda client, since: pushed.append(client) or {})
+    W.once(CFG, runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1))
+    assert pushed == ["rosa"]
+
+
 @pytest.mark.parametrize("kind, slot, argv", [
     ("revise", "s", ["os"]),
     ("revise", "s", ["spine.publisher.publish", "rosa", "s"]),               # not the kind's command
