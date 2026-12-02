@@ -1,93 +1,77 @@
-# Session Handoff — 2026-11-13
+# Session Handoff — 2026-12-02
 
 ## Goal
-Rosa videos were publishing and showing at 02:00 Israel time instead of 08:30. Find the real cause
-(the user had been told before that it was fixed), fix it, merge and deploy.
+Move Tachyon off the blocked `info@rosa.surf` Facebook account and the hotmail stopgap onto a new
+Facebook account and a new Meta app, then onboard a second client user (Tal, client `talou`) who
+connects his own Instagram.
 
 ## Current State
-- Fixed, merged and live. PR #75 squashed to `7baf268` on `main`, remote branch
-  `time-error-476fdac3` deleted. Worker deployed from `7baf268`: version
-  `64d4628d-4594-4bd0-8d32-f5d59672666c` on https://tachyon.os2.workers.dev.
-- Worker tests 95/95 on the deployed commit. The site answers (`/` 302, `/static/*` 200).
-- Read through the Worker API after the deploy: all 7 QUEUED Rosa videos are on `06:30` or `18:30` UTC
-  (08:30 / 20:30 Israel). The user moved the two that were on 00:01 UTC themselves.
-- Rosa's grants: `slots ['06:30', '18:30']`, `timezone Asia/Jerusalem`, `publisher worker`.
-- NOT tested in a browser (Firefox first is the user's rule). Only the automated tests ran.
-- NOT known: why `2026-w47-01` (slot 2026-11-11T18:30 UTC) published at 2026-11-12T00:01:21 UTC,
-  5.5 h late. That late publish is what triggered the bug.
-- NOT known: who or what made the moves to 00:01 UTC (journal not read; the Worker API has no
-  journal read op).
-- Three Python tests fail on `main` without this change and were left alone:
-  `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`,
-  `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`,
-  `tests/test_remote_db.py::test_local_journal_outcome_is_write_once`.
-- This worktree is on a detached HEAD at `origin/main` (`7baf268`); `deploy/worker/node_modules` here
-  is a symlink to the main checkout's.
+- New Facebook account `jp.einh@gmail.com` (user ID `61597057174091`) exists. It is ADMIN of the
+  Rosa Surf business portfolio (`1818056105901368`) with full control of the RosaSurf Page
+  (`1450505061475499`) and @rosa_surf_forecast. Verified through the API this session.
+- New Meta app **Tachyon** `1203694948895086` (unpublished, owned by the new account, linked to the
+  Rosa Surf portfolio). Use case: Instagram API with Facebook Login. Redirect URI
+  `https://tachyon.os2.workers.dev/connect/callback`.
+- `~/Projects/tachyon/.env.local` uses the new app (`META_APP_ID=1203694948895086`). Old file backed up
+  as `.env.local.old-app-1497581085764373`. `check rosa` passed with `@rosa_surf_forecast`.
+- PR #90 merged (`07bcf2e`): repo + Worker config switched to the new app. Worker deployed with the
+  new `META_APP_SECRET`. Rosa reconnected through `/connect/rosa` at 13:26 Israel time.
+- PR #91 merged (`c85b264`) and deployed: Connect now also asks for `business_management`.
+- Tal: Google sign-in `tal@talouloren.com` is on the allowlist and a member of `talou` only.
+  His personal Facebook (`facebook.com/talulashow`, "Talou Tal Oren") was added as Tester and is
+  confirmed in the app's roles. His first connect ended on "This Facebook account manages no Page".
+  **Not known yet:** whether his reconnect after #91 shows his TALOU L'OREN Page.
+  Not verified that his Page sits in a business portfolio (the #91 hypothesis).
+- User reported at end of session: the `info@rosa.surf` Facebook account was deleted (user's word,
+  not checked by me; Meta keeps a grace period before final deletion).
+- The hotmail account / old app `1497581085764373` is retired from Tachyon but not deleted. The user
+  has not decided its fate.
+- 3 Python tests fail on `main` too, independent of this work (see the 2026-11-13 handoff list:
+  `test_calendar_places_video_in_its_slot`, `test_rewritten_voiceover_is_recorded_again`,
+  `test_local_journal_outcome_is_write_once`). One test file needs playwright, not installed here.
 
 ## Active Files
-- `deploy/worker/src/pages/calendar.ts` — Worker calendar: `week()` rows and open cells, `firstFreeOn()`
-  (a drop on a day).
-- `spine/review/app.py` — local dashboard, same logic: `render_calendar()`, `_first_free_on()`.
-- `deploy/worker/test/calendar.test.mjs` — new test "a late publish's time is not a slot…".
-- `tests/test_dashboard_v3.py` — new test `test_a_late_publish_is_not_a_slot`.
-- `~/.claude/projects/-home-shahar-Projects-tachyon/memory/worker-deploy-credentials.md` — new memory:
-  how to deploy.
+- `deploy/worker/wrangler.toml` — `META_APP_ID` now `1203694948895086` (#90).
+- `spine/review/app.py` — old-app check removed (#90).
+- Worker connect scope list — `business_management` added (#91; see `git show c85b264`).
+- `~/Projects/tachyon/.env.local` — new app ID/secret, new Rosa token (not in git).
+- `~/.claude/projects/-home-shahar-Projects-tachyon/memory/meta-dev-block.md` — updated to the new app.
 
 ## Changes Made This Session
-1. Read the live rows through `spine.db.RemoteDB("rosa")` from `~/Projects/tachyon` (PC token in
-   `~/.tachyon/worker.json`). Found `w47-04`, `w47-06`, `w47-09` scheduled at exactly `00:01:00` UTC,
-   off-slot; `w47-04` published 2026-11-13T00:02 UTC (02:02 Israel).
-2. Cause, from code plus that data: the calendar made a row for every video time in the week,
-   published ones included. The late publish of `w47-01` (00:01:21 UTC = 02:01 Israel) made a 02:01
-   row; every other day got an "Open slot" there, and a drop on a day (`firstFreeOn`) took it first
-   because it is the earliest time of the day. `00:01:00` is that publish time cut to the minute; the
-   custom-time picker steps 5 minutes and "publish now" keeps seconds, so neither produces it.
-   No time-zone conversion was wrong: slots stayed `06:30`/`18:30` UTC.
-3. Fix (both implementations): a drop on a day counts only daily slots and the times of videos not yet
-   published; a row only a published video made renders `cell open past` with no `data-at`. Kept the
-   tested behaviour that a custom-timed, unpublished video's row is a drop target.
-4. One regression test per implementation; each fails with the source change reverted and passes with it.
-5. PR #75, `@claude review` on the final commit: "No issues found". The user asked for merge and
-   deploy on 2026-11-13; merged with `--squash --delete-branch`, then deployed.
-6. Deploy: `CLOUDFLARE_API_TOKEN` from `~/Projects/tachyon/.env.local` plus `CLOUDFLARE_ACCOUNT_ID`
-   read from `GET /client/v4/accounts`, `npx wrangler deploy` in `deploy/worker`.
+1. New FB account signup kept failing silently. Captured the submit in the Paradev browser pane:
+   `caa_registration_homepage_submit` returned `"status":"HAS_ERRORS"`, `"created_user_id":null`,
+   `"creation_errors":[]`. After removing the saved Rusty/hotmail profile from the pane, a fresh signup
+   succeeded.
+2. Invited `jp.einh@gmail.com` to the Rosa Surf portfolio with Full access + Page + Instagram from
+   `info@rosa.surf`; accepted the invite in the pane as the new account.
+3. New account registered as Meta developer (phone + email confirmed). Created app Tachyon, added the
+   Instagram permissions, saved the redirect URI.
+4. User saved the secret and a Graph API Explorer token in `.env.local`; local Rosa token switched.
+5. PR #90: config to the new app. GitHub review, merge, Worker secret + deploy, Rosa reconnected.
+6. Tal onboarding: allowlist + `talou` membership via `/admin/members`; Tester role on the app.
+7. PR #91: `business_management` in the connect scope. Source for the hypothesis: Meta developer
+   community thread https://developers.secure.facebook.com/community/threads/985555656616468
+8. Walked the user through deleting the `info@rosa.surf` Facebook profile only (not Instagram).
 
 ## Failed Attempts
-- `npx wrangler d1 execute tachyon --remote` with the host `wrangler login`: `database … could not be
-  found [code: 7404]`. That login is the personal einhanamer account, not Tachyon's.
-- Wrangler with only `CLOUDFLARE_API_TOKEN` set: `Authentication error [code: 10000]`. Wrangler used the
-  account id cached from the OAuth login. I wrongly told the user the token had no permission and the
-  deploy was blocked. The token is fine (direct API calls listed the `tachyon` Worker, D1 and
-  `tachyon-media`); setting `CLOUDFLARE_ACCOUNT_ID` fixed it.
-- A wait loop `until ! pgrep -f "pytest tests -q"` never ended: `pgrep -f` matched the loop's own
-  command line. The full Python suite takes about 2.5 minutes; run it in the background and read its
-  output file.
-- First version of the new Worker test went `NEEDS_APPROVAL -> PUBLISHED` directly: 409 "transition".
-  It needs `APPROVED`, `QUEUED`, `PUBLISHING` first.
+- Signup with `jp.einh@gmail.com` first "logged into" Rusty James (hotmail). Cause was the saved
+  Rusty profile in the browser session, not the email: "Forgot password" found no account for it and
+  Rusty's contact info did not list it. Clearing browser data in the user's own Firefox/Chrome did not
+  help; removing the saved profile in the Paradev pane did.
+- I wrongly told the user the gmail was attached to Rusty's account, and that "Shahar Naor" was a
+  profile in Rusty's login. It is a Facebook Page. Do not repeat that diagnosis.
+- Signup also failed once because the email field had a typo (`jp.ewinh@gmail.com`).
+- "Please try closing and re-opening your browser window" error: no public reason exists; do not
+  suggest phone app, VPN or other workarounds — the user rejected them strongly.
+- Adding Tal by name "Talou L'oren" in app roles: no result. He needed a developer account first, and
+  `facebook.com/talouloren` is his business Page, not a person.
+- Tachyon sends no invite emails: inviting only allowlists the Google email. Send the link manually.
 
 ## Next Step
-1. Open https://tachyon.os2.workers.dev/rosa/calendar in Firefox (then Chrome): the 02:01 row of the
-   week of 9 Nov shows no "Open slot" cells, and a video dropped on a day header lands on 08:30 or 20:30.
-2. Find why `2026-w47-01` published 5.5 h late. Read the journal with the deploy credentials:
-   ```
-   cd deploy/worker
-   export $(grep -E "^CLOUDFLARE_API_TOKEN=" ~/Projects/tachyon/.env.local | xargs)
-   export CLOUDFLARE_ACCOUNT_ID=<id from GET https://api.cloudflare.com/client/v4/accounts>
-   npx wrangler d1 execute tachyon --remote --command "SELECT ts, action, intent, outcome, by FROM journal WHERE client='rosa' AND target='2026-w47-01' ORDER BY ts"
-   ```
-   Column names are from `deploy/worker/src/db.ts` (`journalStmt`); check `schema.sql` first. The publish
-   loop is `publishClient()` in `deploy/worker/src/publish.ts`.
-3. The same query with `action IN ('post.move','post.scheduled_now')` and `ts >= '2026-11-12'` shows who
-   moved `w47-04/06/09`. Both actions write `scheduled_at` (`deploy/worker/src/db.ts`).
-4. Ask the user before touching anything remote: no approval from this session carries over.
-5. The three failing Python tests on `main` are unexamined.
-6. The main checkout `~/Projects/tachyon` is on `higgs-film` at `c745ef5` (main up to #74): the local
-   dashboard there does not have the #75 fix. Ask the user, then merge `main` into it.
-
-## Carried over from the 2026-10-29 handoff (checked 2026-11-13)
-- Still open: the review page (`spine/review/app.py`) does not show the post `note`. A NEEDS_APPROVAL slot
-  sent back by publish shows its reason only when Approve returns the 409.
-- Still not checked: whether editing a video after approval re-runs the approval check.
-- Still there, ask before removing: worktree `~/.superset/worktrees/tachyon/upload-color-range`.
-- Closed: the 2 timezone failures (`test_schedule_times_are_editable`,
-  `test_posts_per_day_add_and_remove`) pass on `7baf268`.
+1. Ask the user what Tal saw on https://tachyon.os2.workers.dev/connect/talou after #91. If the Page
+   still does not show, check his token's granted scopes and `me/accounts` vs
+   `me/businesses` → `owned_pages` before changing more code.
+2. Ask the user whether to delete the hotmail Facebook account and old app `1497581085764373`.
+3. App `1203694948895086` is unpublished: every new client user needs a Tester role. Ask the user
+   whether to start App Review / go Live for the Instagram permissions.
+4. No approval from this session carries over. Ask before any remote action.
