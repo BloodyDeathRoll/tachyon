@@ -27,6 +27,8 @@ export interface ConnectEnv {
 export const SCOPES = [
   "instagram_basic", "instagram_content_publish", "instagram_manage_comments", "instagram_manage_messages",
   "instagram_manage_insights", "pages_show_list", "pages_read_engagement",
+  // without it /me/accounts leaves out Pages a business portfolio owns
+  "business_management",
 ];
 const STATE_TTL_MS = 10 * 60 * 1000;
 const PENDING_TTL_MS = 10 * 60 * 1000;
