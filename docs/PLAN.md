@@ -239,7 +239,7 @@ tachyon/
 
 | Service | Used for | Notes |
 |---|---|---|
-| Instagram API, Facebook Login for Business | publish Reels, Audio API, trial reels, insights, comments, mentions, DMs, Business Discovery, hashtag search | scopes `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`. Page-scoped long-lived token, weekly refresh. Standard Access. |
+| Instagram API, Facebook Login for Business | publish Reels, Audio API, trial reels, insights, comments, mentions, DMs, Business Discovery, hashtag search | scopes `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `business_management` (without it `/me/accounts` leaves out Pages a business portfolio owns). Page-scoped long-lived token, weekly refresh. Standard Access. |
 | Vercel Blob + one function | public `video_url`; webhook endpoint | the API fetches the file |
 | GA4 Data API | conversions by UTM | Rosa property already fires the events |
 | ElevenLabs | voice-over when scripted | audio only; no label implications |
