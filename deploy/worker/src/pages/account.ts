@@ -7,7 +7,7 @@
 //                              (publish.ts skips a client with no token) until it is connected again
 
 import { open } from "../crypto.ts";
-import { GRAPH, request, type Fetcher } from "../graph.ts";
+import { GRAPH, GraphError, request, type Fetcher } from "../graph.ts";
 import { clientsOf, member } from "../members.ts";
 import { iso } from "../db.ts";
 import { HttpError } from "../http.ts";
@@ -21,15 +21,26 @@ interface Row {
   token_enc: string | null;
 }
 
+const CHECK_MS = 4000;   // one slow Graph call must not stall the page
+
 /** Whether the stored token still reaches the Instagram account: Meta can kill it with no notice
- * (an app blocked, a grant revoked), and a stored token alone would still read as connected. */
-async function works(p: Page, r: Row, fetcher: Fetcher): Promise<string | null> {
+ * (an app blocked, a grant revoked), and a stored token alone would still read as connected.
+ * "dead": Meta refused it (a 4xx); "unknown": Meta did not answer (a timeout, a 5xx, the network). */
+async function works(p: Page, r: Row, fetcher: Fetcher): Promise<{ state: "ok" | "dead" | "unknown"; why?: string }> {
   try {
     const tok = await open(r.token_enc!, p.env.TOKEN_SECRET);
-    await request(fetcher, "GET", `${GRAPH}/${encodeURIComponent(r.ig_user_id ?? "me")}?${new URLSearchParams({ fields: "id", access_token: tok })}`);
-    return null;
+    const call = request(fetcher, "GET", `${GRAPH}/${encodeURIComponent(r.ig_user_id ?? "me")}?${new URLSearchParams({ fields: "id", access_token: tok })}`);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([call, new Promise((_, no) => (timer = setTimeout(() => no(new Error("Meta did not answer in time")), CHECK_MS)))]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    return { state: "ok" };
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    const why = e instanceof Error ? e.message : String(e);
+    const s = e instanceof GraphError ? (e.httpStatus ?? 0) : 0;
+    return { state: s >= 400 && s < 500 ? "dead" : "unknown", why };
   }
 }
 
@@ -38,12 +49,14 @@ export async function renderAccount(p: Page, connected: string | null = null, fe
   const rows = ids.length
     ? (await p.env.DB.prepare(`SELECT id, name, ig_username, ig_user_id, token_enc FROM clients WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY name`).bind(...ids).all<Row>()).results
     : [];
-  const broken = await Promise.all(rows.map((r) => (r.token_enc ? works(p, r, fetcher) : null)));
+  const live = await Promise.all(rows.map((r) => (r.token_enc ? works(p, r, fetcher) : null)));
   const accounts = rows.map((r, i) => {
     const c = encodeURIComponent(r.id);
     const who = r.ig_username ? `@${esc(r.ig_username)} · ` : "";
-    const state = !r.token_enc ? "<i class=no>Not connected</i>"
-      : broken[i] ? `${who}<i class=bad title='${esc(broken[i])}'>Not working: reconnect</i>` : `${who}<i class=ok>Connected</i>`;
+    const l = live[i];
+    const state = !l ? "<i class=no>Not connected</i>"
+      : l.state === "dead" ? `${who}<i class=bad title='${esc(l.why)}'>Not working: reconnect</i>`
+      : l.state === "unknown" ? `${who}<i class=no title='${esc(l.why)}'>Couldn't check</i>` : `${who}<i class=ok>Connected</i>`;
     const btns = r.token_enc
       ? `<a class='btn sec small' href='/connect/${c}'>Reconnect</a><form method=post action='/account/disconnect' onsubmit="return confirm('Disconnect this account from Instagram? Scheduled videos wait until it is connected again.')"><input type=hidden name=client value='${esc(r.id)}'><button class='btn sec small'>Disconnect</button></form>`
       : `<a class='btn pri small' href='/connect/${c}'>Connect Instagram</a>`;
@@ -54,8 +67,12 @@ export async function renderAccount(p: Page, connected: string | null = null, fe
   const admin = p.user.admin
     ? `<section class=card style='margin-top:20px'><h2>Admin</h2><div class=btns><a class='btn sec' href='/admin/members'>${icon("users", 16)}Members</a><a class='btn sec' href='/admin/clients'>${icon("briefcase", 16)}Clients</a></div></section>`
     : "";
-  const just = rows.find((r, i) => r.id === connected && r.token_enc && !broken[i]);   // back from Connect (connect.ts pick)
-  const banner = just ? `<div class='banner ok'><span><b>Connected</b>${esc(just.name)} posts to ${just.ig_username ? `@${esc(just.ig_username)}` : "Instagram"}.</span></div>` : "";
+  // back from Connect (connect.ts pick): say it worked, or why Meta refuses what it just gave
+  const i = rows.findIndex((r) => r.id === connected && r.token_enc);
+  const just = i < 0 ? null : rows[i]!;
+  const banner = !just ? ""
+    : live[i]?.state === "dead" ? `<div class=banner><span><b>Connected, but Instagram refuses it</b>${esc(live[i]!.why)}</span></div>`
+    : `<div class='banner ok'><span><b>Connected</b>${esc(just.name)} posts to ${just.ig_username ? `@${esc(just.ig_username)}` : "Instagram"}.</span></div>`;
   const me = `${p.user.name ? `<b>${esc(p.user.name)}</b><br>` : ""}${esc(p.user.email)} · ${p.user.admin ? "Admin" : "Member"}`;
   const body = `<div class=acctpage><h1>Account</h1><p class=sub>${me}</p>${banner}
 <section class=card><h2>Instagram accounts</h2>${list}${more}</section>${admin}

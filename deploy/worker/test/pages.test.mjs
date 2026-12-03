@@ -544,6 +544,11 @@ test("account: Disconnect forgets the client's Instagram, a member's own clients
   const dead = (await node("GET", "/account?connected=rosa")).text;
   assert.match(dead, /<i class=bad title='Graph 200\/5258005: API access blocked\.'>Not working: reconnect<\/i>/);
   assert.doesNotMatch(dead, /banner ok/);
+  assert.match(dead, /<div class=banner><span><b>Connected, but Instagram refuses it<\/b>Graph 200\/5258005: API access blocked\.<\/span>/);
+  // Meta down is not a dead token
+  script.push({ status: 500, body: { error: { code: 1, message: "down" } } });
+  const down = (await node("GET", "/account")).text;
+  assert.match(down, /@rosa\.surf · <i class=no title='Graph 1\/null: down'>Couldn't check<\/i>/);
   script.push({ body: { id: "178" } });
   assert.doesNotMatch((await node("GET", "/account?connected=nosuch")).text, /banner ok/);
   const none = await call("GET", "/account", { as: 2 }); // no client: the page on the stand-in shell
