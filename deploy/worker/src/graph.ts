@@ -27,8 +27,8 @@ export class GraphError extends Error {
   }
 }
 
-export async function request(fetcher: Fetcher, method: string, url: string, body?: BodyInit, headers?: Record<string, string>): Promise<Json> {
-  const r = await fetcher(url, { method, body, headers });
+export async function request(fetcher: Fetcher, method: string, url: string, body?: BodyInit, headers?: Record<string, string>, signal?: AbortSignal): Promise<Json> {
+  const r = await fetcher(url, { method, body, headers, signal });
   const text = await r.text();
   if (!r.ok) {
     let err: Json | undefined;

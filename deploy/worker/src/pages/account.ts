@@ -25,22 +25,18 @@ const CHECK_MS = 4000;   // one slow Graph call must not stall the page
 
 /** Whether the stored token still reaches the Instagram account: Meta can kill it with no notice
  * (an app blocked, a grant revoked), and a stored token alone would still read as connected.
- * "dead": Meta refused it (a 4xx); "unknown": Meta did not answer (a timeout, a 5xx, the network). */
+ * "dead": Meta refused it (400/401/403, code 190/200); "unknown": anything else (a timeout, a 429, a 5xx, the network). */
 async function works(p: Page, r: Row, fetcher: Fetcher): Promise<{ state: "ok" | "dead" | "unknown"; why?: string }> {
   try {
     const tok = await open(r.token_enc!, p.env.TOKEN_SECRET);
-    const call = request(fetcher, "GET", `${GRAPH}/${encodeURIComponent(r.ig_user_id ?? "me")}?${new URLSearchParams({ fields: "id", access_token: tok })}`);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([call, new Promise((_, no) => (timer = setTimeout(() => no(new Error("Meta did not answer in time")), CHECK_MS)))]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    await request(fetcher, "GET", `${GRAPH}/${encodeURIComponent(r.ig_user_id ?? "me")}?${new URLSearchParams({ fields: "id", access_token: tok })}`,
+      undefined, undefined, AbortSignal.timeout(CHECK_MS));
     return { state: "ok" };
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    const s = e instanceof GraphError ? (e.httpStatus ?? 0) : 0;
-    return { state: s >= 400 && s < 500 ? "dead" : "unknown", why };
+    // dead: Meta refused the token itself; a 429 or any other answer says nothing about it
+    const dead = e instanceof GraphError && ([400, 401, 403].includes(e.httpStatus ?? 0) || e.code === 190 || e.code === 200);
+    return { state: dead ? "dead" : "unknown", why };
   }
 }
 
