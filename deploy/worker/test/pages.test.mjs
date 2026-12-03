@@ -313,7 +313,7 @@ test("a week's video its plan job could not make shows Failed, with a Re-run tha
     .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", "2099-W03"] }), JSON.stringify({ returncode: 0, failed })).run();
   await plan([{ slot: "wf1", error: "claude failed: You've hit your 5-hour limit" }]);
   const page = await call("GET", "/rosa/v/wf1");
-  assert.match(page.text, /<span class='tag need'>Failed<\/span>/);
+  assert.match(page.text, /<span class='tag need fail'>Failed<\/span>/);
   assert.match(page.text, /Making it failed/);
   assert.match(page.text, /5-hour limit/);
   assert.doesNotMatch((await call("GET", "/rosa/v/wf2")).text, /Making it failed/); // made fine: still in production

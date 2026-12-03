@@ -617,6 +617,10 @@ def test_before_from_brief_makes_a_week_video_without_moving_anything(env, monke
     produce = ["spine.manual", "produce", "rosa", "w"]
     with pytest.raises(ValueError, match="no brief"):
         BEFORE("produce", "rosa", "w", produce, {"from_brief": True})
+    # planned on another PC: brief.md stayed there; the pulled meta.json carries the brief
+    (sd / "meta.json").write_text(json.dumps({"title": "Waimea", "hook_formula": "A bay", "angle": "The brief.\n"}))
+    BEFORE("produce", "rosa", "w", produce, {"from_brief": True})
+    assert (sd / "brief.md").read_text() == "# Waimea\n\nHook: A bay\n\nThe brief.\n"
     (sd / "brief.md").write_text("the week's brief\n")
     BEFORE("produce", "rosa", "w", produce, {"from_brief": True})
     st = revise.status("rosa", "w")

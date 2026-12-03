@@ -170,7 +170,7 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
     : "";
   const badge = cls === "sched"
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 14)}</span>`
-    : `<span class='tag ${cls}${label === "Removed" ? " gone" : ""}'>${esc(label)}</span>`;
+    : `<span class='tag ${cls}${label === "Removed" ? " gone" : label === "Failed" ? " fail" : ""}'>${esc(label)}</span>`;
   return `<a class=vid data-cls='${cls}' href='${href}'><div class=thumb>${img}<span class=chips><span class=no title='${esc(wk)} video ${esc(no)}'>${esc(wk ? `${wk} · ` : "")}#${esc(no)}</span>${vo}</span>${pv}${badge}</div>`
     + `<h3>${esc(titleOf(row, meta))}</h3>${cls === "need" ? "" : `<p>${line}</p>`}</a>`;
 }

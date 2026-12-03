@@ -172,8 +172,12 @@ def before(kind: str, client: str, slot: str | None, argv: list[str], payload: d
         prompt = str(payload.get("prompt") or "").strip()
         st = RV.status(client, slot) or {}
         if payload.get("from_brief"):   # a week's video its plan job could not make: made from its brief, nothing moves
-            if not (C.client_dir(client) / "posts" / slot / "brief.md").exists():
-                raise ValueError("no brief")
+            sd = C.client_dir(client) / "posts" / slot
+            if not (sd / "brief.md").exists():   # planned on another PC: brief.md stayed there, meta.json came down with the pull
+                meta = json.loads((sd / "meta.json").read_text()) if (sd / "meta.json").exists() else {}
+                if not meta.get("angle"):
+                    raise ValueError("no brief")
+                (sd / "brief.md").write_text(WK.brief_md(meta.get("title") or slot, meta.get("hook_formula") or "", meta["angle"]))
         elif not prompt:   # before stash moves the cut away for nothing
             raise ValueError("no prompt")
         elif not (st.get("state") == "failed" and st.get("kind") == "new" and st.get("notes") == prompt):

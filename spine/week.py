@@ -318,6 +318,10 @@ def _engine_for(client: str, plan: str, i: int, slot: str = "", choice: str | No
     return e if e in ENGINES else "templates"
 
 
+def brief_md(title: str, hook: str, brief: str) -> str:
+    return f"# {title}\n\nHook: {hook}\n\n{brief.strip()}\n"
+
+
 def write_item(client: str, db: DB, slot: str, it: dict, i: int, plan: str, n_vo: int = 0, engine: str | None = None) -> int:
     """One plan item → posts/<slot>/ (caption, brief, meta with film + track) and a BRIEFED post.
     Returns the voice-over count so far (voices rotate across a batch)."""
@@ -330,7 +334,7 @@ def write_item(client: str, db: DB, slot: str, it: dict, i: int, plan: str, n_vo
     sd.mkdir(parents=True, exist_ok=True)
     eng = _engine_for(client, plan, i, slot, engine)   # html: Claude's own film; only templates use a motion style
     (sd / "caption.txt").write_text(it["caption"].strip() + "\n")
-    (sd / "brief.md").write_text(f"# {it['title']}\n\nHook: {it['hook']}\n\n{it['brief'].strip()}\n")
+    (sd / "brief.md").write_text(brief_md(it["title"], it["hook"], it["brief"]))
     fid = film_id(slot)
     tr = lib[(start + i) % len(lib)] if lib else None   # neighbours never share a track
     meta = {"slot_id": slot, "title": it["title"], "pillar": it.get("pillar"), "angle": it["brief"].strip(),

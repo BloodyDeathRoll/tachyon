@@ -331,7 +331,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const whenLine = cls === "live" ? `<span class='tag live'>Live</span> &nbsp;since ${when(row.published_at)}`
     : cls === "sched" ? `<span class='tag sched'>${esc(label)}</span> &nbsp;${when(row.scheduled_at)}`
-    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : `<span class='tag need'>${label === "Failed" ? "Failed" : "Needs approval"}</span>`;
+    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : label === "Failed" ? "<span class='tag need fail'>Failed</span>" : "<span class='tag need'>Needs approval</span>";
 
   const blocks: string[] = [];
   if (cls === "need" && st?.state === "failed") blocks.push(errorCard(s, st));
