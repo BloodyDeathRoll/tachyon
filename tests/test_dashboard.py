@@ -411,6 +411,22 @@ def test_failure_after_render_still_lands_in_approval(client_dir, monkeypatch):
     db.close()
 
 
+def test_rerun_from_the_worker_page_starts_in_approval(client_dir, monkeypatch):
+    """w50-01: the Worker's Re-run enqueues with the slot still in NEEDS_APPROVAL."""
+    db = DB.for_client(client_dir)
+    for st in ("REJECTED", "NEEDS_APPROVAL"):
+        db.set_state("w01-s1", st, note="faster")
+    db.close()
+    (client_dir / "posts" / "w01-s1" / "revise.json").write_text(json.dumps(
+        {"state": "running", "step": "queued", "notes": "faster", "skip_edit": True, "changes": "x"}))
+    monkeypatch.setattr(R, "render", lambda c, s: {"reel": "VERDICT: PASS"})
+    monkeypatch.setattr(R, "spec_verdicts", lambda d: {})
+    assert R.run("demo", "w01-s1") == 0
+    db = DB.for_client(client_dir)
+    assert db.post("w01-s1")["state"] == "NEEDS_APPROVAL"
+    db.close()
+
+
 def test_rerun_that_cannot_start_shows_the_failure_again(client_dir, monkeypatch):
     def nope(c, s):
         raise OSError("no python")
