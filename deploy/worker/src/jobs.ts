@@ -51,8 +51,8 @@ export async function insertJob(
 async function weekFailed(db: D1Database, client: string, slot?: string): Promise<JobRow[]> {
   const rows = (await db.prepare(
     "SELECT j.id, j.client, j.updated_at, json_extract(f.value, '$.slot') AS slot_id, json_extract(f.value, '$.error') AS error"
-    + " FROM jobs j, json_each(j.result, '$.failed') f JOIN posts p ON p.client = j.client AND p.slot_id = json_extract(f.value, '$.slot')"
-    + " WHERE j.client = ?1 AND j.kind = 'plan' AND j.state = 'done' AND json_valid(j.result) AND p.state IN ('BRIEFED', 'SCRIPTED')"
+    + " FROM jobs j, json_each(CASE WHEN json_valid(j.result) THEN j.result END, '$.failed') f JOIN posts p ON p.client = j.client AND p.slot_id = json_extract(f.value, '$.slot')"
+    + " WHERE j.client = ?1 AND j.kind = 'plan' AND j.state = 'done' AND p.state IN ('BRIEFED', 'SCRIPTED')"
     + " AND (?2 IS NULL OR p.slot_id = ?2)"
     // a newer plan of the same week is remaking it, or made it (its own `failed` counts); one that failed did neither
     + " AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.client = j.client AND k.kind = 'plan' AND k.id > j.id AND k.state <> 'failed'"
