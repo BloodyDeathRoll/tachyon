@@ -5,7 +5,8 @@
 //   GET  /connect/<client>   (a member, in a browser)  -> 302 to Facebook's dialog
 //   GET  /connect/callback?code&state                   -> the Page pick form; the state was
 //                                                          signed here for that member and client
-//   POST /connect/pick  id, page_id (the form)          -> the Page token stored, "Connected"
+//   POST /connect/pick  id, page_id (the form)          -> the Page token stored, 303 to
+//                                                          /account?connected=<client>
 //
 // The scopes are PLAN.md §5's. While the Meta app is in development mode only people with a
 // role on it can get through the dialog.
@@ -144,5 +145,6 @@ export async function pick(env: ConnectEnv, form: FormData, now: number, fetcher
     ),
     env.DB.prepare("DELETE FROM pending_connects WHERE id = ?").bind(id),
   ]);
-  return page(`<p>Connected <b>${esc(row.client)}</b> to @${esc(ig.username ?? ig.id)} (Page ${esc(p.name)}).</p>`);
+  // back to the Account tab, which says it in a banner (pages/account.ts)
+  return new Response(null, { status: 303, headers: { Location: `/account?connected=${encodeURIComponent(row.client)}` } });
 }

@@ -406,6 +406,8 @@ def run(client: str, slot: str) -> int:
     db = DB.for_client(d)
     try:
         film = json.loads((slot_dir / "meta.json").read_text())["film"]
+        if db.post(slot)["state"] == "NEEDS_APPROVAL":   # the Worker's Re-run only enqueues: a failed run left it here
+            db.set_state(slot, "REJECTED", note="re-run after a failed render")
         if db.post(slot)["state"] == "REJECTED":
             db.set_state(slot, "SCRIPTED", note=f"revising: {notes[:200]}")
         if st.get("skip_edit"):

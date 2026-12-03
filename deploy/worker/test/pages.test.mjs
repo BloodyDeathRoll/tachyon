@@ -566,6 +566,26 @@ test("account: Disconnect forgets the client's Instagram, a member's own clients
   assert.match(acct, />Reconnect<\/a>/);
   assert.match(acct, />Disconnect<\/button>/);
   assert.doesNotMatch(acct, /add a client in/); // the hint is an admin's
+  assert.doesNotMatch(acct, /banner ok/);
+  // the stored token is tried live: Meta can kill it with no notice
+  script.push({ body: { id: "178" } });
+  const ok = (await node("GET", "/account?connected=rosa")).text;
+  assert.match(ok, /<div class='banner ok'><span><b>Connected<\/b>/); // back from Connect
+  assert.match(ok, /@rosa\.surf · <i class=ok>Connected<\/i>/);
+  assert.match(calls.at(-1).url, /\/178\?fields=id&access_token=tok$/);
+  script.push({ status: 400, body: { error: { code: 200, error_subcode: 5258005, message: "API access blocked." } } });
+  const dead = (await node("GET", "/account?connected=rosa")).text;
+  assert.match(dead, /<i class=bad title='Graph 200\/5258005: API access blocked\.'>Not working: reconnect<\/i>/);
+  assert.doesNotMatch(dead, /banner ok/);
+  assert.match(dead, /<div class=banner><span><b>Connected, but Instagram refuses it<\/b>Graph 200\/5258005: API access blocked\.<\/span>/);
+  // Meta down is not a dead token
+  script.push({ status: 500, body: { error: { code: 1, message: "down" } } });
+  const down = (await node("GET", "/account")).text;
+  assert.match(down, /@rosa\.surf · <i class=no title='Graph 1\/null: down'>Couldn't check<\/i>/);
+  script.push({ status: 429, body: { error: { code: 4, message: "too many calls" } } });   // a rate limit is not a dead token
+  assert.match((await node("GET", "/account")).text, /<i class=no title='Graph 4\/null: too many calls'>Couldn't check<\/i>/);
+  script.push({ body: { id: "178" } });
+  assert.doesNotMatch((await node("GET", "/account?connected=nosuch")).text, /banner ok/);
   const none = await call("GET", "/account", { as: 2 }); // no client: the page on the stand-in shell
   assert.equal(none.status, 200);
   assert.match(none.text, /No clients yet/);

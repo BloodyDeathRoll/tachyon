@@ -75,7 +75,8 @@ test("the callback lists the Pages and the pick stores the sealed Page token", a
   form.set("page_id", "p1");
   script.push({ data: { data_access_expires_at: 1900000000 } });
   const done = await pick(env, form, NOW, fetcher);
-  assert.match(await done.text(), /Connected <b>rosa<\/b> to @rosasurfapp/);
+  assert.equal(done.status, 303);   // back to the Account tab, which shows the banner
+  assert.equal(done.headers.get("Location"), "/account?connected=rosa");
   const row = await env.DB.prepare("SELECT * FROM clients WHERE id = 'rosa'").first();
   assert.equal(await open(row.token_enc, "tsecret"), "pagetok");
   assert.equal(row.ig_user_id, "178");
