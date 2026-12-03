@@ -175,8 +175,8 @@ def before(kind: str, client: str, slot: str | None, argv: list[str], payload: d
             sd = C.client_dir(client) / "posts" / slot
             if not (sd / "brief.md").exists():   # planned on another PC: brief.md stayed there, meta.json came down with the pull
                 meta = json.loads((sd / "meta.json").read_text()) if (sd / "meta.json").exists() else {}
-                if not meta.get("angle"):
-                    raise ValueError("no brief")
+                if not meta.get("angle"):   # nothing to make it from: only a new plan can
+                    raise ValueError("no brief: this video has no plan to make it from; prepare the week again")
                 (sd / "brief.md").write_text(WK.brief_md(meta.get("title") or slot, meta.get("hook_formula") or "", meta["angle"]))
         elif not prompt:   # before stash moves the cut away for nothing
             raise ValueError("no prompt")
