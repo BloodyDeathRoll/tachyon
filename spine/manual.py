@@ -260,10 +260,16 @@ def stash(client: str, slot: str, prompt: str, engine: str = "html") -> str:
     return engine
 
 
+def _prompt(sd: Path) -> str:
+    """The slot's prompt; none for a week's video (it is made from its brief)."""
+    p = sd / "prompt.txt"
+    return p.read_text().strip() if p.exists() else ""
+
+
 def begin(client: str, slot: str) -> None:
     """The status file before produce runs: the dashboard before it spawns, a host before the job."""
     R._write_status(client, slot, state="running", step="planning", kind="new", error=None,
-                    notes=(C.client_dir(client) / "posts" / slot / "prompt.txt").read_text().strip())
+                    notes=_prompt(C.client_dir(client) / "posts" / slot))
 
 
 def start(client: str, slot: str) -> None:
@@ -279,7 +285,7 @@ def produce(client: str, slot: str) -> int:
     d = C.client_dir(client)
     sd = d / "posts" / slot
     try:
-        prompt = (sd / "prompt.txt").read_text().strip()
+        prompt = _prompt(sd)
         db = DB.for_client(d)
         try:
             at = db.post(slot)["scheduled_at"]

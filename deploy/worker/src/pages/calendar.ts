@@ -121,7 +121,7 @@ function cell(p: Page, it: Item, meta: Json, past: boolean, hl: string | null, m
   const href = path(p.client.id, slot);
   const badge = cls === "sched"
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 12)}</span>`
-    : `<span class='tag ${cls}${label === "Removed" ? " gone" : ""}'>${esc(label)}</span>`;
+    : `<span class='tag ${cls}${label === "Removed" ? " gone" : label === "Failed" ? " fail" : ""}'>${esc(label)}</span>`;
   if (mini) {
     return `<a class='cell mini${slot === hl ? " hl" : ""}' data-cls='${cls}' href='${href}' title='${t}'${dnd}>${img}<span class=chips><span class=no>#${no}</span></span><span class='mdot ${cls}'></span><span class=mt>${time(it.at)}</span>${pvButton(p, it.row)}</a>`;
   }
