@@ -18,7 +18,7 @@ interface Row {
   connected: number;
 }
 
-export async function renderAccount(p: Page): Promise<Response> {
+export async function renderAccount(p: Page, connected: string | null = null): Promise<Response> {
   const ids = await clientsOf(p.env, p.user);
   const rows = ids.length
     ? (await p.env.DB.prepare(`SELECT id, name, ig_username, token_enc IS NOT NULL AS connected FROM clients WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY name`).bind(...ids).all<Row>()).results
@@ -36,8 +36,10 @@ export async function renderAccount(p: Page): Promise<Response> {
   const admin = p.user.admin
     ? `<section class=card style='margin-top:20px'><h2>Admin</h2><div class=btns><a class='btn sec' href='/admin/members'>${icon("users", 16)}Members</a><a class='btn sec' href='/admin/clients'>${icon("briefcase", 16)}Clients</a></div></section>`
     : "";
+  const just = rows.find((r) => r.id === connected && r.connected);   // back from Connect (connect.ts pick)
+  const banner = just ? `<div class='banner ok'><span><b>Connected</b>${esc(just.name)} posts to ${just.ig_username ? `@${esc(just.ig_username)}` : "Instagram"}.</span></div>` : "";
   const me = `${p.user.name ? `<b>${esc(p.user.name)}</b><br>` : ""}${esc(p.user.email)} · ${p.user.admin ? "Admin" : "Member"}`;
-  const body = `<div class=acctpage><h1>Account</h1><p class=sub>${me}</p>
+  const body = `<div class=acctpage><h1>Account</h1><p class=sub>${me}</p>${banner}
 <section class=card><h2>Instagram accounts</h2>${list}${more}</section>${admin}
 <section class=card style='margin-top:20px'><h2>This account</h2><div class=btns><a class='btn sec' href='/login?pc=1'>${icon("link", 16)}Link a PC</a><form method=post action='/auth/logout'><button class='btn sec'>Sign out</button></form></div></section></div>`;
   return shell(p, "account", body, "Account");

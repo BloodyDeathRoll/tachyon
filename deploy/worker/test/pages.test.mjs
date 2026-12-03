@@ -533,6 +533,9 @@ test("account: Disconnect forgets the client's Instagram, a member's own clients
   assert.match(acct, />Reconnect<\/a>/);
   assert.match(acct, />Disconnect<\/button>/);
   assert.doesNotMatch(acct, /add a client in/); // the hint is an admin's
+  assert.doesNotMatch(acct, /banner ok/);
+  assert.match((await call("GET", "/account?connected=rosa")).text, /<div class='banner ok'><span><b>Connected<\/b>/); // back from Connect
+  assert.doesNotMatch((await call("GET", "/account?connected=nosuch")).text, /banner ok/);
   const none = await call("GET", "/account", { as: 2 }); // no client: the page on the stand-in shell
   assert.equal(none.status, 200);
   assert.match(none.text, /No clients yet/);
