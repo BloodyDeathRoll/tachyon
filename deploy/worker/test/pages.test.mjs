@@ -330,10 +330,13 @@ test("a week's video its plan job could not make shows Failed, with a Re-run tha
   // a newer plan of the same week is remaking wf2: the older plan's failure no longer counts
   await plan([{ slot: "wf2", error: "boom" }]);
   assert.match((await call("GET", "/rosa/v/wf2")).text, /Making it failed/);
-  await env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'running', 2, 2)")
-    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", "2099-W03"] })).run();
+  const again = (state) => env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, created_at, updated_at) VALUES ('plan', 'rosa', ?, ?, 2, 2)")
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", "2099-W03"] }), state).run();
+  await again("failed"); // a newer plan that failed remade nothing
+  assert.match((await call("GET", "/rosa/v/wf2")).text, /Making it failed/);
+  await again("running");
   assert.doesNotMatch((await call("GET", "/rosa/v/wf2")).text, /Making it failed/);
-  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan' AND json_extract(payload, '$.argv[3]') = '2099-W03'").run();
 });
 
 test("Generate New, the formats and the caption writer are jobs with the argv a host allows", async () => {

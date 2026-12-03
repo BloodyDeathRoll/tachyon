@@ -54,8 +54,8 @@ async function weekFailed(db: D1Database, client: string, slot?: string): Promis
     + " FROM jobs j, json_each(j.result, '$.failed') f JOIN posts p ON p.client = j.client AND p.slot_id = json_extract(f.value, '$.slot')"
     + " WHERE j.client = ?1 AND j.kind = 'plan' AND j.state = 'done' AND json_valid(j.result) AND p.state IN ('BRIEFED', 'SCRIPTED')"
     + " AND (?2 IS NULL OR p.slot_id = ?2)"
-    // a newer plan of the same week is remaking it
-    + " AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.client = j.client AND k.kind = 'plan' AND k.id > j.id"
+    // a newer plan of the same week is remaking it, or made it (its own `failed` counts); one that failed did neither
+    + " AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.client = j.client AND k.kind = 'plan' AND k.id > j.id AND k.state <> 'failed'"
     + " AND json_extract(k.payload, '$.argv[3]') IS json_extract(j.payload, '$.argv[3]'))",
   ).bind(client, slot ?? null).all<{ id: number; client: string; updated_at: number; slot_id: string; error: string | null }>()).results;
   return rows.map((r) => ({
