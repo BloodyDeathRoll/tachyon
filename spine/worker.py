@@ -423,7 +423,7 @@ def run_job(job: dict, cfg: dict, *, runner=subprocess.run, sleep=time.sleep) ->
         tail = log.read_text()[-TAIL:] if log.exists() else ""
         try:   # the edit stays on this PC: its text goes up too, or a re-run pulls the old text over it
             push_changed(client, since)
-        except (OSError, R.RemoteError) as e:
+        except Exception as e:  # noqa: BLE001 — best effort: the job's own error is the one to report
             tail += f"\n(the edited files were not sent up: {e})"
         raise RuntimeError(f"exit {r.returncode}: {tail}")
     return {"returncode": 0, "media": media_of(client, slot, cfg) if job["kind"] in MAKES_VIDEO else None,

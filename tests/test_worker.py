@@ -111,6 +111,12 @@ def test_a_failed_job_still_sends_its_edited_files_up(env, monkeypatch):
     monkeypatch.setattr(W, "push_changed", lambda client, since: pushed.append(client) or {})
     W.once(CFG, runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1))
     assert pushed == ["rosa"]
+    # a push that breaks never hides the job's own error
+    f = fake(monkeypatch, (200, job), (200, {"ok": True}))
+    monkeypatch.setattr(W, "push_changed", lambda client, since: json.loads("not json"))
+    W.once(CFG, runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1))
+    assert f.calls[1][1].endswith("/api/jobs/8/fail") and f.calls[1][2]["result"].startswith("exit 1:")
+    assert "the edited files were not sent up" in f.calls[1][2]["result"]
 
 
 @pytest.mark.parametrize("kind, slot, argv", [
