@@ -534,8 +534,18 @@ test("account: Disconnect forgets the client's Instagram, a member's own clients
   assert.match(acct, />Disconnect<\/button>/);
   assert.doesNotMatch(acct, /add a client in/); // the hint is an admin's
   assert.doesNotMatch(acct, /banner ok/);
-  assert.match((await call("GET", "/account?connected=rosa")).text, /<div class='banner ok'><span><b>Connected<\/b>/); // back from Connect
-  assert.doesNotMatch((await call("GET", "/account?connected=nosuch")).text, /banner ok/);
+  // the stored token is tried live: Meta can kill it with no notice
+  script.push({ body: { id: "178" } });
+  const ok = (await node("GET", "/account?connected=rosa")).text;
+  assert.match(ok, /<div class='banner ok'><span><b>Connected<\/b>/); // back from Connect
+  assert.match(ok, /@rosa\.surf · <i class=ok>Connected<\/i>/);
+  assert.match(calls.at(-1).url, /\/178\?fields=id&access_token=tok$/);
+  script.push({ status: 400, body: { error: { code: 200, error_subcode: 5258005, message: "API access blocked." } } });
+  const dead = (await node("GET", "/account?connected=rosa")).text;
+  assert.match(dead, /<i class=bad title='Graph 200\/5258005: API access blocked\.'>Not working: reconnect<\/i>/);
+  assert.doesNotMatch(dead, /banner ok/);
+  script.push({ body: { id: "178" } });
+  assert.doesNotMatch((await node("GET", "/account?connected=nosuch")).text, /banner ok/);
   const none = await call("GET", "/account", { as: 2 }); // no client: the page on the stand-in shell
   assert.equal(none.status, 200);
   assert.match(none.text, /No clients yet/);

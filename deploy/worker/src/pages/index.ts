@@ -99,7 +99,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
     return catching("/account", async () => {
       const first = (await clientsOf(env, user))[0];
       const page = first ? await pageOf(env, user, first, now) : noClient(env, user, now);
-      return parts.length === 1 ? renderAccount(page, new URL(req.url).searchParams.get("connected")) : disconnect(page, await formOf(req));
+      return parts.length === 1 ? renderAccount(page, new URL(req.url).searchParams.get("connected"), fetcher) : disconnect(page, await formOf(req));
     });
   }
   if (client === "admin" && parts.length === 2 && (kind === "members" || kind === "clients")) {
