@@ -44,10 +44,38 @@ export async function insertJob(
   return { id: r.meta.last_row_id };
 }
 
+/** The videos a week's plan job could not make (its result's `failed`, spine/worker.py), each as
+    the failed produce job it would have been: the pages show it failed, and Re-run enqueues a
+    produce that makes it from its brief. Only while nothing is made yet (BRIEFED, SCRIPTED); it
+    carries the plan job's id, so any later job for the slot is newer. */
+async function weekFailed(db: D1Database, client: string, slot?: string): Promise<JobRow[]> {
+  const rows = (await db.prepare(
+    "SELECT j.id, j.client, j.updated_at, json_extract(f.value, '$.slot') AS slot_id, json_extract(f.value, '$.error') AS error"
+    + " FROM jobs j, json_each(j.result, '$.failed') f JOIN posts p ON p.client = j.client AND p.slot_id = json_extract(f.value, '$.slot')"
+    + " WHERE j.client = ?1 AND j.kind = 'plan' AND j.state = 'done' AND json_valid(j.result) AND p.state IN ('BRIEFED', 'SCRIPTED')"
+    + " AND (?2 IS NULL OR p.slot_id = ?2)"
+    // a newer plan of the same week is remaking it
+    + " AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.client = j.client AND k.kind = 'plan' AND k.id > j.id"
+    + " AND json_extract(k.payload, '$.argv[3]') IS json_extract(j.payload, '$.argv[3]'))",
+  ).bind(client, slot ?? null).all<{ id: number; client: string; updated_at: number; slot_id: string; error: string | null }>()).results;
+  return rows.map((r) => ({
+    id: r.id, kind: "produce", client: r.client, slot_id: r.slot_id, state: "failed", holder: null, until: null,
+    payload: JSON.stringify({ argv: ["spine.manual", "produce", r.client, r.slot_id], from_brief: true }), result: JSON.stringify(r.error ?? ""),
+    by: null, created_at: r.updated_at, updated_at: r.updated_at,
+  }));
+}
+
+/** A week's failed video unless the slot has a newer produce job. */
+function addFailed(per: Record<string, JobRow>, j: JobRow): void {
+  if (!per.produce || per.produce.id < j.id) per.produce = j;
+}
+
 /** The newest job per kind for one slot. */
 export async function slotJobs(db: D1Database, client: string, slot: string): Promise<Record<string, JobRow>> {
   const rows = (await db.prepare("SELECT * FROM jobs WHERE client = ?1 AND slot_id = ?2 AND id IN (SELECT max(id) FROM jobs WHERE client = ?1 AND slot_id = ?2 GROUP BY kind)").bind(client, slot).all<JobRow>()).results;
-  return Object.fromEntries(rows.map((j) => [j.kind, j]));
+  const out: Record<string, JobRow> = Object.fromEntries(rows.map((j) => [j.kind, j]));
+  for (const j of await weekFailed(db, client, slot)) addFailed(out, j);
+  return out;
 }
 
 /** The newest job per (slot, kind) for a client: {slot: {kind: job}}; the client-wide jobs under "". */
@@ -59,6 +87,11 @@ export async function latestJobs(db: D1Database, client: string): Promise<Map<st
     const per = out.get(key) ?? {};
     per[j.kind] = j;
     out.set(key, per);
+  }
+  for (const j of await weekFailed(db, client)) {
+    const per = out.get(j.slot_id!) ?? {};
+    addFailed(per, j);
+    out.set(j.slot_id!, per);
   }
   return out;
 }

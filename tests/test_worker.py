@@ -608,3 +608,26 @@ def test_sync_videos_sends_the_story_cut_once(env, monkeypatch):
     f = fake(monkeypatch, (200, {"result": [row | {"story_sha": sha}]}))   # the same cut is in R2: nothing goes
     assert W.sync_videos(["rosa"], CFG) == []
     assert not [c for c in f.calls if c[0] == "PUT"]
+
+
+def test_before_from_brief_makes_a_week_video_without_moving_anything(env, monkeypatch):
+    from spine import revise
+    sd = env / "clients" / "rosa" / "posts" / "w"
+    sd.mkdir()
+    produce = ["spine.manual", "produce", "rosa", "w"]
+    with pytest.raises(ValueError, match="no brief"):
+        BEFORE("produce", "rosa", "w", produce, {"from_brief": True})
+    (sd / "brief.md").write_text("the week's brief\n")
+    BEFORE("produce", "rosa", "w", produce, {"from_brief": True})
+    st = revise.status("rosa", "w")
+    assert st["state"] == "running" and st["kind"] == "new" and st["notes"] == ""
+    assert (sd / "brief.md").exists() and not (sd / "versions").exists() and not (sd / "prompt.txt").exists()
+
+
+def test_a_plan_job_result_names_the_videos_it_could_not_make(env, monkeypatch):
+    from spine import week as WK
+    fake(monkeypatch, (200, {"result": True}))
+    WK._status("rosa", "2026-W10", state="done", failed=[{"slot": "2026-w10-03", "error": "claude failed: limit"}])
+    ok = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0)  # noqa: E731
+    job = {"id": 12, "kind": "plan", "client": "rosa", "slot_id": None, "payload": {"argv": ["spine.week", "prepare", "rosa", "2026-W10"]}}
+    assert W.run_job(job, CFG, runner=ok)["failed"] == [{"slot": "2026-w10-03", "error": "claude failed: limit"}]

@@ -170,10 +170,13 @@ def before(kind: str, client: str, slot: str | None, argv: list[str], payload: d
         WK.begin(client, argv[3], payload.get("instructions"), payload.get("engine"))
     elif kind == "produce":
         prompt = str(payload.get("prompt") or "").strip()
-        if not prompt:   # before stash moves the cut away for nothing
-            raise ValueError("no prompt")
         st = RV.status(client, slot) or {}
-        if not (st.get("state") == "failed" and st.get("kind") == "new" and st.get("notes") == prompt):
+        if payload.get("from_brief"):   # a week's video its plan job could not make: made from its brief, nothing moves
+            if not (C.client_dir(client) / "posts" / slot / "brief.md").exists():
+                raise ValueError("no brief")
+        elif not prompt:   # before stash moves the cut away for nothing
+            raise ValueError("no prompt")
+        elif not (st.get("state") == "failed" and st.get("kind") == "new" and st.get("notes") == prompt):
             M.stash(client, slot, prompt, str(payload.get("engine") or "html"))
         M.begin(client, slot)
     elif kind == "revise":
@@ -422,8 +425,11 @@ def run_job(job: dict, cfg: dict, *, runner=subprocess.run, sleep=time.sleep) ->
     if r.returncode != 0:
         tail = log.read_text()[-TAIL:] if log.exists() else ""
         raise RuntimeError(f"exit {r.returncode}: {tail}")
-    return {"returncode": 0, "media": media_of(client, slot, cfg) if job["kind"] in MAKES_VIDEO else None,
-            "files": push_changed(client, since)}
+    res = {"returncode": 0, "media": media_of(client, slot, cfg) if job["kind"] in MAKES_VIDEO else None,
+           "files": push_changed(client, since)}
+    if job["kind"] == "plan":   # the slots it could not make: the Worker shows each as a failed video with Re-run
+        res["failed"] = (WK.status(client, argv[3]) or {}).get("failed") or []
+    return res
 
 
 def _beat(job_id: int, cfg: dict, stop: threading.Event) -> None:

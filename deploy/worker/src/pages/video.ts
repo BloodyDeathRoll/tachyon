@@ -181,7 +181,7 @@ function errorCard(s: Slot, st: JobRow): string {
   const asked = typeof payload.prompt === "string" ? payload.prompt : typeof payload.notes === "string" ? payload.notes : "";
   return `<section class='card errcard' id=error><h2>${isNew ? "Making it failed" : "Re-render failed"}</h2><p class=hint>Failed ${esc(ago(iso(st.updated_at), s.p.now))}. ${
     isNew && !s.row.r2_key && !s.host ? "Nothing was made yet.</p>" : "The video here is still the previous cut, so you can approve it or send new notes.</p>"}${
-    asked ? `<p class=hint><b>${isNew ? "Your prompt" : "Your notes"}:</b> ${esc(asked)}</p>` : ""}<pre class=errlog>${esc(jobResult(st) || "No error text.")}</pre>${st.kind === "pc" ? "" : `<form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry>${icon("redo")}Re-run</button></div><p class=hint>${isNew ? "Tries again from where it stopped, with the same prompt." : "Runs the edit and the render again with the same notes."}</p></form>`}</section>`;
+    asked ? `<p class=hint><b>${isNew ? "Your prompt" : "Your notes"}:</b> ${esc(asked)}</p>` : ""}<pre class=errlog>${esc(jobResult(st) || "No error text.")}</pre>${st.kind === "pc" ? "" : `<form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry>${icon("redo")}Re-run</button></div><p class=hint>${parseJson(st.payload).from_brief ? "Makes it again from its brief." : isNew ? "Tries again from where it stopped, with the same prompt." : "Runs the edit and the render again with the same notes."}</p></form>`}</section>`;
 }
 
 /** app.py's Review card: Approve | Edit (notes) | Generate New. */
@@ -331,7 +331,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const whenLine = cls === "live" ? `<span class='tag live'>Live</span> &nbsp;since ${when(row.published_at)}`
     : cls === "sched" ? `<span class='tag sched'>${esc(label)}</span> &nbsp;${when(row.scheduled_at)}`
-    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : "<span class='tag need'>Needs approval</span>";
+    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : `<span class='tag need'>${label === "Failed" ? "Failed" : "Needs approval"}</span>`;
 
   const blocks: string[] = [];
   if (cls === "need" && st?.state === "failed") blocks.push(errorCard(s, st));

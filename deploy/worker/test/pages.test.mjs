@@ -306,6 +306,36 @@ test("the AI label and the replies override live in meta.json", async () => {
   assert.deepEqual((await meta("l1")).replies, { custom: true, comments: true, dm: false });
 });
 
+test("a week's video its plan job could not make shows Failed, with a Re-run that makes it from its brief", async () => {
+  await waiting("wf1", { state: "SCRIPTED" });
+  await waiting("wf2", { state: "SCRIPTED" });
+  const plan = (failed) => env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, result, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'done', ?, 1, 1)")
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", "2099-W03"] }), JSON.stringify({ returncode: 0, failed })).run();
+  await plan([{ slot: "wf1", error: "claude failed: You've hit your 5-hour limit" }]);
+  const page = await call("GET", "/rosa/v/wf1");
+  assert.match(page.text, /<span class='tag need'>Failed<\/span>/);
+  assert.match(page.text, /Making it failed/);
+  assert.match(page.text, /5-hour limit/);
+  assert.doesNotMatch((await call("GET", "/rosa/v/wf2")).text, /Making it failed/); // made fine: still in production
+  await call("POST", "/rosa/v/wf1/decide", { form: { action: "retry" } });
+  const job = await env.DB.prepare("SELECT * FROM jobs WHERE kind = 'produce' AND slot_id = 'wf1'").first();
+  assert.deepEqual(JSON.parse(job.payload), { argv: ["spine.manual", "produce", "rosa", "wf1"], from_brief: true });
+  assert.equal(job.state, "queued");
+  assert.match((await call("GET", "/rosa/v/wf1")).text, /In production/); // the re-run is newer than the plan
+  await env.DB.prepare("UPDATE jobs SET state = 'done' WHERE id = ?").bind(job.id).run();
+  await setState(ctx(), "wf1", "RENDERED", null, {});
+  await setState(ctx(), "wf1", "QA", null, {});
+  await setState(ctx(), "wf1", "NEEDS_APPROVAL", null, {});
+  assert.doesNotMatch((await call("GET", "/rosa/v/wf1")).text, /Making it failed/);
+  // a newer plan of the same week is remaking wf2: the older plan's failure no longer counts
+  await plan([{ slot: "wf2", error: "boom" }]);
+  assert.match((await call("GET", "/rosa/v/wf2")).text, /Making it failed/);
+  await env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'running', 2, 2)")
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", "2099-W03"] })).run();
+  assert.doesNotMatch((await call("GET", "/rosa/v/wf2")).text, /Making it failed/);
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
+});
+
 test("Generate New, the formats and the caption writer are jobs with the argv a host allows", async () => {
   await waiting("g1");
   const r = await call("POST", "/rosa/v/g1/decide", { form: { action: "generate", prompt: "lead with the swell map", engine: "remotion" } });

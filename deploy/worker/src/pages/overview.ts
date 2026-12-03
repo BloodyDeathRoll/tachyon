@@ -206,8 +206,11 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
     body = `<p class=big>${mine.state === "running" ? "Planning the week…" : "Waiting for a PC with the files…"}</p><div class=prog><i></i></div><p class=hint>${jobLine(mine, p.now)}</p><p class=hint>Each one lands in Needs approval when it is ready.</p>`;
   } else if (mine?.state !== "failed" && planned.length) {
     const tot = planned.length;
-    const bad = planned.filter((r) => tagFor(r, jobs.get(r.slot_id))?.[1] === "busy").length;
-    body = `<div class=crow><p><b>${tot - bad} of ${tot} videos ready.</b> ${bad ? `${bad} still in production; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`;
+    const tags = planned.map((r) => tagFor(r, jobs.get(r.slot_id)));
+    const bad = tags.filter((t) => t?.[1] === "busy").length;
+    const failed = tags.filter((t) => t?.[0] === "Failed").length;
+    const left = [bad ? `${bad} still in production` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
+    body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`;
   } else {
     const err = mine?.state === "failed" ? `<div class=note>Last run failed: ${esc(mine.result ?? "")}</div>` : "";
     body = `${err}<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "")}</div>`;
