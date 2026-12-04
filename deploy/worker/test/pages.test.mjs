@@ -367,7 +367,7 @@ test("Generate New, the formats and the caption writer are jobs with the argv a 
   assert.match(page.text, /boom/);
   assert.match(page.text, /value=retry/);
   assert.match(page.text, /<span class='tag need fail'>Failed<\/span>/);   // a failed run reads Failed, red, not Needs approval
-  assert.match((await call("GET", "/rosa")).text, /<span class='tag need fail'>Failed<\/span>/);
+  assert.match((await call("GET", "/rosa")).text, /<a class=vid data-cls='need' href='\/rosa\/v\/g1'>(?:(?!<\/a>).)*<span class='tag need fail'>Failed<\/span>/s);   // still under Needs approval
   await call("POST", "/rosa/v/g1/decide", { form: { action: "retry" } });
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE kind = 'produce' AND slot_id = 'g1' AND state = 'queued'").first()).n, 1);
   await env.DB.prepare("UPDATE jobs SET state = 'done' WHERE slot_id = 'g1'").run();
