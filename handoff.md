@@ -1,93 +1,58 @@
-# Session Handoff — 2026-11-13
+# Session Handoff — 2026-12-04
 
 ## Goal
-Rosa videos were publishing and showing at 02:00 Israel time instead of 08:30. Find the real cause
-(the user had been told before that it was fixed), fix it, merge and deploy.
+Get Rosa's W50 videos made and the pipeline unstuck: fix why w50-01 failed to re-render, render every W50 video left in SCRIPTED, keep Instagram connected (Meta blocked the app), and land the fixes.
 
 ## Current State
-- Fixed, merged and live. PR #75 squashed to `7baf268` on `main`, remote branch
-  `time-error-476fdac3` deleted. Worker deployed from `7baf268`: version
-  `64d4628d-4594-4bd0-8d32-f5d59672666c` on https://tachyon.os2.workers.dev.
-- Worker tests 95/95 on the deployed commit. The site answers (`/` 302, `/static/*` 200).
-- Read through the Worker API after the deploy: all 7 QUEUED Rosa videos are on `06:30` or `18:30` UTC
-  (08:30 / 20:30 Israel). The user moved the two that were on 00:01 UTC themselves.
-- Rosa's grants: `slots ['06:30', '18:30']`, `timezone Asia/Jerusalem`, `publisher worker`.
-- NOT tested in a browser (Firefox first is the user's rule). Only the automated tests ran.
-- NOT known: why `2026-w47-01` (slot 2026-11-11T18:30 UTC) published at 2026-11-12T00:01:21 UTC,
-  5.5 h late. That late publish is what triggered the bug.
-- NOT known: who or what made the moves to 00:01 UTC (journal not read; the Worker API has no
-  journal read op).
-- Three Python tests fail on `main` without this change and were left alone:
-  `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`,
-  `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`,
-  `tests/test_remote_db.py::test_local_journal_outcome_is_write_once`.
-- This worktree is on a detached HEAD at `origin/main` (`7baf268`); `deploy/worker/node_modules` here
-  is a symlink to the main checkout's.
+- Main is at `d98323c`. The Worker on main is deployed (version `be4e8004`, `META_APP_ID` 1497581085764373). No open PRs.
+- Instagram: Rosa is reconnected on the hotmail app 1497581085764373 (journal `meta.connect` 2026-12-03 21:47 UTC). Profile, ig_audio and insights all returned 200.
+- **Talou's stored token is dead** (`API access blocked`, from the blocked app 1203694948895086). It needs a reconnect at https://tachyon.os2.workers.dev/connect/talou.
+- Rendering: `~/.tachyon/w50-produce.py` runs detached (setsid) from `~/Projects/tachyon` and logs to `~/.tachyon/logs/w50-produce.log`. It calls `spine.week.produce` for w50-04..14 and skips slots not in BRIEFED/SCRIPTED. On Claude's "hit your 5-hour limit · resets X" it sleeps until the reset + 2 min and retries the same slot.
+  - Done, awaiting review: w50-04, 05, 06, 07, 08.
+  - w50-09 restarted at 15:42 local. w50-10..14 are not made yet.
+- w50-01: published 2026-12-03 12:29 UTC, now MEASURING.
+- w50-02: QUEUED for 2026-12-07 18:30 UTC.
+- w50-03: re-rendered with a satellite map (job 118). It is NEEDS_INPUT because the safe-zone check fails (reel 0.90x, story 0.91x). The "Northfield" song is mixed in (job 111).
+- Safe-zone FAIL (text in bands > 0.6x) shows up on most W50 cuts. It was not looked into.
+- Host PC code: the PC worker (`spine.worker run`, pid seen 13831) runs from `~/Projects/tachyon`, which is on branch **higgs-film** with uncommitted changes (`tools/vo_check.py`, captures.json). It does NOT have the #92/#93/#95 Python fixes. Merged main is not on the PC.
+- Pre-existing test failures on main (not from this session): `test_calendar_places_video_in_its_slot`, `test_rewritten_voiceover_is_recorded_again`, `test_remote_db.py::test_local_journal_outcome_is_write_once`.
 
 ## Active Files
-- `deploy/worker/src/pages/calendar.ts` — Worker calendar: `week()` rows and open cells, `firstFreeOn()`
-  (a drop on a day).
-- `spine/review/app.py` — local dashboard, same logic: `render_calendar()`, `_first_free_on()`.
-- `deploy/worker/test/calendar.test.mjs` — new test "a late publish's time is not a slot…".
-- `tests/test_dashboard_v3.py` — new test `test_a_late_publish_is_not_a_slot`.
-- `~/.claude/projects/-home-shahar-Projects-tachyon/memory/worker-deploy-credentials.md` — new memory:
-  how to deploy.
+- `spine/revise.py` `run()`: a slot found in NEEDS_APPROVAL goes to REJECTED first (#92).
+- `spine/worker.py` `run_job()`: a failed job still runs `push_changed`; any error is appended to the job's own error (#92). `before()`: from_brief rebuilds `brief.md` from meta.json (#93).
+- `spine/week.py` `brief_md()`: the shared brief format (#93).
+- `spine/tracks.py` `_ig_known`: the newest cached list wins (#95).
+- `deploy/worker/src/pages/account.ts`: a live Graph check per account (Connected / Not working: reconnect / Couldn't check), a 4 s AbortSignal, and the post-Connect banner (#94).
+- `deploy/worker/src/connect.ts` `pick()`: 303 to `/account?connected=<client>` (#94).
+- `deploy/worker/src/graph.ts` `request()`: optional `signal` (#94).
+- `deploy/worker/src/pages/shell.ts` `tagFor`: every failed run reads "Failed" (`tag need fail`, red dot) (#93, #96).
+- `deploy/worker/src/pages/video.ts` `igKnown`: newest list first; skips non-object values (#95).
+- `deploy/worker/wrangler.toml`: `META_APP_ID = "1497581085764373"` (#94).
+- `~/Projects/tachyon/.env.local`: META_APP_ID/SECRET swapped to the hotmail app. Backup: `.env.local.old-app-1203694948895086`.
+- `~/.tachyon/w50-produce.py`: the W50 render runner (outside the repo).
+- `~/Projects/tachyon/handoff.week-failed-slots-2026-12-03.md`: another session's uncommitted handoff, saved before its worktree was removed.
 
 ## Changes Made This Session
-1. Read the live rows through `spine.db.RemoteDB("rosa")` from `~/Projects/tachyon` (PC token in
-   `~/.tachyon/worker.json`). Found `w47-04`, `w47-06`, `w47-09` scheduled at exactly `00:01:00` UTC,
-   off-slot; `w47-04` published 2026-11-13T00:02 UTC (02:02 Israel).
-2. Cause, from code plus that data: the calendar made a row for every video time in the week,
-   published ones included. The late publish of `w47-01` (00:01:21 UTC = 02:01 Israel) made a 02:01
-   row; every other day got an "Open slot" there, and a drop on a day (`firstFreeOn`) took it first
-   because it is the earliest time of the day. `00:01:00` is that publish time cut to the minute; the
-   custom-time picker steps 5 minutes and "publish now" keeps seconds, so neither produces it.
-   No time-zone conversion was wrong: slots stayed `06:30`/`18:30` UTC.
-3. Fix (both implementations): a drop on a day counts only daily slots and the times of videos not yet
-   published; a row only a published video made renders `cell open past` with no `data-at`. Kept the
-   tested behaviour that a custom-timed, unpublished video's row is a drop target.
-4. One regression test per implementation; each fails with the source change reverted and passes with it.
-5. PR #75, `@claude review` on the final commit: "No issues found". The user asked for merge and
-   deploy on 2026-11-13; merged with `--squash --delete-branch`, then deployed.
-6. Deploy: `CLOUDFLARE_API_TOKEN` from `~/Projects/tachyon/.env.local` plus `CLOUDFLARE_ACCOUNT_ID`
-   read from `GET /client/v4/accounts`, `npx wrangler deploy` in `deploy/worker`.
+1. w50-01 review. Run 1 failed because Gemini TTS read the script twice in all 5 takes (vo_check rejected them). Run 2 failed with `NEEDS_APPROVAL -> RENDERED is not allowed`, because the Worker's Re-run only enqueues. Also, the re-run's `pull()` wrote the old Nazaré meta.json/caption over the edit. Fixed in #92.
+2. Re-ran w50-01 by hand: restored The Pass VO script and caption (facts from byronbay.com and beachsafe), set the state to REJECTED, and enqueued job 99. The VO was heard back clean.
+3. Closed the stale `pc` job 80 (w49-06).
+4. Meta app 1203694948895086 got "API access blocked" (subcode 5258005), and Facebook Login showed "Feature Unavailable". The SMS check never arrives. The user chose to swap back to the hotmail app (#94); the user reconnected Rosa.
+5. Account page: the user asked for a connected indicator and a "Connected" banner inside the Account tab after Connect. Both are built live-checked, because a stored token alone lied (Rosa's and Talou's were dead).
+6. The user asked to land all open PRs: #92, #93 (another session's: red Failed tag, brief rebuilt from meta), #94. Each review finding was fixed and re-reviewed, then merged, deployed, and the branches/worktrees cleaned up.
+7. w50-03's song failed to mix 3 times: the pick used a Nov 26 list whose link expired on Nov 30 (403). Fixed in #95, then re-mixed (job 111).
+8. w50-03's revise (job 112) timed out after 25 min (`EDIT_TIMEOUT`) after the edit was already written. I checked stills at 0.3–22.5 s and rendered only (job 118).
+9. #96: every failed run reads "Failed" with a red dot (asked by the user).
 
 ## Failed Attempts
-- `npx wrangler d1 execute tachyon --remote` with the host `wrangler login`: `database … could not be
-  found [code: 7404]`. That login is the personal einhanamer account, not Tachyon's.
-- Wrangler with only `CLOUDFLARE_API_TOKEN` set: `Authentication error [code: 10000]`. Wrangler used the
-  account id cached from the OAuth login. I wrongly told the user the token had no permission and the
-  deploy was blocked. The token is fine (direct API calls listed the `tachyon` Worker, D1 and
-  `tachyon-media`); setting `CLOUDFLARE_ACCOUNT_ID` fixed it.
-- A wait loop `until ! pgrep -f "pytest tests -q"` never ended: `pgrep -f` matched the loop's own
-  command line. The full Python suite takes about 2.5 minutes; run it in the background and read its
-  output file.
-- First version of the new Worker test went `NEEDS_APPROVAL -> PUBLISHED` directly: 409 "transition".
-  It needs `APPROVED`, `QUEUED`, `PUBLISHING` first.
+- Gemini TTS `g38lite:Gacrux` read the script twice in 5/5 takes on 2026-12-02. A single take on 12-03 was clean. The cause is unknown.
+- A Claude subscription error at 09:12 on 12-04 ("can't use your Claude subscription … payment past due") failed w50-08..14 instantly. The runner only waits on the 5-hour-limit text. It was restarted by hand once the CLI answered again.
+- Syncing `brief.md` through D1 POST_FILES (for #93) was dropped: after Generate New, a stale brief would come back via pull and skip re-planning.
+- The `outboundService` option inside Miniflare `config` is invalid. It goes in `dev: { outboundService: { type: "fetcher", handler } }`, as a sibling of `config`.
+- `pkill -f` with a pattern also matched my own shell command and killed it. Use `pgrep -f "^node …"` and kill by pid.
 
 ## Next Step
-1. Open https://tachyon.os2.workers.dev/rosa/calendar in Firefox (then Chrome): the 02:01 row of the
-   week of 9 Nov shows no "Open slot" cells, and a video dropped on a day header lands on 08:30 or 20:30.
-2. Find why `2026-w47-01` published 5.5 h late. Read the journal with the deploy credentials:
-   ```
-   cd deploy/worker
-   export $(grep -E "^CLOUDFLARE_API_TOKEN=" ~/Projects/tachyon/.env.local | xargs)
-   export CLOUDFLARE_ACCOUNT_ID=<id from GET https://api.cloudflare.com/client/v4/accounts>
-   npx wrangler d1 execute tachyon --remote --command "SELECT ts, action, intent, outcome, by FROM journal WHERE client='rosa' AND target='2026-w47-01' ORDER BY ts"
-   ```
-   Column names are from `deploy/worker/src/db.ts` (`journalStmt`); check `schema.sql` first. The publish
-   loop is `publishClient()` in `deploy/worker/src/publish.ts`.
-3. The same query with `action IN ('post.move','post.scheduled_now')` and `ts >= '2026-11-12'` shows who
-   moved `w47-04/06/09`. Both actions write `scheduled_at` (`deploy/worker/src/db.ts`).
-4. Ask the user before touching anything remote: no approval from this session carries over.
-5. The three failing Python tests on `main` are unexamined.
-6. The main checkout `~/Projects/tachyon` is on `higgs-film` at `c745ef5` (main up to #74): the local
-   dashboard there does not have the #75 fix. Ask the user, then merge `main` into it.
-
-## Carried over from the 2026-10-29 handoff (checked 2026-11-13)
-- Still open: the review page (`spine/review/app.py`) does not show the post `note`. A NEEDS_APPROVAL slot
-  sent back by publish shows its reason only when Approve returns the 409.
-- Still not checked: whether editing a video after approval re-runs the approval check.
-- Still there, ask before removing: worktree `~/.superset/worktrees/tachyon/upload-color-range`.
-- Closed: the 2 timezone failures (`test_schedule_times_are_editable`,
-  `test_posts_per_day_add_and_remove`) pass on `7baf268`.
+1. Watch `~/.tachyon/logs/w50-produce.log` until "ALL FINISHED". Then, for each new slot with a voice-over, run `~/.cache/tachyon-tts/venv/bin/python tools/vo_check.py clients/rosa/posts/<slot>/vo.wav "<script>"` (on vo.wav — the final mp4 has music, which vo_check reads as noise).
+2. If the runner stops on a non-limit Claude error, re-run: `cd ~/Projects/tachyon && PYTHONPATH=$PWD setsid nohup .venv/bin/python ~/.tachyon/w50-produce.py >> ~/.tachyon/logs/w50-produce.log 2>&1 < /dev/null &`
+3. Ask the user whether to bring merged main onto the PC checkout (`~/Projects/tachyon` is on higgs-film with uncommitted work). Until then the host lacks #92/#93/#95, and failed revises need the manual path: set state REJECTED + revise.json step, then `J.enqueue("revise", …, {"argv": […], "notes": …})`.
+4. Ask the user to reconnect Talou.
+5. Flagged but not acted on: w50-02 (Jaws) and w50-05 (Waimea) are big-wave spots, the kind the user's w50-01 note rejected for this audience.
