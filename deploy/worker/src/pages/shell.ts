@@ -61,8 +61,7 @@ export const ORDER: Record<string, number> = { need: 0, busy: 1, sched: 2, live:
 export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined): [string, string] | null {
   const st = [jobs?.produce, jobs?.revise, jobs?.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id)[0];
   if (st && working(st)) return st.kind === "produce" ? ["In production", "busy"] : ["Re-rendering", "busy"];
-  if (["BRIEFED", "SCRIPTED"].includes(row.state) && st?.state === "failed" && st.kind === "produce") return ["Failed", "need"]; // nothing made yet
-  if (["REJECTED", "BRIEFED", "SCRIPTED", "NEEDS_APPROVAL"].includes(row.state) && st?.state === "failed") return ["Needs approval", "need"];
+  if (["REJECTED", "BRIEFED", "SCRIPTED", "NEEDS_APPROVAL"].includes(row.state) && st?.state === "failed") return ["Failed", "need"]; // red, with Re-run on its page; "need" keeps it in Needs approval
   return TAG[row.state] ?? null;
 }
 

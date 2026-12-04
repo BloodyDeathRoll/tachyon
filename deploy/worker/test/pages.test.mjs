@@ -245,6 +245,7 @@ test("a PC's own render shows as rendering with no buttons; when it fails there 
   await env.DB.prepare("UPDATE jobs SET state = 'failed', result = '\"render crashed\"' WHERE kind = 'pc'").run();
   page = (await call("GET", "/rosa/v/pc1")).text;
   assert.match(page, /Re-render failed/);
+  assert.match(page, /<span class='tag need fail'>Failed<\/span>/);
   assert.doesNotMatch(page, /value=retry/);
   await call("POST", "/rosa/v/pc1/decide", { form: { action: "retry" } });
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE slot_id = 'pc1'").first()).n, 1);   // nothing queued
@@ -365,6 +366,8 @@ test("Generate New, the formats and the caption writer are jobs with the argv a 
   assert.match(page.text, /Making it failed/);
   assert.match(page.text, /boom/);
   assert.match(page.text, /value=retry/);
+  assert.match(page.text, /<span class='tag need fail'>Failed<\/span>/);   // a failed run reads Failed, red, not Needs approval
+  assert.match((await call("GET", "/rosa")).text, /<a class=vid data-cls='need' href='\/rosa\/v\/g1'>(?:(?!<\/a>).)*<span class='tag need fail'>Failed<\/span>/s);   // still under Needs approval
   await call("POST", "/rosa/v/g1/decide", { form: { action: "retry" } });
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE kind = 'produce' AND slot_id = 'g1' AND state = 'queued'").first()).n, 1);
   await env.DB.prepare("UPDATE jobs SET state = 'done' WHERE slot_id = 'g1'").run();
