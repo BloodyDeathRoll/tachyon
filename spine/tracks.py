@@ -160,12 +160,13 @@ def ig_picks(client: str, graph=None) -> list[dict]:
 
 
 def _ig_known(client: str) -> dict[str, dict]:
-    """Every Instagram track seen in any cached list, by id (for set_track after a search)."""
+    """Every Instagram track seen in any cached list, by id (for set_track after a search). The
+    newest list wins: Instagram's download links expire, an older list's can be dead (w50-03)."""
     seen = {}
-    for k, v in _ig_cache(client).items():
-        if not k.startswith("_"):
-            for t in v.get("tracks", []):
-                seen[t["id"]] = t
+    lists = sorted((v for k, v in _ig_cache(client).items() if not k.startswith("_")), key=lambda v: v.get("at", 0))
+    for v in lists:   # oldest first: a newer list overwrites
+        for t in v.get("tracks", []):
+            seen[t["id"]] = t
     return seen
 
 
