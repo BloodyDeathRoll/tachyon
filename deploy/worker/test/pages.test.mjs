@@ -559,6 +559,20 @@ test("music: app.py's card, Library and Instagram; a pick is a track job a PC mi
   assert.equal((await call("POST", "/rosa/v/mu2/track", { form: { src: "file", track: "lib1" } })).status, 409);
 });
 
+test("music: a pick takes the song from the newest list, whose download link is still live (w50-03)", async () => {
+  await waiting("mu4", { file: true });
+  const song = (preview) => ({ id: "ig:555", audio_id: "555", title: "Northfield", artist: "Yann Falquet", cover: "", duration: 256, link: "", preview });
+  const old = await env.MEDIA.get("rosa/music/ig-cache.json").then((o) => (o ? o.text() : "{}"));
+  await env.MEDIA.put("rosa/music/ig-cache.json", JSON.stringify({
+    island: { at: Date.now() - 9 * 864e5, tracks: [song("https://x.fbcdn.net/expired.m4a")] },   // listed first, its link dead
+    northfield: { at: Date.now(), tracks: [song("https://x.fbcdn.net/fresh.m4a")] },
+  }));
+  assert.equal((await call("POST", "/rosa/v/mu4/track", { form: { src: "instagram", track: "ig:555" } })).status, 303);
+  const job = await env.DB.prepare("SELECT payload FROM jobs WHERE slot_id = 'mu4' AND kind = 'track'").first();
+  assert.equal(JSON.parse(job.payload).track.preview, "https://x.fbcdn.net/fresh.m4a");
+  await env.MEDIA.put("rosa/music/ig-cache.json", old);
+});
+
 test("account: Disconnect forgets the client's Instagram, a member's own clients only", async () => {
   const before = await env.DB.prepare("SELECT token_enc, page_id, ig_user_id FROM clients WHERE id = 'rosa'").first();
   assert.ok(before.token_enc);

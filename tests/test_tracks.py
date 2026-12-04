@@ -117,3 +117,14 @@ def test_default_list_is_the_clients_sound_not_local_top_searches(client):
     (client / "assets" / "music" / "tracks.yaml").write_text(yaml.safe_dump({"ig_queries": ["lofi"], "tracks": []}))
     T.list_tracks("demo", source="instagram", graph=g)
     assert g.calls[-1][1]["search_query"] == "lofi"
+
+
+def test_a_known_song_comes_from_the_newest_list(client):
+    """w50-03: an older list's download link had expired; the newest one's was live."""
+    song = lambda preview: {"id": "ig:555", "audio_id": "555", "title": "Northfield", "preview": preview}
+    T._ig_cache_path("demo").write_text(json.dumps({
+        "northfield": {"at": 2000, "tracks": [song("https://cdn/fresh.m4a")]},
+        "island": {"at": 1000, "tracks": [song("https://cdn/expired.m4a")]},   # older, listed last
+        "_error": "x",
+    }))
+    assert T._ig_known("demo")["ig:555"]["preview"] == "https://cdn/fresh.m4a"
