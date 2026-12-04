@@ -456,7 +456,7 @@ async function igList(p: Page, graph: Graph, q: string, queries: string[]): Prom
 /** An Instagram song seen in any cached list (for the pick: the form carries only its id), from the
  * newest list: Instagram's download links expire, an older list's can be dead (w50-03). */
 async function igKnown(p: Page, id: string): Promise<Track | null> {
-  const lists = Object.values(await igCache(p)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const lists = Object.values(await igCache(p)).filter((v) => v && typeof v === "object").sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   for (const v of lists) for (const t of v.tracks ?? []) if (t.id === id) return t;
   return null;
 }
