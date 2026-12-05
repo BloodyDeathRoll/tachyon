@@ -39,7 +39,7 @@ def test_random_picks_one_of_the_three_and_templates_alone_keeps_the_style(clien
     assert json.loads((client_dir / "posts" / "x2" / "meta.json").read_text())["motion"] == "m"
 
 
-def test_generate_new_keeps_the_old_cut_and_starts_over(server, client_dir, monkeypatch):  # noqa: F811
+def test_generate_new_deletes_the_old_cut_and_starts_over(server, client_dir, monkeypatch):  # noqa: F811
     sd = client_dir / "posts" / "w01-s1"
     (sd / "video.mp4").write_bytes(b"old")
     (sd / "brief.md").write_text("old brief")
@@ -48,8 +48,8 @@ def test_generate_new_keeps_the_old_cut_and_starts_over(server, client_dir, monk
     monkeypatch.setattr(M, "start", lambda c, s: started.append(s))
     status, _, _ = req(server, "POST", "/demo/v/w01-s1/decide", {"action": "generate", "prompt": "", "engine": "random"})
     assert status == 303 and started == ["w01-s1"]
-    v1 = sd / "versions" / "v1"
-    assert (v1 / "video.mp4").read_bytes() == b"old" and (v1 / "brief.md").exists() and (v1 / "revise.json").exists()
+    v1 = sd / "versions" / "v1"   # operator 2026-12-04: the old cut is never kept, only its notes
+    assert sorted(p.name for p in v1.iterdir()) == ["meta.json", "revise.json"]
     assert not (sd / "brief.md").exists() and not (sd / "revise.json").exists()   # a new plan, a fresh notes history
     assert not (sd / "video.mp4").exists()   # the next render must not file the old cut a second time
     meta = json.loads((sd / "meta.json").read_text())

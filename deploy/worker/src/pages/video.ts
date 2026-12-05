@@ -45,9 +45,11 @@ async function load(p: Page, slot: string): Promise<Slot> {
   return { p, slot, row, meta: parseJson(f["meta.json"]), caption: (f["caption.txt"] ?? "").trim(), first: (f["first_comment.txt"] ?? "").trim(), jobs: await slotJobs(p.env.DB, p.client.id, slot), host: m?.host ?? null };
 }
 
-/** The newest of the jobs that make the video (app.py's revise.json). */
+/** The job making the video (app.py's revise.json): one still at work wins over a newer one that failed or was
+    cancelled, so the page reads busy and shows no buttons while it runs; otherwise the newest. */
 function making(jobs: Record<string, JobRow>): JobRow | undefined {
-  return [jobs.produce, jobs.revise, jobs.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id)[0];
+  const all = [jobs.produce, jobs.revise, jobs.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id);
+  return all.find((j) => working(j)) ?? all[0];
 }
 
 function open_(j: JobRow | undefined): boolean {
@@ -172,7 +174,7 @@ function enginePick(): string {
 
 /** app.py generate_box(): the Generate New dialog. */
 function generateBox(s: Slot): string {
-  return `<dialog class=dlg id=gennew><form method=post action='${path(s.p.client.id, s.slot)}/decide' class=rgbox onsubmit="return confirm('Replace this video with a new one? The current cut stays under its versions.')"><input type=hidden name=action value=generate><h2>Generate new</h2>${enginePick()}<label>What should the video be?<textarea name=prompt rows=5 placeholder='e.g. Same message, but lead with the swell map'></textarea></label><p class=hint style='margin:0'>${EMPTY_HINT} This video is replaced; the current cut stays under its versions.</p><div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' onclick="this.closest('dialog').close()">Cancel</button></div></form></dialog>`;
+  return `<dialog class=dlg id=gennew><form method=post action='${path(s.p.client.id, s.slot)}/decide' class=rgbox onsubmit="return confirm('Replace this video with a new one? The current cut is deleted.')"><input type=hidden name=action value=generate><h2>Generate new</h2>${enginePick()}<label>What should the video be?<textarea name=prompt rows=5 placeholder='e.g. Same message, but lead with the swell map'></textarea></label><p class=hint style='margin:0'>${EMPTY_HINT} This video is replaced; the current cut is deleted.</p><div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' onclick="this.closest('dialog').close()">Cancel</button></div></form></dialog>`;
 }
 
 function errorCard(s: Slot, st: JobRow): string {
