@@ -1132,7 +1132,7 @@ GEN_BTN = ("<button type=button class='btn sec' onclick=\"document.getElementByI
 
 
 def generate_box(client: str, slot: str) -> str:
-    """Generate New: a new script and film for this slot (the current cut is kept as a version)."""
+    """Generate New: a new script and film for this slot (the current cut is deleted; only its notes stay)."""
     return (f"<dialog class=dlg id=gennew><form method=post action='/{ESC(quote(client))}/v/{ESC(quote(slot))}/decide' class=rgbox "
             f"onsubmit=\"return confirm('Replace this video with a new one? The current cut is deleted.')\">"
             f"<input type=hidden name=action value=generate><h2>Generate new</h2>{engine_pick()}"

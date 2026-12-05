@@ -249,8 +249,9 @@ def stash(client: str, slot: str, prompt: str, engine: str = "html") -> str:
     for f in ("video.mp4", "video-story.mp4", "cover.jpg", "brief.md", "revise.json", "vo.wav", "qa.md"):
         (sd / f).unlink(missing_ok=True)
     film = meta.get("film") or {}
-    if film.get("engine") == "html" and (ROOT / film["dir"]).exists():
-        shutil.rmtree(ROOT / film["dir"])
+    fdir = (ROOT / film.get("dir", "-")).resolve()
+    if film.get("engine") == "html" and fdir.is_dir() and fdir.is_relative_to(sd.resolve()):   # only the slot's own film
+        shutil.rmtree(fdir)
     elif film.get("source", "").startswith("engines/remotion/src/films/") and (ROOT / film["source"]).exists():
         (sd / ".film_stale").touch()   # it stays registered until rewritten; meta.json is rewritten by the new plan: a marker file survives it
     (sd / "prompt.txt").write_text(prompt.strip() + "\n")

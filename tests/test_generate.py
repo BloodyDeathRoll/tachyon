@@ -61,6 +61,18 @@ def test_generate_new_deletes_the_old_cut_and_starts_over(server, client_dir, mo
     assert any("Redo it" in h["notes"][0] for h in L.history("demo") if h["notes"])   # the old notes still teach
 
 
+def test_generate_new_deletes_only_the_slots_own_film(client_dir, tmp_path):  # noqa: F811
+    sd = client_dir / "posts" / "w01-s1"
+    own, other = sd / "film", tmp_path / "elsewhere"
+    for d in (own, other):
+        d.mkdir()
+        (d / "index.html").write_text("x")
+    for fdir, gone in ((other, False), (own, True)):   # an absolute dir outside the slot is never deleted
+        (sd / "meta.json").write_text(json.dumps({"film": {"engine": "html", "dir": str(fdir)}}))
+        M.stash("demo", "w01-s1", "A wave")
+        assert fdir.exists() is not gone
+
+
 def test_generate_new_refuses_a_video_that_is_not_waiting_for_review(server, client_dir, monkeypatch):  # noqa: F811
     db = DB.for_client(client_dir)
     db.set_state("w01-s1", "APPROVED")
