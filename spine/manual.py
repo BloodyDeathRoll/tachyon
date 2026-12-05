@@ -209,7 +209,7 @@ def add_prompt(client: str, at: str, prompt: str, engine: str = "html") -> str:
 
 def regenerate(client: str, slot: str, prompt: str, engine: str = "html") -> None:
     """Generate New on a video waiting for review: a new script and film in the same slot. The old
-    cut, its brief, film and notes move to versions/vN (the notes still teach spine/lessons)."""
+    cut, its brief and film are deleted; only its notes stay (they still teach spine/lessons)."""
     d = C.client_dir(client)
     sd = d / "posts" / slot
     if (R.status(client, slot) or {}).get("state") == "running":
@@ -234,25 +234,28 @@ def regenerate(client: str, slot: str, prompt: str, engine: str = "html") -> Non
 
 def stash(client: str, slot: str, prompt: str, engine: str = "html") -> str:
     """Generate New's disk half (the dashboard, or a host from a produce job's payload): the old
-    cut moves to versions/vN, the new prompt and engine choice are written. The engine used."""
+    cut is deleted (operator, 2026-12-04: never kept as a version); only its notes stay, as text in
+    versions/vN (meta.json + revise.json), because spine/lessons learns from them. The new prompt and
+    engine choice are written. The engine used."""
     sd = C.client_dir(client) / "posts" / slot
     engine = engine if engine in W.ENGINES else "html"
     meta = json.loads((sd / "meta.json").read_text())
-    vdir = sd / "versions"
-    keep = vdir / f"v{len(list(vdir.glob('v*'))) + 1 if vdir.exists() else 1}"
-    keep.mkdir(parents=True)
-    for f in ("video.mp4", "video-story.mp4", "cover.jpg", "caption.txt", "brief.md", "meta.json", "revise.json", "qa.md"):
-        if (sd / f).exists():
+    if (sd / "revise.json").exists():   # notes only: no video, cover, caption or film
+        vdir = sd / "versions"
+        keep = vdir / f"v{len(list(vdir.glob('v*'))) + 1 if vdir.exists() else 1}"
+        keep.mkdir(parents=True)
+        for f in ("meta.json", "revise.json"):
             shutil.copy2(sd / f, keep / f)
-    # moved, not copied: the new render would file the old cut as another version
-    for f in ("video.mp4", "video-story.mp4", "cover.jpg", "brief.md", "revise.json", "vo.wav"):
+    for f in ("video.mp4", "video-story.mp4", "cover.jpg", "brief.md", "revise.json", "vo.wav", "qa.md"):
         (sd / f).unlink(missing_ok=True)
     film = meta.get("film") or {}
-    if film.get("engine") == "html" and (ROOT / film["dir"]).exists():
-        shutil.move(str(ROOT / film["dir"]), str(keep / "film"))
+    fdir = (ROOT / film.get("dir", "-")).resolve()
+    if film.get("engine") == "html" and fdir.is_dir() and fdir.is_relative_to(sd.resolve()):   # only the slot's own film
+        shutil.rmtree(fdir)
+    elif film.get("engine") == "html" and fdir.is_dir():
+        print(f"{slot}: film dir {fdir} is outside the slot; left in place", file=sys.stderr)
     elif film.get("source", "").startswith("engines/remotion/src/films/") and (ROOT / film["source"]).exists():
-        shutil.copy2(ROOT / film["source"], keep / Path(film["source"]).name)   # it stays registered until rewritten
-        (sd / ".film_stale").touch()   # meta.json is rewritten by the new plan: a marker file survives it
+        (sd / ".film_stale").touch()   # it stays registered until rewritten; meta.json is rewritten by the new plan: a marker file survives it
     (sd / "prompt.txt").write_text(prompt.strip() + "\n")
     meta.update(engine_choice=engine, source="prompt", plan="manual")
     meta.pop("film", None)

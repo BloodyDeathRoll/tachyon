@@ -300,7 +300,7 @@ def test_before_writes_the_status_the_dashboard_would_have(env, monkeypatch):
     st = revise.status("rosa", "s")
     assert st["state"] == "running" and st["kind"] == "new" and st["notes"] == "A wave"
     assert (sd / "prompt.txt").read_text() == "A wave\n" and not (sd / "brief.md").exists()
-    assert (sd / "versions" / "v1" / "brief.md").read_text() == "old\n"
+    assert not (sd / "versions").exists()   # operator 2026-12-04: the old cut is deleted; no notes, no version
     meta = json.loads((sd / "meta.json").read_text())
     assert "film" not in meta and meta["engine_choice"] == "html" and meta["title"] == "T"
     # the same prompt again after a failure is the Worker's retry: the half-made plan stays, nothing moves
@@ -417,7 +417,7 @@ def test_end_to_end_a_job_round_trip(worker, env, monkeypatch):
     def runner(cmd, **kw):
         ran.append(cmd)
         assert (sd / "caption.txt").read_text() == "Edited online\n"   # the online edit is on disk before the job
-        assert not (sd / "video.mp4").exists() and (sd / "versions" / "v1" / "video.mp4").read_bytes() == b"old"   # Generate New stashed the old cut
+        assert not (sd / "video.mp4").exists() and not list(sd.rglob("*.mp4"))   # Generate New deleted the old cut, kept no copy
         (sd / "video.mp4").write_bytes(b"vid")
         (sd / "first_comment.txt").write_text("From the job\n")
         return subprocess.CompletedProcess(cmd, 0)
