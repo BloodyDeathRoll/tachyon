@@ -59,8 +59,10 @@ export const ORDER: Record<string, number> = { need: 0, busy: 1, sched: 2, live:
 /** The tag for a row given the slot's newest job per kind (app.py read revise.json for this).
     A queued job counts as running: app.py wrote "running" the moment it forked. */
 export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined): [string, string] | null {
-  const st = [jobs?.produce, jobs?.revise, jobs?.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id)[0];
-  if (st && working(st)) return st.kind === "produce" ? ["In production", "busy"] : ["Re-rendering", "busy"];
+  const all = [jobs?.produce, jobs?.revise, jobs?.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id);
+  const busy = all.find((j) => working(j));   // a job still making the video wins over a newer one that failed or was cancelled
+  if (busy) return busy.kind === "produce" ? ["In production", "busy"] : ["Re-rendering", "busy"];
+  const st = all[0];
   if (["REJECTED", "BRIEFED", "SCRIPTED", "NEEDS_APPROVAL"].includes(row.state) && st?.state === "failed") return ["Failed", "need"]; // red, with Re-run on its page; "need" keeps it in Needs approval
   return TAG[row.state] ?? null;
 }
