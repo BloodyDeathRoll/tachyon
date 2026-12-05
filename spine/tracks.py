@@ -357,7 +357,19 @@ def ig_track(given: dict) -> dict:
             "link": ig_url(given.get("link"), "www.instagram.com"), "preview": pv}
 
 
-def set_track(client: str, slot: str, track_id: str, given: dict | None = None) -> None:
+def fresh_ig(client: str, graph=None) -> list[dict]:
+    """Instagram songs no post of the client has used, versions included (operator rule 2026-12-04:
+    new music for every video, from the Instagram connection)."""
+    used = set()
+    for p in (C.client_dir(client) / "posts").rglob("meta.json"):
+        try:
+            used.add(json.loads(p.read_text()).get("track"))
+        except ValueError:
+            pass
+    return [t for t in ig_picks(client, graph) if t["id"] not in used]
+
+
+def set_track(client: str, slot: str, track_id: str, given: dict | None = None, mix: bool = True) -> None:
     """Pick a track for the slot and re-mix its videos. `given`: an Instagram song found online
     (the Worker's music page), not in this PC's search cache."""
     # `given` first: its link is fresh, a cached one may have expired (Instagram's links last days)
@@ -380,7 +392,8 @@ def set_track(client: str, slot: str, track_id: str, given: dict | None = None) 
         m.setdefault("film", {})["music"] = _rel(C.client_dir(client) / "assets" / "music" / track["file"])
     m["audio_type"] = f"{track['title']} ({track.get('artist')}), {track.get('source', 'file')}"
     p.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n")
-    apply(client, slot)
+    if mix:
+        apply(client, slot)
 
 
 # ── catalog: loudness + where the track gets going ────────────────────────────

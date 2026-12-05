@@ -25,7 +25,8 @@ Kokoro TTS, voice `am_michael`), -16 LUFS, music ducked about 12 dB under it.
 
 **Words we never say.** game-changer, revolutionary, seamless, unlock, elevate,
 powerful, next-level, "the only app you need", "best forecast", "most accurate",
-"exact", "precise", "AI-powered", any accuracy claim. **No competitor is ever named or
+"exact", "precise", "AI-powered", any accuracy claim, and "wind can only polish" or any wind-polishes line
+(operator ban 2026-12-04: never in a hook, title, VO, caption or brief; QA fails it). **No competitor is ever named or
 alluded to** (operator decision 2026-10-24): we state our advantages and values, not
 anyone else's gaps. Reference for the register: @lineup.experience's Brittany reel,
 which sells with local knowledge and a soft CTA and never claims accuracy.
@@ -34,7 +35,12 @@ which sells with local knowledge and a soft CTA and never claims accuracy.
 rating, size · period · wind, swell alert, install it, your spots, share a spot.
 
 **Positions we hold.** A forecast should say *why* it rates a day. Forecasts should be
-free; the data is public and we credit it. Fast beats bloated. Wind can only polish.
+free; the data is public and we credit it. Fast beats bloated.
+
+**Every video (operator rules 2026-12-04).** Footage and music that no earlier post used: footage from
+Pixabay (tools/footage.py, which refuses a used clip) or Pexels (website only: its API is closed),
+music from the Instagram connection (spine/tracks.fresh_ig). Maps are real satellite imagery, never
+drawn or graphical.
 
 **Off limits.** Accuracy comparisons. The Play
 Store (listing not public). Live cams we do not have rights to. Anything the attribution

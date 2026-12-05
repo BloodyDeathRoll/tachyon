@@ -23,7 +23,7 @@ that shows why it rates a day. Our advantages and values only; no comparisons.
 
 | # | Pillar | What a reel shows | Proof from product.md |
 |---|---|---|---|
-| 1 | Why this rating | the Size / Period / Wind bars on a real spot, "wind can only polish" | rating section |
+| 1 | Why this rating | the Size / Period / Wind bars on a real spot | rating section |
 | 2 | Swell map | `/charts` animating a swell across a coast, then one spot's week | charts route |
 | 3 | Free, and why | the whole app, no account needed, open data credited on screen | pricing facts, attribution line |
 | 4 | Spot spotlight | one of 3,056 spots per region, the forecast for the next 16 days | spot count, horizon |

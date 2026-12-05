@@ -33,11 +33,11 @@ ROOT = Path(__file__).resolve().parent.parent
 REMOTION = ROOT / "engines" / "remotion"
 EDIT_TIMEOUT = 25 * 60
 RENDER_TIMEOUT_MS = 180_000   # delayRender limit; large stock clips took > 28 s to fetch
-ALLOWED = "Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*)"
+ALLOWED = "Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash(/home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py:*)"
 # engine "html" (Claude's own HTML film, spine/render.py): Playwright lives in the venv, not in the cron/dashboard python
 VENV_PY = str(ROOT / ".venv" / "bin" / "python") if (ROOT / ".venv" / "bin" / "python").exists() else sys.executable
 ALLOWED_HTML = ("Read Edit Write Glob Grep Bash(cp:*) Bash(mkdir:*) Bash(ls:*) Bash(.venv/bin/python -m spine.render:*) "
-                "Bash(.venv/bin/python -m spine.capture:*)")
+                "Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash(/home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py:*)")
 
 
 def tools(allowed: str) -> list[str]:
@@ -213,7 +213,9 @@ The operator rejected the current cut with these notes:
 If a note is about the post text, edit {slot_dir.relative_to(ROOT)}/caption.txt instead.{_vo_intro(slot_dir)}{capture_hint(client)}
 
 Rules: keep every text and UI element inside the safe box (SAFE in lib.tsx); numbers only from
-clients/{client}/product.md; never "comment for the link"; no AI-generated footage.
+clients/{client}/product.md; never "comment for the link"; no AI-generated footage; new footage only via
+.venv/bin/python tools/footage.py (search, then get: never a clip any post used); maps are real satellite
+imagery only, never drawn; never "wind can only polish" or any wind-polishes line.
 {_check_intro(film, slot_dir)}
 Do every note in full. You have full access: edit any file a note needs (the film, the slot's
 meta.json, captures) and run any script it needs (e.g. Playwright to reshoot app frames). Never stop
@@ -351,10 +353,24 @@ def render(client: str, slot: str) -> dict:
     return verdicts
 
 
+BANNED_LINE = re.compile(r"wind\W+(?:\w+\W+){0,4}polish|polish\w*\W+(?:\w+\W+){0,4}wind", re.I)   # operator ban 2026-12-04
+
+
+def banned_lines(slot_dir: Path) -> list[str]:
+    """Files of the post that carry the banned wind-polishes line (caption, brief, voice-over, film)."""
+    meta = slot_dir / "meta.json"
+    film = json.loads(meta.read_text()).get("film", {}) if meta.exists() else {}
+    files = [slot_dir / "caption.txt", slot_dir / "brief.md", meta, ROOT / film.get("source", "-")]
+    return [f.name for f in files if f.is_file() and BANNED_LINE.search(f.read_text(errors="ignore"))]
+
+
 def spec_verdicts(slot_dir: Path) -> dict:
     """The publish-time spec_check, run at QA: a file publish would refuse fails here instead."""
     from .publisher import spec_check
     out = {}
+    hits = banned_lines(slot_dir)
+    if hits:
+        out["banned line"] = "VERDICT: FAIL (\"wind can only polish\" or a variant in " + ", ".join(hits) + ")"
     for variant, f in (("reel spec", "video.mp4"), ("story spec", "video-story.mp4")):
         if not (slot_dir / f).exists():
             continue   # no file yet (or no story): nothing Instagram could refuse; publish checks again

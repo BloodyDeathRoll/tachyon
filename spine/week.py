@@ -43,7 +43,7 @@ RECENT_MOTION = 30   # posts back that a style may not repeat
 PLAN_TIMEOUT = 20 * 60
 FILM_TIMEOUT = 25 * 60
 ALLOWED_PLAN = "Read Glob Grep Write"
-ALLOWED_FILM = "Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*)"
+ALLOWED_FILM = "Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash(/home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py:*)"
 DEFAULTS = {"auto": False, "day": "Thursday"}
 
 
@@ -211,13 +211,16 @@ items:
     caption: |
       <the full post text in the brand voice, in the caption structure below>
 
+Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
+country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
+earlier post used; never "wind can only polish" or any wind-polishes line.
 Rules: vary pillars and hooks across the week, no two items alike; numbers only from
 product.md; never "comment for the link" (link in bio, rosa.surf on screen, or a first comment
 without a URL); no competitor names.
 {CAP.RULES}
 The videos can only use these assets: app captures
 engines/remotion/public/captures/*.png (dark theme) and engines/remotion/public/captures-light/*.png
-(light theme, same file names), Pixabay footage engines/remotion/public/footage/*.mp4,
+(light theme, same file names), new Pixabay footage (tools/footage.py; never a clip any post used),
 the logo.{scores_block(client)}{L.notes_block(client)}{instructions_block((status(client, week) or {}).get("instructions"))}
 Write the file and nothing else."""
 
@@ -351,6 +354,14 @@ def write_item(client: str, db: DB, slot: str, it: dict, i: int, plan: str, n_vo
         meta["voiceover_voice"] = V.rotate(client, n_vo)   # different voices across the week
         n_vo += 1
     (sd / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    try:   # operator rule 2026-12-04: a song from the Instagram connection that no post has used
+        fresh = T.fresh_ig(client)
+        if fresh:
+            T.set_track(client, slot, fresh[0]["id"], given=fresh[0], mix=False)
+        else:
+            print(f"{slot}: no unused Instagram song; kept library track {meta['track']}", file=sys.stderr)
+    except Exception as e:   # Instagram down or not connected: the library track stands, said out loud
+        print(f"{slot}: Instagram songs unavailable ({e}); kept library track {meta['track']}", file=sys.stderr)
     try:
         db.post(slot)
     except KeyError:
@@ -402,6 +413,10 @@ the 3D floating Phone with real app Screens, H1/Sub type, an end card with the l
 "rosa.surf →", fast and fun pacing.{motion_block(meta.get("motion"))} Assets you may
 use: staticFile("{cdir}/<name>.png") for the files in engines/remotion/public/{cdir},
 staticFile("footage/<name>.mp4") for engines/remotion/public/footage, staticFile("fonts/rosa-icon.svg").
+footage: a clip no earlier post used, fetched with `.venv/bin/python tools/footage.py search "<query>"` then `.venv/bin/python tools/footage.py get <id> engines/remotion/public/footage/<slot>-<name>.mp4` (it refuses a used clip).
+Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
+country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
+earlier post used; never "wind can only polish" or any wind-polishes line.
 Every text and UI element stays inside SAFE[variant]. Only our messages, large: no on-screen text
 under 38 px (lib MIN_TYPE), no small-caps eyebrow labels, no data attribution, no "Footage" credit.
 Numbers only from clients/{client}/product.md.
@@ -573,9 +588,13 @@ App theme: {meta.get('theme', 'dark')}. Brand: clients/{client}/brand.md. Number
 Build it as one self-contained page: {fdir}/index.html plus {fdir}/film.json, which holds
 {{"duration": <seconds>, "width": 1080, "height": 1920}}. Use any technique (CSS, SVG, canvas, WebGL,
 plain JS) but nothing from the network: copy every file you use into {fdir}/ with cp. Real Rosa app
-screens only, from engines/remotion/public/{cdir}/; footage from engines/remotion/public/footage/; the
+screens only, from engines/remotion/public/{cdir}/; footage: a clip no earlier post used, fetched with `.venv/bin/python tools/footage.py search "<query>"` then `.venv/bin/python tools/footage.py get <id> {fdir}/<name>.mp4` (it refuses a used clip); the
 font engines/remotion/public/fonts/inter-latin-wght-normal.woff2 and the logo
 engines/remotion/public/fonts/rosa-icon.svg.
+
+Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
+country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
+earlier post used; never "wind can only polish" or any wind-polishes line.
 
 How it is rendered: the page is opened from file:// and window.__film.seek(t) is called for every
 frame, then screenshotted. seek(t) must put everything where it is at t seconds, computed from t
