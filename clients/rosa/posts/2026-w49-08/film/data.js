@@ -1,0 +1,1 @@
+window.DATA = {"id": "manu-bay", "name": "Manu Bay", "country": "New Zealand", "time": "06:00", "h": [0.8, 1.1], "bucket": "FIRING", "rating": 86, "wind": {"kph": 4.1, "dir": 45, "class": "cross-shore"}, "generated_at": "2026-11-26T08:26:51+00:00"};

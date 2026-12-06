@@ -1,0 +1,12 @@
+{
+ "scene": [
+  "S2A_28RFT_20260403_0_L2A"
+ ],
+ "date": "2026-04-03",
+ "lat": 29.1096,
+ "lon": -13.6664,
+ "width_km": 14.0,
+ "px": 1400,
+ "m_per_px": 10.0,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

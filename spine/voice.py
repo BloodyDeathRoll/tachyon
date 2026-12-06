@@ -40,7 +40,7 @@ A surfer in his or her late twenties, telling friends about a spot they love.
 Style: awake, bright and happy. A real smile in the voice, genuinely stoked on the good bits, warm and casual on the rest.
 Not sleepy, not drowsy, not dreamy. Not a news anchor, not an advert, not shouting.
 Pace: a natural, relaxed talking speed with a short breath between sentences. Never rushed, never speeding up at the end.
-Every word crisp and clear. "Roza" is said RO-za.
+Every word crisp and clear. The name "Rosa" is said ROH-zah: a long O as in "rose", then "zah".
 
 #### TRANSCRIPT
 """
@@ -73,11 +73,14 @@ def _kokoro():
 # How brand words are said. Spelled phonetically in the TTS input only; captions and meta keep
 # the real spelling. grants.yaml `pronounce: {word: spoken}` adds or overrides per client.
 PRONOUNCE = {"rosa": {"Rosa": "Roza", "rosa.surf": "Roza dot surf", "ROSA": "Roza"}}
+# Gemini reads the spelling "Roza" as RAH-za (w50-01, heard back: first vowel F1 ~950 Hz). It gets
+# the real name, which it says ROH-za, and GEMINI_NOTES spells the sound out.
+PRONOUNCE_GEMINI = {"rosa": {"rosa.surf": "Rosa dot surf"}}
 
 
-def spoken(client: str, text: str) -> str:
+def spoken(client: str, text: str, engine: str = "") -> str:
     import re
-    rules = {**PRONOUNCE.get(client, {}), **(C.load_grants(client).get("pronounce") or {})}
+    rules = {**(PRONOUNCE_GEMINI if engine in GEMINI else PRONOUNCE).get(client, {}), **(C.load_grants(client).get("pronounce") or {})}
     for word in sorted(rules, key=len, reverse=True):   # "rosa.surf" before "Rosa"
         text = re.sub(rf"(?<![\w.]){re.escape(word)}(?![\w])", rules[word], text, flags=re.I)
     return text
@@ -121,6 +124,18 @@ def _dia(client: str, name: str, text: str, out: Path, take: int = 0) -> None:
     subprocess.run([str(DIA_PY), str(ROOT / "tools" / "dia_tts.py"), f.name], check=True, capture_output=True)
 
 
+def _pcm_only(data: bytes) -> bytes:
+    """Gemini ends the samples with its C2PA manifest (a "C2PA" chunk: 4-byte size, then a JUMBF
+    box). Played as audio that is 0.16 s of loud static after the last word (w50-01)."""
+    import re
+    m = re.search(rb"C2PA.{8}jumb", data, re.S)   # the first one: the manifest names "C2PA" again further in
+    return data[:m.start() - m.start() % 2] if m else data
+
+
+assert _pcm_only(b"\x01\x00\x02\x00C2PA\x1c\x1e\x00\x00\x00\x00\x1e\x1cjumb...") == b"\x01\x00\x02\x00"
+assert _pcm_only(b"\x01\x00C2PA") == b"\x01\x00C2PA"   # samples that only look like the tag stay
+
+
 def _gemini(model: str, name: str, text: str, out: Path) -> None:
     """Gemini TTS prebuilt voice, one whole take, then tools/vo_clean.py silences the hiss it
     leaves after each sentence. Key: GEMINI_API_KEY (env, else ~/Projects/tachyon/.env.local).
@@ -138,7 +153,7 @@ def _gemini(model: str, name: str, text: str, out: Path) -> None:
                                  data=json.dumps(body).encode(), method="POST",
                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=180) as r:
-        pcm = base64.b64decode(json.load(r)["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+        pcm = _pcm_only(base64.b64decode(json.load(r)["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]))
     raw = out.with_name(f".gemini-raw-{out.stem}.wav")
     venv = ROOT / ".venv" / "bin" / "python"   # vo_clean needs numpy, which the repo venv has (not the Dia one)
     try:
@@ -185,11 +200,12 @@ def vo_file(client: str, text: str, voice: str, out: Path, takes: int = 5) -> Pa
             "silenceremove=start_periods=1:start_threshold=-45dB:start_duration=0.05:start_silence=0.15,areverse,")
     errors = []
     for take in range(takes):
-        synth(voice, spoken(client, text), raw, client, take)
+        synth(voice, spoken(client, text, parse(voice)[0]), raw, client, take)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
                         f"{trim}highpass=f=80,loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=7", "-ar", "48000", "-ac", "1", str(new)], check=True)
         raw.unlink()
-        heard = subprocess.run([str(DIA_PY), str(ROOT / "tools" / "vo_check.py"), str(new), text], capture_output=True, text=True)
+        heard = subprocess.run([str(DIA_PY), str(ROOT / "tools" / "vo_check.py"), str(new), text, *PRONOUNCE.get(client, {})],
+                               capture_output=True, text=True)
         if heard.returncode == 0:
             return new.replace(out)
         errors.append(heard.stderr.strip()[-200:] or "vo_check failed")

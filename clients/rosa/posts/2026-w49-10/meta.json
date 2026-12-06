@@ -1,0 +1,49 @@
+{
+  "slot_id": "2026-w49-10",
+  "title": "Mundaka, one wind",
+  "pillar": "Spot spotlight",
+  "angle": "A circular diagram of the Oka river mouth: the sandbar lost (2005) and rebuilt (2006), a north-west swell, and the wind sweeping the compass while Rosa's wind chip turns green offshore and red onshore. Surfer voice-over.",
+  "hook_formula": "In 2005, the wave at Mundaka disappeared",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Open Air (Tokay), instagram",
+  "engine": "html (hand-made motion film)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-10/film",
+    "source": "clients/rosa/posts/2026-w49-10/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-summer-background-music-368292.mp3"
+  },
+  "track": "ig:920231970522157",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-10",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "scheduled_at": "2026-12-04T18:30:00+00:00",
+  "voiceover": {
+    "script": "In 2005, the wave at Mundaka disappeared. Dredging at the river mouth had moved the sand. By 2006, it was back. It's a left that breaks on a river-mouth sandbar, and it needs two things. A north-west swell, and a south wind, off the land. Rosa calls that offshore, and paints it green. Wind off the sea? Red. I check it on Rosa. It's free.",
+    "voice": "gemini:Gacrux",
+    "speed": 1.0,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-3.8-flash-lite-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "duration_s": 31.2,
+  "audio_configuration": {
+    "audio_id": "920231970522157",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Open Air",
+    "artist": "Tokay",
+    "cover": "https://scontent-lhr6-2.xx.fbcdn.net/v/t39.30808-1/299734329_212643924420199_5857396696422042157_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=s_gpTrfTXXQQ7kNvwFY4My0&_nc_oc=AdqFhelTVp1SIPULo7gdcZuJH3MAW1uFGfjPAYHmIvR0SiPNcWViHZoilwXqv6TPFAg&_nc_zt=24&_nc_ht=scontent-lhr6-2.xx&edm=AOP_XFkEAAAA&_nc_gid=fq3ML-3snj5cfUBs2dNPvw&oh=00_AQShCl-cu8Cxmdr5T8Sb-nf_y7KnllECMLy6niUtP1Wq1A&oe=6AFADE9E",
+    "duration": 179.8,
+    "link": null,
+    "preview_of": "ig:920231970522157"
+  }
+}

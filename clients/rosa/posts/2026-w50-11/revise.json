@@ -1,0 +1,26 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "Show the satellite map instead of a graphical one",
+ "changes": "The zoom into Mavericks (about 9.6\u201313 s) now lands on real satellite imagery instead of the app's graphical map. I checked still frames at 9.8, 11 and 13.2 s: the pin sits just off Pillar Point, and the pin text, flow line and rings are drawn over the satellite picture.\n\n- **New image:** `film/sat-mavericks.jpg` is a Sentinel-2 photo from 2025-01-11, 48 km across, fetched with `tools/spotfilm/sat.py`. Its scene details are in `film/sat-mavericks.json`.\n- **`film/index.html`:** the map beat now draws the satellite image at the old map's scale, with Mavericks at its centre. The old map's covering of the app's buttons and its bottom fade are removed.\n- **`caption.txt`:** added \"Satellite: contains modified Copernicus Sentinel data 2025.\" The Sentinel licence asks for that line wherever the image is shown to the public.",
+ "kind": null,
+ "error": null,
+ "rounds": [
+  {
+   "notes": "Show the satellite map instead of a graphical one",
+   "at": "2026-12-05T11:52:59+00:00"
+  }
+ ],
+ "updated_at": "2026-12-05T13:21:09+00:00",
+ "skip_edit": false,
+ "revoice": false,
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 0.90x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 0.91x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ },
+ "no_change": false,
+ "failed_at": "2026-12-05T11:53:04+00:00",
+ "vo_before": null
+}

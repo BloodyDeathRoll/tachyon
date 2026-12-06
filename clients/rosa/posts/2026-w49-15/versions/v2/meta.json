@@ -1,0 +1,43 @@
+{
+  "slot_id": "2026-w49-15",
+  "title": "Departures",
+  "pillar": "Product feature",
+  "angle": "Airport split-flap board: destinations are surf spots, the time is each spot's best session, the status is Rosa's rating (real forecast for Wed 2 Dec). The board refreshes, then folds into the live Your spots screen.",
+  "hook_formula": "Where to tomorrow? A departures board of best sessions",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Cosmic Disco Fever (Instrumental) (Adam Griffith), instagram",
+  "engine": "html (hand-made motion film)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-15/film",
+    "source": "clients/rosa/posts/2026-w49-15/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-204622.mp3"
+  },
+  "track": "ig:2141116976274369",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-15",
+  "plan": "manual",
+  "motion": null,
+  "theme": "dark",
+  "scheduled_at": "2026-12-01T18:30:00+00:00",
+  "duration_s": 18.7,
+  "audio_configuration": {
+    "audio_id": "2141116976274369",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Cosmic Disco Fever (Instrumental)",
+    "artist": "Adam Griffith",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/490812936_1222922773171523_6201644697163412558_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=onfBTBJS0xwQ7kNvwEnFCTq&_nc_oc=Adoqp8DSXAE09PJVCOy8T2xrsApdMt1PHspD-BJXlymF4xVPmyxS-ddBrSh2JMb1V3I&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=XwdYVDxm_sZxP6xWLQOfHA&oh=00_AQSBEf8slNZoXTbeNeHm7NmuJfigHwnM4PmiCtD5J1pDEQ&oe=6B0DE742",
+    "duration": 142.8,
+    "link": null,
+    "preview_of": "ig:2141116976274369"
+  },
+  "engine_choice": "html",
+  "source": "prompt"
+}

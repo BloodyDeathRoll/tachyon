@@ -1,0 +1,44 @@
+{
+  "slot_id": "2026-w49-01",
+  "title": "Gas Station, next 7 days",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, forecast. A satellite view of the south coast of Sri Lanka from high up, then the camera dives to Gas Station at Ahangama. The best day of the next seven: its swell marching in from the forecast direction, its wind as coloured streaks, then the week as rating bars with the best day ringed. Closing card with the glowing button. Every number is read from Rosa's live forecast when the film is built.",
+  "hook_formula": "Gas Station, next 7 days",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Gotta Go Faster (Kolektivo), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-01/film",
+    "source": "clients/rosa/posts/2026-w49-01/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-summer-617557.mp3"
+  },
+  "track": "ig:1781482885196088",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-01",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/01-gas-station.yaml",
+  "scheduled_at": "2026-11-30T06:30:00+00:00",
+  "forecast_generated_at": "2026-11-25T08:26:49+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2025",
+  "duration_s": 23.4,
+  "audio_configuration": {
+    "audio_id": "1781482885196088",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Gotta Go Faster",
+    "artist": "Kolektivo",
+    "cover": "https://scontent-lhr6-2.xx.fbcdn.net/v/t39.30808-1/294750810_524501262808356_838328882882889827_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=ZRW-MZuQg4UQ7kNvwHNscrW&_nc_oc=Adr2XXLhLUMHqxtsEqD1lC8XzVWdF7K08oiu9qilselbBztYAQy7zywctcjv0chBDp8&_nc_zt=24&_nc_ht=scontent-lhr6-2.xx&edm=AOP_XFkEAAAA&_nc_gid=SIDJO5bM6Codnz4nMH2fqw&oh=00_AQTA6lNGnwZ905qNf-cM5Oym_FSXgU0mwPamy9S0WYR07Q&oe=6B0CA4A5",
+    "duration": 154.5,
+    "link": null,
+    "preview_of": "ig:1781482885196088"
+  }
+}

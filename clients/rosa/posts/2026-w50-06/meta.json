@@ -1,0 +1,40 @@
+{
+  "slot_id": "2026-w50-06",
+  "title": "Coxos best day",
+  "pillar": "Spot spotlight",
+  "angle": "Particles pour down the screen and stack into Coxos's 16-day forecast, one column per day, each filling to its rating colour. One column lifts out and glows: the best-rated day in the live forecast at render time, its day and rating set large. It flips into Coxos's spot page, full screen in the light theme, opened on that day with the bars filling. Closing title \"Your best day, found\" above the app, particles drifting in the gaps.",
+  "hook_formula": "Coxos, the best day ahead",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Beach Bash (Global Genius), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-06/film",
+    "source": "clients/rosa/posts/2026-w50-06/film/index.html",
+    "music": "clients/rosa/assets/music/energetic-surf-rock-music-350069.mp3"
+  },
+  "track": "ig:1129088717889256",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-06",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "light",
+  "duration_s": 19.0,
+  "audio_configuration": {
+    "audio_id": "1129088717889256",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Beach Bash",
+    "artist": "Global Genius",
+    "cover": "https://scontent.fhfa1-1.fna.fbcdn.net/v/t39.30808-1/301515911_425749562870944_7980048336663388167_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=toZtwlrlG3AQ7kNvwHZ5Epj&_nc_oc=Adq4w-PhyjX4UsRgMutgCvhqdGim298akAmI1pnR4bgHWSdxfV5wwk5NZ3a5kMmSitDfwZoiw-vN4Rmx9IJCQC9e&_nc_zt=24&_nc_ht=scontent.fhfa1-1.fna&edm=AOP_XFkEAAAA&_nc_gid=ya20RnO0PYE88lPp6qHbZg&oh=00_AQT8kyh8O-tgZboqAmk0qRTFh8ft19fRBP3n1Dn1eKgJ4w&oe=6AF9F246",
+    "duration": 126.2,
+    "link": null,
+    "preview_of": "ig:1129088717889256"
+  }
+}

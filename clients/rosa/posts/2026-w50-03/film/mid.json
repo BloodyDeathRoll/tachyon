@@ -1,0 +1,15 @@
+{
+ "scene": [
+  "S2B_30VVK_20260228_0_L2A",
+  "S2B_30VWK_20260228_0_L2A",
+  "S2B_30VVL_20260228_0_L2A",
+  "S2B_30VWL_20260228_0_L2A"
+ ],
+ "date": "2026-02-28",
+ "lat": 58.6011,
+ "lon": -3.5085,
+ "width_km": 80.0,
+ "px": 2700,
+ "m_per_px": 29.62962962962963,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

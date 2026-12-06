@@ -1,0 +1,48 @@
+{
+  "slot_id": "2026-w49-04",
+  "title": "The common surfer",
+  "pillar": "Culture",
+  "angle": "A wildlife documentary about surfers. A calm narrator observes the common surfer over real surf footage (Pixabay): it waits in the lineup, did not check the forecast, gets eaten by a set, another waits four hours for nothing. Then the evolved surfer, who checked Rosa, and the live Rosa spot page for Cro Cro, Morocco. Documentary look: letterbox, grain, a lower-third species label.",
+  "hook_formula": "Dawn. The common surfer gathers in the lineup.",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Expedition (Jumbo), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-04/film",
+    "source": "clients/rosa/posts/2026-w49-04/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-lounge-613342.mp3"
+  },
+  "track": "ig:309321383339604",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-04",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "Dawn. The common surfer waits in the lineup. It did not check the forecast. It is about to find out. Nature is not kind. But one surfer has evolved. It checked Rosa last night. It knew exactly when to show up.",
+  "voiceover_voice": "gemini:Charon",
+  "voiceover": {
+    "script": "Dawn. The common surfer waits in the lineup. It did not check the forecast. It is about to find out. Nature is not kind. But one surfer has evolved. It checked Rosa last night. It knew exactly when to show up.",
+    "voice": "gemini:Charon",
+    "start": 0.5,
+    "file": "vo.wav"
+  },
+  "duration_s": 26.4,
+  "audio_configuration": {
+    "audio_id": "309321383339604",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Expedition",
+    "artist": "Jumbo",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/300372411_478252357644316_1916223673245285211_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=go6UjB5qWQwQ7kNvwGFT8l-&_nc_oc=Adpv-TVKl6zz11yEi1YaRhS1gei0PRQfSmv_IsBBCkLRfdcRRK4lLSVzI6DCbKeY7t4&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=vQFHSDAnJVjpiBowmpVX_Q&oh=00_AQQJ-8mz1l4jmYSXYmTcucIVuzyIYRbyHhyrJHUuECB0fg&oe=6B0CC6B4",
+    "duration": 165.1,
+    "link": null,
+    "preview_of": "ig:309321383339604"
+  }
+}

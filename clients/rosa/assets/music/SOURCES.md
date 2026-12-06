@@ -21,3 +21,21 @@ mp3 URL = `contentUrl` in the track page's JSON-LD: `https://cdn.pixabay.com/dow
 | upbeat-lounge-613342.mp3 | https://pixabay.com/music/house-upbeat-lounge-613342/ ("Upbeat Lounge") | AtlasAudio (https://pixabay.com/users/atlasaudio-54514918/) | Pixabay Content License: commercial use allowed, no attribution required | 2026-10-25 |
 
 Fetched with a real browser (Pixabay answers 403 to plain HTTP clients); mp3 = the page's JSON-LD `contentUrl`. Library index: `tracks.yaml`.
+
+## Added 2026-12-03
+
+| File | Pixabay page | Author | Licence | Fetched |
+|---|---|---|---|---|
+| futurism-cinematic-hybrid-electronic-514128.mp3 | https://pixabay.com/music/electronic-futurism-cinematic-hybrid-electronic-514128/ ("Futurism - Cinematic Hybrid Electronic") | kaazoom (https://pixabay.com/users/kaazoom-448850/) | Pixabay Content License: commercial use allowed, no attribution required | 2026-12-03 |
+
+## Added 2026-12-04
+
+| File | Pixabay page | Author | Licence | Fetched |
+|---|---|---|---|---|
+| surf-rock-591326.mp3 | https://pixabay.com/music/rock-surf-rock-591326/ ("Surf Rock") | alex-morgan (https://pixabay.com/users/alex-morgan-54692529/) | Pixabay Content License: commercial use allowed, no attribution required | 2026-12-04 |
+
+## Added 2026-12-05
+
+| File | Pixabay page | Author | Licence | Fetched |
+|---|---|---|---|---|
+| tropical-house-paradise-538758.mp3 | https://pixabay.com/music/soft-house-tropical-house-paradise-538758/ ("Tropical House Paradise") | sunset-house-grooves (https://pixabay.com/users/sunset-house-grooves-54751244/) | Pixabay Content License: commercial use allowed, no attribution required | 2026-12-05 |

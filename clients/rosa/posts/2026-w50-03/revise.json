@@ -1,0 +1,25 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "Use sat map instead of graphical. Start zoomed out to show the country, then zoom in the spot. (Always start zoom out to show the country/continent first)",
+ "rounds": [
+  {
+   "notes": "Use sat map instead of graphical. Start zoomed out to show the country, then zoom in the spot. (Always start zoom out to show the country/continent first)",
+   "at": "2026-12-04T09:09:24+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": true,
+ "revoice": false,
+ "changes": "- Map: satellite imagery instead of the drawn map (country.jpg, mid.jpg, near.jpg).\n- Opens zoomed out on the UK and Ireland, zooms to the north coast of Scotland, then in to Thurso East.\n(The edit timed out at 25 min after writing these; checked on stills at 0.3-22.5 s.)",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-04T10:28:42+00:00",
+ "failed_at": "2026-12-04T09:34:25+00:00",
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 0.90x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 0.91x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

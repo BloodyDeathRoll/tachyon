@@ -1,0 +1,29 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "The video is flashing at the very beginning showing a square of the map highlighted for a split second. Remove this flash",
+ "rounds": [
+  {
+   "notes": "The titles get cut off everytime we have a y,p, g etc.",
+   "at": "2026-11-25T15:33:51+00:00"
+  },
+  {
+   "notes": "The video is flashing at the very beginning showing a square of the map highlighted for a split second. Remove this flash",
+   "at": "2026-11-26T12:06:57+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "I fixed the flash: the film now waits half a second for the map to finish drawing on each of the first 6 frames (`film/index.html:333`). In 12 test runs of the opening frames it never showed up; before the fix it showed in about 6 of every 10. The full video wasn't re-rendered.\n\n- **Cause:** at frame 2 (0.03 s), the renderer captured the map while it was still drawing it, so a square without the dark shading showed. I scanned the current reel and story for other one-frame flashes; frame 2 of the reel was the only one.\n- **Change:** `film/index.html:333`. The wait only applies for the first 0.1 s, so a full render takes about 3 s longer. The shot, text and voice-over are unchanged.",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-11-26T12:46:45+00:00",
+ "vo_before": "In 2021, this wave hosted a qualifier for the Olympics. El Sunzal. The longest right-hand point in the area. But it's mellow. Everyone can surf it, from beginner up. November is the most consistent month. I check it on Rosa. It's free.",
+ "verdicts": {
+  "reel": "VERDICT: PASS (worst band 0.03x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: PASS (worst band 0.03x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

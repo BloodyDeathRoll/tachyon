@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Anchor Point, Morocco</title>
+<!-- Rosa 2026-w50-07. Every frame is a pure function of t: window.__film.seek(t).
+     spot-anchor-full.png: Anchor Point's spot page (dark).
+     Satellite pictures, all web mercator, north up (operator 2026-12-04: satellite, open on the Mediterranean, zoom in):
+       country.jpg  NASA Blue Marble Next Generation, GIBS WMS EPSG:3857, 20 W-24 E, 6-57 N, 5000x7239 (2026-12-04)
+       wide.jpg     Sentinel-2 L2A, 300 km wide on the spot (tools/spotfilm/sat.py; wide.json)
+       mid.jpg      Sentinel-2 L2A, 100 km (mid.json)
+       near.jpg     Sentinel-2 L2A, 40 km, 10 m a px (near.json)
+     "Contains modified Copernicus Sentinel data 2026" is in meta.json imagery_notice.
+     Map coordinates below are px of near.jpg (4000x4000, the spot 30.5458,-9.7251 at its centre); the camera maps them to film px. -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+#bg { position: absolute; inset: 0; }
+#sat { position: absolute; inset: 0; overflow: hidden; background: #020611; }
+#sat img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#shade { position: absolute; left: 0; right: 0; top: 0; height: 760px;
+         background: linear-gradient(180deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,0) 100%); }
+canvas { position: absolute; left: 0; top: 0; }
+#app { position: absolute; overflow: hidden; background: #000; }
+#app img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+.line { position: absolute; left: 0; right: 0; white-space: nowrap; font-weight: 800; letter-spacing: -0.035em; line-height: 1.2; }
+.w { display: inline-block; will-change: transform, opacity; }
+#hook { position: absolute; left: 70px; width: 940px; }
+#hook .l1 { font-size: 118px; }
+#hook .l2 { font-size: 118px; color: #11b7f2; }
+#end { position: absolute; left: 0; width: 1080px; text-align: center; }
+#end .t { font-size: 112px; }
+#cta { position: absolute; left: 0; right: 0; text-align: center; }
+#cta span { display: inline-flex; align-items: center; gap: 18px; background: #032afa; color: #fff; font-size: 46px;
+            font-weight: 700; line-height: 1; padding: 16px 40px 16px 18px; border-radius: 60px; letter-spacing: -0.01em; }
+#cta img { width: 60px; height: 60px; border-radius: 16px; background: #fff; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"></div>
+  <div id="sat"><img id="country" src="country.jpg" alt=""><img id="wide" src="wide.jpg" alt=""><img id="mid" src="mid.jpg" alt=""><img id="near" src="near.jpg" alt=""></div>
+  <div id="shade"></div>
+  <canvas id="sk" width="1080" height="1920"></canvas>
+  <div id="app"><img id="shot" src="spot-anchor-full.png" alt=""></div>
+  <canvas id="pt" width="1080" height="1920"></canvas>
+  <div id="hook">
+    <div class="line l1"><span class="w">Anchor</span> <span class="w">Point,</span></div>
+    <div class="line l2" style="top:142px"><span class="w">Morocco</span></div>
+  </div>
+  <div id="end"><div class="line t"><span class="w">Plan</span> <span class="w">the</span> <span class="w">point</span></div></div>
+  <div id="cta"><span class="w"><img src="rosa-icon.svg" alt="">rosa.surf</span></div>
+</div>
+
+<script>
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+
+// ---- helpers ----
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = (k) => 1 - Math.pow(1 - k, 3);
+const eIn = (k) => k * k * k;
+const eIO = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const eBack = (k) => { const c = 1.5; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const $ = (id) => document.getElementById(id);
+
+// ---- timeline (s) ----
+const LIFT = 9.4, DIVE1 = 11.0, OPEN0 = 10.2, SHRINK = 14.8, SHRINK1 = 15.9;
+const BLUE = "#11b7f2", DEEP = "#032afa", GREEN = "#24b161";
+
+// ---- camera over the satellite (near.jpg px) ----
+const Z = 3.4;                                 // the intro, Mediterranean -> Taghazout; every beat below runs on t - Z
+const PIN = [1990, 1998];                      // Anchor Point, on near.jpg's coast
+const CAM0 = { x: 2006, y: 1718, s: .88 };     // the Taghazout coast
+const CAM1 = { x: 2028, y: 2002, s: 1.18 };
+const CAM2 = { x: PIN[0], y: PIN[1], s: 5 };
+function cam(t) {
+  const k = eIO(prog(t, 0, LIFT));
+  let c = { x: lerp(CAM0.x, CAM1.x, k), y: lerp(CAM0.y, CAM1.y, k), s: lerp(CAM0.s, CAM1.s, k) };
+  const d = eIn(prog(t, LIFT, DIVE1));
+  if (d > 0) {
+    const s = c.s * Math.pow(CAM2.s / c.s, d);      // zoom geometric so the dive keeps speeding up
+    const m = clamp(d * 3);
+    c = { x: lerp(c.x, PIN[0], m), y: lerp(c.y, PIN[1], m), s };
+  }
+  return c;
+}
+const proj = (c, p) => [540 + (p[0] - c.x) * c.s, 960 + (p[1] - c.y) * c.s];
+
+// the intro: from the western Mediterranean down to the coast; the pin's place on screen moves evenly
+// while the scale falls ~300x
+const RE = 6378137, LAT0 = 30.5458, LON0 = -9.7251, KU = 10 / Math.cos(LAT0 * Math.PI / 180);   // mercator m per near px
+const merc = (lat, lon) => [RE * lon * Math.PI / 180, RE * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+const [MX, MY] = merc(LAT0, LON0);
+const ll = (lat, lon) => { const [x, y] = merc(lat, lon); return [2000 + (x - MX) / KU, 2000 - (y - MY) / KU]; };
+const [cx0, cy0] = ll(57, -20), [cx1, cy1] = ll(6, 24);
+const sq = (w) => ({ x: 2000 - w / 2, y: 2000 - w / 2, w, h: w });   // sat.py's pictures: square, centred on the spot
+const LAYERS = [["country", { x: cx0, y: cy0, w: cx1 - cx0, h: cy1 - cy0 }, 5000], ["wide", sq(30000), 3000], ["mid", sq(10000), 2500], ["near", sq(4000), 4000]];
+const [mx0, my0] = ll(36, 2), MED = { x: mx0, y: my0, s: 1080 / (34 * Math.PI / 180 * RE / KU) };   // 34 degrees of longitude across
+function camAt(t) {
+  if (t >= Z) return cam(t - Z);
+  const c1 = cam(0), k = eIO(prog(t, .5, Z)), s = Math.exp(lerp(Math.log(MED.s), Math.log(c1.s), k));
+  const p0 = proj(MED, PIN), p1 = proj(c1, PIN);
+  return { s, x: PIN[0] - (lerp(p0[0], p1[0], k) - 540) / s, y: PIN[1] - (lerp(p0[1], p1[1], k) - 960) / s };
+}
+// a picture shows only once it covers the whole frame (fading in over its first 70 px of margin), so no edge shows
+function placeSat(c) {
+  LAYERS.forEach(([id, b, px], i) => {
+    const e = $(id), m = c.s * Math.min(c.x - 540 / c.s - b.x, b.x + b.w - c.x - 540 / c.s, c.y - 960 / c.s - b.y, b.y + b.h - c.y - 960 / c.s);
+    const o = i === 0 ? 1 : clamp(m / 70);
+    e.style.display = o > 0 ? "block" : "none"; e.style.opacity = String(o);
+    if (o > 0) e.style.transform = `translate(${540 + (b.x - c.x) * c.s}px, ${960 + (b.y - c.y) * c.s}px) scale(${b.w / px * c.s})`;
+  });
+}
+
+// ---- the sketch (image px) ----
+const r0 = rng(7);
+function curve(pts, n = 40) {           // Catmull-Rom through pts, with a little hand wobble
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let j = 0; j < n; j++) {
+      const u = j / n, u2 = u * u, u3 = u2 * u;
+      const f = (a, b, c, d) => .5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (-a + 3 * b - 3 * c + d) * u3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]) + (r0() - .5) * .8, f(p0[1], p1[1], p2[1], p3[1]) + (r0() - .5) * .8]);
+    }
+  }
+  out.push(pts[pts.length - 1].slice());
+  return out;
+}
+// the long right point: the coast from the tip down past Taghazout, stroke by stroke
+const POINT = [
+  { pts: curve([[1860, 1923], [1888, 1958], [1944, 1993], [1990, 1998]]), a: 0.9, b: 1.9 },
+  { pts: curve([[1990, 1998], [2070, 1997], [2154, 2017], [2203, 2049]]), a: 1.8, b: 2.8 },
+  { pts: curve([[2203, 2049], [2266, 2112], [2308, 2196]]), a: 2.7, b: 3.5 },
+];
+// winter NW swell: straight arrows in from the open sea, then lines peeling down the point
+const SWELL = [
+  { pts: curve([[1640, 1760], [1700, 1800], [1765, 1845]], 20), a: 3.8, b: 4.7 },
+  { pts: curve([[1620, 1890], [1700, 1940], [1790, 1990]], 20), a: 4.0, b: 4.9 },
+  { pts: curve([[1640, 2040], [1720, 2090], [1810, 2140]], 20), a: 4.2, b: 5.1 },
+];
+const PEEL = [
+  { pts: curve([[1888, 1972], [1958, 2021], [2056, 2028], [2154, 2049], [2210, 2105]]), a: 5.2, b: 6.5 },
+  { pts: curve([[1846, 2014], [1916, 2077], [2028, 2091], [2126, 2112], [2182, 2175]]), a: 5.5, b: 6.8 },
+];
+const WIND = { pts: curve([[2462, 1930], [2336, 1923], [2210, 1937], [2084, 1958]]), a: 7.0, b: 8.0 };
+const RING = { pts: curve(Array.from({ length: 15 }, (_, i) => { const q = -1.9 + i / 14 * 6.9; return [PIN[0] + 64 * Math.cos(q), PIN[1] + 64 * Math.sin(q)]; }), 8), a: 8.6, b: 9.3 };
+
+const sk = $("sk"), sx = sk.getContext("2d");
+function partial(pts, k) {              // the first k of a polyline, by length
+  if (k <= 0) return [];
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const want = L[L.length - 1] * k, out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    if (L[i] <= want) { out.push(pts[i]); continue; }
+    const u = (want - L[i - 1]) / (L[i] - L[i - 1]);
+    out.push([lerp(pts[i - 1][0], pts[i][0], u), lerp(pts[i - 1][1], pts[i][1], u)]);
+    break;
+  }
+  return out;
+}
+function stroke(c, pts, k, col, w, head) {
+  const p = partial(pts, k).map((q) => proj(c, q));
+  if (p.length < 2) return;
+  sx.strokeStyle = col; sx.lineWidth = w; sx.lineCap = "round"; sx.lineJoin = "round";
+  sx.beginPath(); sx.moveTo(p[0][0], p[0][1]); for (const q of p.slice(1)) sx.lineTo(q[0], q[1]); sx.stroke();
+  if (head && k > .6) {                  // arrow head grows at the tip
+    const a = p[p.length - 1], b = p[Math.max(0, p.length - 4)];
+    const ang = Math.atan2(a[1] - b[1], a[0] - b[0]), hl = head * eOut(prog(k, .6, 1));
+    sx.beginPath();
+    sx.moveTo(a[0] - hl * Math.cos(ang - .5), a[1] - hl * Math.sin(ang - .5)); sx.lineTo(a[0], a[1]);
+    sx.lineTo(a[0] - hl * Math.cos(ang + .5), a[1] - hl * Math.sin(ang + .5)); sx.stroke();
+  }
+}
+function tag(x, y, text, bg, a, rise) {
+  if (a <= 0) return;
+  sx.font = "700 44px Inter"; sx.textBaseline = "alphabetic"; sx.textAlign = "left";
+  const w = sx.measureText(text).width + 64, h = 76;
+  x = clamp(x, 65, 1015 - w);   // inside SAFE
+  sx.globalAlpha = a; sx.shadowBlur = 0;
+  sx.fillStyle = bg; sx.beginPath(); sx.roundRect(x, y + rise, w, h, 38); sx.fill();
+  sx.fillStyle = "#fff"; sx.fillText(text, x + 32, y + rise + 53);
+  sx.globalAlpha = 1;
+}
+
+function drawSketch(t, c) {
+  sx.setTransform(1, 0, 0, 1, 0, 0);
+  sx.clearRect(0, 0, 1080, 1920);
+  const da = prog(t, -Z + .4, -Z + .9) * (1 - prog(t, -.3, .4));   // the intro: a glowing dot on the spot
+  if (da > 0) {
+    const [dx, dy] = proj(c, PIN), pr = 1 + .25 * Math.sin((t + Z) * 6);
+    sx.globalAlpha = da; sx.shadowColor = BLUE; sx.shadowBlur = 30; sx.fillStyle = BLUE;
+    sx.beginPath(); sx.arc(dx, dy, 16 * pr, 0, 6.2832); sx.fill();
+    sx.shadowBlur = 0; sx.fillStyle = "#fff"; sx.beginPath(); sx.arc(dx, dy, 7, 0, 6.2832); sx.fill();
+    sx.globalAlpha = 1;
+  }
+  const lift = eIO(prog(t, LIFT, LIFT + .9));
+  if (lift >= 1) return;
+  // the sketch peels off the map: rises, grows a shadow, fades
+  sx.translate(540, 960); sx.scale(1 + .1 * lift, 1 + .1 * lift); sx.translate(-540, -960 - 260 * lift);
+  sx.globalAlpha = 1 - lift;
+  sx.shadowColor = lift > 0 ? "rgba(0,0,0,.8)" : "rgba(17,183,242,.55)";
+  sx.shadowBlur = lift > 0 ? 30 * lift : 14; sx.shadowOffsetY = 40 * lift;
+  for (const s of POINT) { const k = eIO(prog(t, s.a, s.b)); stroke(c, s.pts, k, BLUE, 14); }
+  for (const s of POINT) { const k = eIO(prog(t, s.a + .1, s.b + .1)); stroke(c, s.pts.map(([x, y]) => [x + 2.5, y - 2]), k, "rgba(245,240,232,.55)", 4); }
+  for (const s of SWELL) stroke(c, s.pts, eOut(prog(t, s.a, s.b)), BLUE, 10, 34);
+  for (const s of PEEL) stroke(c, s.pts, eIO(prog(t, s.a, s.b)), BLUE, 8, 30);
+  const g = eIO(prog(t, 8.2, 8.7));      // the wind arrow turns green: offshore
+  const wc = `rgb(${lerp(17, 36, g)},${lerp(183, 177, g)},${lerp(242, 97, g)})`;
+  if (g > 0) sx.shadowColor = `rgba(36,177,97,${.7 * (1 - lift)})`;
+  stroke(c, WIND.pts, eOut(prog(t, WIND.a, WIND.b)), wc, 14, 44);
+  stroke(c, RING.pts, eIO(prog(t, RING.a, RING.b)), "#f5f0e8", 7);
+  sx.shadowBlur = 0; sx.shadowOffsetY = 0;
+  // tags in film px, next to what they name
+  const sw = proj(c, [1640, 1760]), wd = proj(c, [2350, 1925]);
+  const ta = prog(t, 4.3, 4.8) * (1 - lift), tw = prog(t, 7.6, 8.1) * (1 - lift);
+  tag(sw[0] - 30, sw[1] - 150, "NW swell", DEEP, ta, 30 * (1 - eOut(prog(t, 4.3, 4.8))));
+  tag(wd[0] - 110, wd[1] - 150, "Easterly wind", g > .5 ? "#0c6733" : DEEP, tw, 30 * (1 - eOut(prog(t, 7.6, 8.1))));
+  sx.globalAlpha = 1;
+}
+
+// ---- particles in the blank side strips of the close ----
+const r3 = rng(99);
+const DRIFT = Array.from({ length: 56 }, () => ({
+  x: r3() < .5 ? 22 + r3() * 120 : 938 + r3() * 120, y: 520 + r3() * 1400, v: 18 + r3() * 40, sw: 6 + r3() * 10,
+  ph: r3() * 6.28, rad: 3 + r3() * 6, col: [BLUE, DEEP, GREEN][Math.floor(r3() * 3)], a: .35 + r3() * .45 }));
+const pt = $("pt"), px = pt.getContext("2d");
+function drawParticles(t) {
+  px.clearRect(0, 0, 1080, 1920);
+  const a = prog(t, SHRINK + .5, SHRINK1 + .3);
+  if (a <= 0) return;
+  const tt = t - SHRINK;
+  for (const d of DRIFT) {
+    let y = d.y - d.v * tt * 1.6; y = ((y - 520) % 1400 + 1400) % 1400 + 520;
+    px.globalAlpha = d.a * a; px.fillStyle = d.col;
+    px.beginPath(); px.arc(d.x + Math.sin(d.ph + tt * .9) * d.sw, y, d.rad, 0, 6.2832); px.fill();
+  }
+  px.globalAlpha = 1;
+}
+
+// words rise in (and out) with a little overshoot; no clipping, so descenders always show
+function words(root, t, t0, step, dur, out0 = 1e9, outDur = .4) {
+  root.querySelectorAll(".w").forEach((w, i) => {
+    const k = prog(t, t0 + i * step, t0 + i * step + dur);
+    const o = prog(t, out0 + i * .05, out0 + i * .05 + outDur);
+    w.style.opacity = String(clamp(k * 1.6) * (1 - o));
+    w.style.transform = `translateY(${(1 - eBack(k)) * 90 - eIn(o) * 70}px)`;
+  });
+}
+
+// app rects (film px)
+const APP_W = 760, R_FULL = { x: 0, y: 0, w: 1080, h: 1920, r: 0 };
+const R_END = { x: (1080 - APP_W) / 2, y: TOP + 330, w: APP_W, h: 1920 - TOP - 330 + 60, r: 46 };   // runs off the bottom, as the real page does
+
+function seekSync(t) {
+  const a = t * .25;
+  $("bg").style.background =
+    `radial-gradient(900px 900px at ${300 + 140 * Math.sin(a)}px ${700 + 120 * Math.cos(a * .8)}px, rgba(17,183,242,.18), rgba(17,183,242,0) 70%),` +
+    `radial-gradient(1000px 1000px at ${900 + 120 * Math.cos(a * .7)}px ${1500 + 160 * Math.sin(a)}px, rgba(3,42,250,.22), rgba(3,42,250,0) 70%), #000`;
+
+  // satellite
+  const T = t; t -= Z;                   // every beat after the intro runs on t - Z
+  const c = camAt(T);
+  const sat = $("sat");
+  const mapA = 1 - prog(t, DIVE1 - .2, DIVE1 + .1);
+  sat.style.display = mapA > 0 ? "block" : "none";
+  if (mapA > 0) placeSat(c);
+  $("shade").style.opacity = String(1 - prog(t, 3.6, 4.6));
+  drawSketch(t, c);
+
+  // the spot page opens out of the pin, full screen, then settles under the closing title
+  const app = $("app"), shot = $("shot");
+  const open = eIO(prog(t, OPEN0, DIVE1 + .1));
+  if (open <= 0) app.style.display = "none";
+  else {
+    app.style.display = "block";
+    const sh = eIO(prog(t, SHRINK, SHRINK1));
+    const R = { x: lerp(R_FULL.x, R_END.x, sh), y: lerp(R_FULL.y, R_END.y, sh), w: lerp(R_FULL.w, R_END.w, sh),
+                h: lerp(R_FULL.h, R_END.h, sh), r: lerp(R_FULL.r, R_END.r, sh) };
+    app.style.left = R.x + "px"; app.style.top = R.y + "px"; app.style.width = R.w + "px"; app.style.height = R.h + "px";
+    app.style.borderRadius = R.r + "px";
+    app.style.boxShadow = `0 0 0 ${3 * sh}px rgba(17,183,242,.35), 0 40px 120px rgba(3,42,250,${.45 * sh})`;
+    const [ppx, ppy] = proj(c, PIN);
+    app.style.clipPath = open < 1 ? `circle(${2300 * open}px at ${ppx}px ${ppy}px)` : "none";
+    const s = R.w / 1170;
+    const pan = eIO(prog(t, 12.0, 14.2)) * (1 - eIO(prog(t, SHRINK - .1, SHRINK1))) * -420;   // camera looks down the hours
+    const zoomIn = 1 + .12 * (1 - eOut(prog(t, OPEN0, DIVE1 + .6)));
+    shot.style.transform = `translate(${(R.w - 1170 * s * zoomIn) / 2}px, ${pan}px) scale(${s * zoomIn})`;
+  }
+  drawParticles(t);
+
+  const hook = $("hook"); hook.style.top = TOP + "px";
+  words(hook, T, .15, .12, .75, Z + 3.6, .45);
+  const end = $("end"); end.style.top = TOP + "px";
+  words(end, t, SHRINK + .5, .12, .7);
+  const cta = $("cta"); cta.style.top = (TOP + 168) + "px";
+  words(cta, t, SHRINK + 1.1, 0, .6);
+}
+
+const ready = Promise.all([
+  document.fonts.load("800 100px Inter"), document.fonts.load("700 44px Inter"),
+  ...[...document.images].map((im) => im.decode().catch(() => {})),
+]).then(() => document.fonts.ready);
+window.__film = { seek: async (t) => { await ready; seekSync(t); } };
+ready.then(() => seekSync(0));
+</script>
+</body>
+</html>

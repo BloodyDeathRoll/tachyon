@@ -1,0 +1,483 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Honolua blueprint</title>
+<!--
+  Rosa 2026-w50-13, "Honolua blueprint". 1080x1920, every frame is a pure function of t: window.__film.seek(t).
+  maui.jpg     NASA GIBS WMS, HLS_S30_Nadir_BRDF_Adjusted_Reflectance (Sentinel-2 based), EPSG:4326,
+               lon -156.77..-156.49, lat 20.84..21.10, 1000x1000 (native 30 m) shown at 3000 px, pass 2026-10-11 (fetched 2026-12-05)
+  country.jpg  NASA Blue Marble Next Generation, GIBS WMS EPSG:3857, 163-152.5 W, 14-27.5 N (copied from 2026-w50-05)
+  spot-honolua-bay-1218.png  real capture, rosa.surf/spot/honolua-bay?ev=2026-12-18 (dark), taken 2026-12-05:
+               Fri 18 Dec is the best day of the 16 (Fair, 0.6-0.9 m)
+  Honolua Bay 21.0168 N, 156.6398 W; faces N (350), swell window WNW-NE (285-55), offshore from S (170): Rosa's own spot data.
+-->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; background: #000; }
+body { width: 1080px; height: 1920px; overflow: hidden; position: relative; font-family: Inter, sans-serif; color: #f5f0e8; }
+.abs { position: absolute; left: 0; top: 0; }
+.full { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+#stage, #mapStage { overflow: hidden; }
+#country, #maui { transform-origin: 0 0; display: block; }
+#country { width: 2400px; height: 3310px; }
+#maui { width: 3000px; height: 3000px; }
+#wash { background: #020a2e; }
+#tint { background: #032afa; mix-blend-mode: color; }
+#vig { background: linear-gradient(180deg, rgba(0,4,20,.78) 0, rgba(0,4,20,0) 30%, rgba(0,4,20,0) 62%, rgba(0,4,20,.8) 100%); }
+#bp { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
+#bp .ln { fill: none; stroke: #11b7f2; stroke-linecap: round; stroke-linejoin: round; }
+#bpWrap { transform-origin: 540px 960px; }
+.t { position: absolute; white-space: nowrap; line-height: 1.25; padding-bottom: .12em; }
+.big { font-weight: 800; letter-spacing: -0.025em; }
+.chip { position: absolute; white-space: nowrap; font-size: 40px; font-weight: 600; line-height: 1.25; padding: 10px 28px 12px; border-radius: 999px; background: #032afa; color: #fff; }
+.ch { display: inline-block; will-change: transform; }
+.note { position: absolute; left: 0; top: 0; padding: 22px 38px 24px; border-radius: 30px; background: rgba(1,6,26,.84); border: 2px solid rgba(17,183,242,.6); box-shadow: 0 0 50px rgba(17,183,242,.18); white-space: nowrap; }
+.note .nb { font-size: 84px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; padding-bottom: .06em; }
+.note .ns { font-size: 44px; font-weight: 600; color: #11b7f2; line-height: 1.25; padding-bottom: .1em; }
+#app { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#appGrid { background-color: #01061a;
+  background-image: linear-gradient(rgba(17,183,242,.10) 2px, transparent 2px), linear-gradient(90deg, rgba(17,183,242,.10) 2px, transparent 2px),
+                    linear-gradient(rgba(17,183,242,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(17,183,242,.05) 1px, transparent 1px);
+  background-size: 180px 180px, 180px 180px, 36px 36px, 36px 36px; }
+#card { position: absolute; left: 0; top: 0; width: 1080px; height: 2337px; transform-origin: 0 0; overflow: hidden; }
+#page { position: absolute; left: 0; top: 0; width: 1080px; height: 2337px; }
+.rg { position: absolute; left: 0; width: 1080px; overflow: hidden; }
+.rg img { position: absolute; left: 0; width: 1080px; height: 2337px; }
+.scan { position: absolute; left: 0; width: 1080px; height: 4px; background: #11b7f2; box-shadow: 0 0 24px 6px rgba(17,183,242,.7); }
+#wire { position: absolute; left: 0; top: 0; overflow: visible; }
+#wire rect { fill: none; stroke: #11b7f2; stroke-width: 3; }
+#iris { position: absolute; border-radius: 50%; border: 5px solid #11b7f2; box-shadow: 0 0 40px 10px rgba(17,183,242,.55), inset 0 0 40px 6px rgba(17,183,242,.4); }
+#pin { position: absolute; width: 0; height: 0; }
+#pin .dot { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 8px #11b7f2, 0 0 40px 14px rgba(17,183,242,.8); }
+#pin .ring { position: absolute; border-radius: 50%; border: 4px solid #11b7f2; }
+#endBg { background: radial-gradient(120% 70% at 50% 30%, #04124a 0, #010619 55%, #000 100%); }
+#cardFrame { position: absolute; transform-origin: 0 0; border: 3px solid rgba(17,183,242,.55); box-shadow: 0 0 60px 8px rgba(17,183,242,.25); pointer-events: none; }
+#btn { position: absolute; display: flex; align-items: center; gap: 20px; padding: 16px 40px 16px 18px; border-radius: 999px; background: #032afa; color: #fff; font-size: 46px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+#btn img { width: 76px; height: 76px; display: block; }
+</style>
+</head>
+<body>
+<div id="stage" class="full">
+  <!-- map world -->
+  <div id="mapStage" class="full">
+    <div id="mapInner" class="full">
+      <img id="country" class="abs" src="country.jpg">
+      <img id="maui" class="abs" src="maui.jpg">
+    </div>
+    <div id="wash" class="full"></div>
+    <div id="tint" class="full"></div>
+    <div id="vig" class="full"></div>
+    <div id="bpWrap" class="full">
+      <svg id="bp" width="3000" height="3000" viewBox="0 0 3000 3000">
+        <defs>
+          <pattern id="gMin" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#11b7f2" style="stroke-width:calc(var(--k) * 1px)" opacity=".18"/></pattern>
+          <pattern id="gMaj" width="300" height="300" patternUnits="userSpaceOnUse"><path d="M300 0H0V300" fill="none" stroke="#11b7f2" style="stroke-width:calc(var(--k) * 2px)" opacity=".32"/></pattern>
+          <clipPath id="seaClip"><path id="seaPath"/></clipPath>
+          <radialGradient id="wedgeFill" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox">
+            <stop offset="0" stop-color="#11b7f2" stop-opacity=".0"/>
+            <stop offset="1" stop-color="#11b7f2" stop-opacity=".28"/>
+          </radialGradient>
+          <linearGradient id="crestGrad" gradientUnits="userSpaceOnUse" x1="600" y1="0" x2="2200" y2="0">
+            <stop offset="0" stop-color="#11b7f2" stop-opacity="0"/>
+            <stop offset=".3" stop-color="#11b7f2" stop-opacity="1"/>
+            <stop offset=".62" stop-color="#11b7f2" stop-opacity="1"/>
+            <stop offset="1" stop-color="#11b7f2" stop-opacity="0"/>
+          </linearGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <g id="grid"><rect x="-3000" y="-3000" width="9000" height="9000" fill="url(#gMin)"/><rect x="-3000" y="-3000" width="9000" height="9000" fill="url(#gMaj)"/></g>
+        <g id="swell" clip-path="url(#seaClip)"></g>
+        <g filter="url(#glow)">
+          <path id="coastA" class="ln" pathLength="1"/>
+          <path id="coastB" class="ln" pathLength="1"/>
+          <path id="bayLine" class="ln" pathLength="1" stroke="#ffffff"/>
+          <path id="peel" class="ln" pathLength="1" stroke="#ffffff"/>
+        </g>
+        <g id="wedge">
+          <path id="wedgeArea" fill="#11b7f2"/>
+          <path id="wedgeR1" class="ln" pathLength="1"/>
+          <path id="wedgeR2" class="ln" pathLength="1"/>
+          <path id="wedgeArc" class="ln" pathLength="1"/>
+          <g id="ticks"></g>
+        </g>
+        <g id="wind"></g>
+        <g id="mark">
+          <circle id="markRing" class="ln" r="30" fill="none"/>
+          <path id="markCross" class="ln"/>
+          <path id="pointDia" fill="#ffffff"/>
+        </g>
+      </svg>
+      <div id="title" class="t big" style="font-size:124px"></div>
+      <div id="titleChip" class="chip">Maui, Hawaii · USA</div>
+      <div id="c1" class="note"><div class="nb">Swell window</div><div class="ns">WNW to NE</div></div>
+      <div id="c2" class="note"><div class="nb" style="color:#24b161">Offshore</div><div class="ns">S wind, off the land</div></div>
+    </div>
+    <div id="pin"><div class="ring" id="pinRing"></div><div class="dot"></div></div>
+  </div>
+
+  <!-- the app, built region by region, then the end card -->
+  <div id="app">
+    <div id="endBg" class="full"></div>
+    <div id="appGrid" class="full"></div>
+    <canvas id="parts" class="abs" width="1080" height="1920"></canvas>
+    <div id="cardFrame"></div>
+    <div id="card"><div id="page"></div></div>
+    <div id="endTitle" class="t big" style="font-size:104px"></div>
+    <div id="btn"><img src="rosa-icon.svg">rosa.surf · link in bio</div>
+  </div>
+  <div id="iris"></div>
+</div>
+
+<script>
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+const TOP = variant === "story" ? 269 : 285;
+const W = 1080, H = 1920, CX = 540, CY = 960;
+const $ = (id) => document.getElementById(id);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const P = (t, a, b) => cl((t - a) / (b - a));
+const lerp = (a, b, u) => a + (b - a) * u;
+const eio = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eo5 = (x) => 1 - Math.pow(1 - x, 5);
+const sine = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
+
+/* ---- geography: maui.jpg pixels are the world's coordinates ---- */
+const LON0 = -156.77, LON1 = -156.49, LAT0 = 21.10, LAT1 = 20.84, MPX = 3000;
+const mx = (lon) => (lon - LON0) / (LON1 - LON0) * MPX;
+const my = (lat) => (LAT0 - lat) / (LAT0 - LAT1) * MPX;
+const SPOT_LAT = 21.0168, SPOT_LON = -156.6398;           // rosa-data spots/honolua-bay.json
+const SPOT = [mx(SPOT_LON), my(SPOT_LAT)];
+// country.jpg: web mercator 163-152.5 W, 14-27.5 N, 2400x3310
+const M = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+const cxC = (lon) => (lon + 163) / 10.5 * 2400;
+const cyC = (lat) => (M(27.5) - M(lat)) / (M(27.5) - M(14)) * 3310;
+const KX = (MPX / (LON1 - LON0)) / (2400 / 10.5);
+const KY = (MPX / (LAT0 - LAT1)) / (3310 / (M(27.5) - M(14)) * (Math.PI / 180) / Math.cos(SPOT_LAT * Math.PI / 180));
+const OX = SPOT[0] - cxC(SPOT_LON) * KX, OY = SPOT[1] - cyC(SPOT_LAT) * KY;
+const fromC = (x, y) => [OX + x * KX, OY + y * KY];       // country px -> world
+
+/* coastline of west Maui, traced on maui.jpg, south-west to east; index SPLIT is the spot */
+const COAST = [[1180,3000],[1118,2873],[1009,2733],[932,2609],[901,2423],[885,2283],[823,2143],[792,1988],[839,1786],[885,1631],[947,1444],[1009,1320],[1060,1210],[1087,1150],[1110,1080],[1130,1090],[1175,1100],[1205,1080],[1215,1055],[1225,1070],[1235,1090],[1250,1097],[1285,1087],[1295,1075],[1310,1050],[1325,1030],[1340,1015],[1355,1020],[1375,1020],[1390,1005],[1415,990],[1405,975],[1395,960],[1390,950],[1380,920],[1377,880],[1377,872],[1400,860],[1440,850],[1470,855],[1500,865],[1530,885],[1575,887],[1600,880],[1650,875],[1710,890],[1740,860],[1770,800],[1833,792],[1941,808],[2003,901],[2097,932],[2159,994],[2252,1087],[2407,1242],[2562,1367],[2640,1475],[2718,1631],[2780,1724],[2873,1833],[3000,1910]];
+const SPLIT = 32;
+const BAY = COAST.slice(18, 37);                            // west point of the bay to the tip of the point
+const TIP = [1377, 872];
+
+function smooth(pts) {                                      // Catmull-Rom through the points
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0]} ${p2[1]}`;
+  }
+  return d;
+}
+$("coastA").setAttribute("d", smooth(COAST.slice(0, SPLIT + 1).reverse()));
+$("coastB").setAttribute("d", smooth(COAST.slice(SPLIT)));
+$("bayLine").setAttribute("d", smooth(BAY));
+$("seaPath").setAttribute("d", "M" + COAST.map((p) => p.join(" ")).join("L") + "L3000 -2000L-2000 -2000L-2000 3000Z");
+$("peel").setAttribute("d", smooth([[1362, 866], [1364, 912], [1376, 952], [1392, 984]]));
+$("pointDia").setAttribute("d", `M${TIP[0]} ${TIP[1] - 22}L${TIP[0] + 22} ${TIP[1]}L${TIP[0]} ${TIP[1] + 22}L${TIP[0] - 22} ${TIP[1]}Z`);
+$("markRing").setAttribute("cx", SPOT[0]); $("markRing").setAttribute("cy", SPOT[1]);
+$("markCross").setAttribute("d", `M${SPOT[0] - 60} ${SPOT[1]}H${SPOT[0] - 38}M${SPOT[0] + 38} ${SPOT[1]}H${SPOT[0] + 60}M${SPOT[0]} ${SPOT[1] - 60}V${SPOT[1] - 38}M${SPOT[0]} ${SPOT[1] + 38}V${SPOT[1] + 60}`);
+
+/* swell window: from WNW (285) through N to NE (55), centred on the spot */
+const WR = 330;
+const dirv = (deg) => [Math.sin(deg * Math.PI / 180), -Math.cos(deg * Math.PI / 180)];
+const at = (deg, r) => [SPOT[0] + dirv(deg)[0] * r, SPOT[1] + dirv(deg)[1] * r];
+const A1 = 285, A2 = 415;                                   // 55 + 360
+$("wedgeR1").setAttribute("d", `M${SPOT.join(" ")}L${at(A1, WR).join(" ")}`);
+$("wedgeR2").setAttribute("d", `M${SPOT.join(" ")}L${at(A2, WR).join(" ")}`);
+$("wedgeArc").setAttribute("d", `M${at(A1, WR).join(" ")}A${WR} ${WR} 0 0 1 ${at(A2, WR).join(" ")}`);
+$("wedgeArea").setAttribute("d", `M${SPOT.join(" ")}L${at(A1, WR).join(" ")}A${WR} ${WR} 0 0 1 ${at(A2, WR).join(" ")}Z`);
+const NS = "http://www.w3.org/2000/svg";
+const ticks = [];
+for (let a = A1; a <= A2 + .1; a += 10) {
+  const p = document.createElementNS(NS, "path");
+  const r2 = (a - A1) % 30 === 0 ? WR + 34 : WR + 18;
+  p.setAttribute("d", `M${at(a, WR).join(" ")}L${at(a, r2).join(" ")}`);
+  p.setAttribute("class", "ln");
+  $("ticks").appendChild(p); ticks.push(p);
+}
+
+/* swell crests rolling in from the north; each one bends in toward the bay as it nears the coast (clipped to the sea) */
+const NCREST = 7, GAP = 150, CREST_TOP = -150;
+const crests = [];
+for (let i = 0; i < NCREST; i++) {
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("class", "ln"); p.setAttribute("stroke", "url(#crestGrad)"); $("swell").appendChild(p); crests.push(p);
+}
+function crestPath(y) {
+  const pts = [];
+  const bend = cl((y - 300) / 700);                         // deeper bow into the bay the closer it gets
+  for (let x = 500; x <= 2300; x += 60) {
+    const g = Math.exp(-Math.pow((x - 1330) / 330, 2));
+    pts.push([x, y + 18 * Math.sin(x / 210 + y / 90) + bend * 150 * g]);
+  }
+  return smooth(pts);
+}
+
+/* offshore wind: from S (170), blowing toward 350, off the land and out over the bay */
+const WIND_DIR = dirv(350);
+const winds = [];
+[[1300, 1560, 760], [1390, 1600, 800], [1480, 1580, 760], [1570, 1520, 650], [1225, 1480, 560]].forEach(([x, y, L], i) => {
+  const g = document.createElementNS(NS, "g");
+  const line = document.createElementNS(NS, "path"); line.setAttribute("class", "ln"); line.setAttribute("stroke", "#24b161");
+  const head = document.createElementNS(NS, "path"); head.setAttribute("fill", "#24b161");
+  g.appendChild(line); g.appendChild(head); $("wind").appendChild(g);
+  winds.push({ x, y, L, line, head, d: i * .12 });
+});
+
+/* ---- title letters ---- */
+function letters(el, text) {
+  el.innerHTML = "";
+  return [...text].map((c) => { const s = document.createElement("span"); s.className = "ch"; s.textContent = c === " " ? " " : c; el.appendChild(s); return s; });
+}
+const titleCh = letters($("title"), "Honolua Bay");
+const endCh = letters($("endTitle"), "Built for winter");
+
+/* ---- the app page, region by region (source px of spot-honolua-bay-1218.png, 1170 wide) ---- */
+const K = 1080 / 1170, PAGE_H = Math.round(2532 * K), DRIFT = PAGE_H - H;
+const REG = [[0, 192], [192, 465], [465, 690], [690, 1170], [1170, 1365], [1365, 1500], [1500, 1718], [1718, 1932], [1932, 2148], [2148, 2532]];
+const regs = REG.map(([a, b]) => {
+  const d = document.createElement("div"); d.className = "rg";
+  const y0 = Math.round(a * K), h = Math.round(b * K) - y0;
+  d.style.top = y0 + "px"; d.style.height = h + "px";
+  const im = document.createElement("img"); im.src = "spot-honolua-bay-1218.png"; im.style.top = -y0 + "px"; d.appendChild(im);
+  const sc = document.createElement("div"); sc.className = "scan"; d.appendChild(sc);
+  $("page").appendChild(d);
+  return { d, sc, y0, h };
+});
+const wire = document.createElementNS(NS, "svg");
+wire.id = "wire"; wire.setAttribute("width", 1080); wire.setAttribute("height", PAGE_H);
+const wires = regs.map((r) => {
+  const rc = document.createElementNS(NS, "rect");
+  rc.setAttribute("x", 18); rc.setAttribute("y", r.y0 + 6); rc.setAttribute("width", 1044); rc.setAttribute("height", Math.max(8, r.h - 12));
+  rc.setAttribute("rx", 22); rc.setAttribute("pathLength", 1); rc.setAttribute("stroke-dasharray", "1 1");
+  wire.appendChild(rc); return rc;
+});
+$("page").appendChild(wire);
+
+/* ---- particles for the end card, seeded ---- */
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const PARTS = Array.from({ length: 190 }, () => ({ x: rnd() * W, y: rnd() * H, r: 1.5 + rnd() * rnd() * 7, v: 18 + rnd() * 50, ph: rnd() * 6.28, w: .6 + rnd() * 1.6, c: rnd() < .72 ? "17,183,242" : (rnd() < .5 ? "245,240,232" : "3,42,250") }));
+const ctx = $("parts").getContext("2d");
+
+/* ---- camera: centre in world px, s = screen px per world px ---- */
+const C0 = fromC(1250, 1700), S0 = .72 / KX;
+const KEYS = [   // [t, cx, cy, s]
+  [0, C0[0], C0[1], S0],
+  [2.7, 1450, 1480, .66],
+  [3.9, 1430, 1400, .74],
+  [5.2, 1395, 1000, 1.05],
+  [8.3, 1395, 985, 1.13],
+  [9.6, SPOT[0], SPOT[1], 70],
+];
+function cam(t) {
+  let i = 0;
+  while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
+  const a = KEYS[i], b = KEYS[i + 1];
+  let u = P(t, a[0], b[0]);
+  u = i === KEYS.length - 2 ? Math.pow(u, 2.4) : (i === 0 ? sine(u) : eio(u));
+  const s = Math.exp(lerp(Math.log(a[3]), Math.log(b[3]), u));
+  const w = Math.abs(1 / a[3] - 1 / b[3]) < 1e-9 ? 1 - u : (1 / s - 1 / b[3]) / (1 / a[3] - 1 / b[3]);
+  return { cx: b[1] + (a[1] - b[1]) * w, cy: b[2] + (a[2] - b[2]) * w, s };
+}
+
+function seekMap(t) {
+  const { cx, cy, s } = cam(t);
+  const scr = (x, y) => [CX + (x - cx) * s, CY + (y - cy) * s];
+  // country: Blue Marble, faded once the satellite pass covers the frame
+  const ct = $("country");
+  ct.style.display = t < 9.8 ? "block" : "none";
+  ct.style.transform = `translate(${(OX - cx) * s + CX}px, ${(OY - cy) * s + CY}px) scale(${KX * s}, ${KY * s})`;
+  // satellite pass of west Maui, grown out from the bay
+  const mi = $("maui");
+  mi.style.transform = `translate(${CX - cx * s}px, ${CY - cy * s}px) scale(${s})`;
+  mi.style.opacity = eo(P(t, .9, 1.7));
+  const R = lerp(250, 3600, eio(P(t, 1.0, 3.0)));
+  // soft circle out of the bay, and soft picture edges so the Blue Marble shows no seam
+  mi.style.maskImage = `radial-gradient(circle at ${SPOT[0]}px ${SPOT[1]}px, #000 ${R}px, transparent ${R * 1.5}px), linear-gradient(180deg, transparent 0, #000 260px, #000 2740px, transparent 3000px), linear-gradient(90deg, transparent 0, #000 260px, #000 2740px, transparent 3000px)`;
+  mi.style.maskComposite = "intersect";
+  const lift = eio(P(t, 8.3, 9.1));
+  const bpOn = eo(P(t, 2.5, 3.4));
+  const blur = cl((s - 4) * .35, 0, 16) + 5 * (1 - eo(P(t, 1.0, 2.2)));   // the sharp pass arrives soft, never as a patch
+  mi.style.filter = `saturate(${1 - .5 * bpOn * (1 - lift)}) brightness(${1 - .3 * bpOn * (1 - lift)}) contrast(1.08) blur(${blur}px)`;
+  $("mapInner").style.display = t < 9.8 ? "block" : "none";
+  $("wash").style.opacity = .4 * bpOn * (1 - lift);
+  $("tint").style.opacity = .38 * bpOn * (1 - lift);
+  $("vig").style.opacity = 1 - lift * .8;
+
+  // blueprint layer: same camera, stroke widths in screen px
+  const bp = $("bp");
+  bp.style.transform = `translate(${CX - cx * s}px, ${CY - cy * s}px) scale(${s})`;
+  bp.style.setProperty("--k", 1 / s);
+  const sw = (px) => (px / s).toFixed(2);
+  $("grid").style.opacity = .9 * eo(P(t, 2.6, 3.7));
+  // coast draws out from the bay both ways
+  const pc = eio(P(t, 2.7, 4.4));
+  for (const id of ["coastA", "coastB"]) { const e = $(id); e.style.strokeDasharray = "1 1"; e.style.strokeDashoffset = 1 - pc; e.style.strokeWidth = sw(4); e.style.opacity = .95; }
+  const pb = eio(P(t, 3.2, 4.1));
+  const bl = $("bayLine"); bl.style.strokeDasharray = "1 1"; bl.style.strokeDashoffset = 1 - pb; bl.style.strokeWidth = sw(7);
+  const pp = eo(P(t, 3.7, 4.4));
+  const pl = $("peel"); pl.style.strokeDasharray = "1 1"; pl.style.strokeDashoffset = 1 - pp; pl.style.strokeWidth = sw(5); pl.style.opacity = .9;
+  const pd = $("pointDia"); pd.setAttribute("transform", `translate(${TIP[0]} ${TIP[1]}) scale(${eo5(P(t, 3.7, 4.2)) / s * .9}) translate(${-TIP[0]} ${-TIP[1]})`);
+  // spot marker
+  const pm = eo5(P(t, 3.0, 3.6));
+  const ring = $("markRing"); ring.setAttribute("r", (34 + 10 * Math.sin(t * 3)) / s); ring.style.strokeWidth = sw(4); ring.style.opacity = pm;
+  const mc = $("markCross"); mc.setAttribute("transform", `translate(${SPOT[0]} ${SPOT[1]}) scale(${1 / s}) translate(${-SPOT[0]} ${-SPOT[1]})`); mc.style.strokeWidth = 4; mc.style.opacity = pm;
+
+  // swell crests: always drifting in, brighter once the voice names the swell
+  const sOn = eo(P(t, 3.4, 4.4)) * .45 + .55 * eo(P(t, 4.3, 5.0));
+  crests.forEach((p, i) => {
+    const ph = ((t * .075 + i / NCREST) % 1);
+    const y = CREST_TOP + ph * NCREST * GAP;
+    const fade = Math.min(1, ph / .2, (1 - ph) / .15);
+    p.setAttribute("d", crestPath(y));
+    p.style.strokeWidth = sw(lerp(2.5, 5, ph));
+    p.style.opacity = sOn * fade;
+  });
+
+  // callout 1: swell window
+  const w1 = P(t, 4.3, 5.4), w1o = 1 - .7 * eo(P(t, 6.3, 7.0));
+  for (const id of ["wedgeR1", "wedgeR2"]) { const e = $(id); e.style.strokeDasharray = "1 1"; e.style.strokeDashoffset = 1 - eo(P(t, 4.3, 4.8)); e.style.strokeWidth = sw(4); }
+  const wa = $("wedgeArc"); wa.style.strokeDasharray = "1 1"; wa.style.strokeDashoffset = 1 - eio(P(t, 4.5, 5.4)); wa.style.strokeWidth = sw(5);
+  $("wedgeArea").setAttribute("opacity", .2 * eo(P(t, 4.7, 5.5)) * w1o);
+  $("wedge").style.opacity = w1 > 0 ? w1o : 0;
+  ticks.forEach((p, i) => { p.style.strokeWidth = sw(3); p.style.opacity = eo(P(t, 4.6 + i * .05, 4.8 + i * .05)); });
+  // the two notes share the top of the safe box: swell window, then offshore
+  const c1p = eo5(P(t, 4.4, 5.2)), c1x = eio(P(t, 6.2, 6.8));
+  $("c1").style.transform = `translate(${80 - 120 * c1x}px, ${TOP + 14 + 44 * (1 - c1p)}px)`;
+  $("c1").style.opacity = c1p * (1 - c1x);
+  $("c1").style.filter = `blur(${8 * c1x}px)`;
+
+  // callout 2: offshore wind off the land
+  winds.forEach((w) => {
+    const g = eio(P(t, 6.4 + w.d, 7.4 + w.d));
+    const ex = w.x + WIND_DIR[0] * w.L * g, ey = w.y + WIND_DIR[1] * w.L * g;
+    w.line.setAttribute("d", `M${w.x} ${w.y}L${ex.toFixed(1)} ${ey.toFixed(1)}`);
+    w.line.style.strokeWidth = sw(5);
+    w.line.style.strokeDasharray = `${40 / s} ${26 / s}`;
+    w.line.style.strokeDashoffset = (t * 110) / s;
+    const hs = 26 / s, nx = -WIND_DIR[1], ny = WIND_DIR[0];
+    w.head.setAttribute("d", `M${ex + WIND_DIR[0] * hs * 1.2} ${ey + WIND_DIR[1] * hs * 1.2}L${ex + nx * hs * .8} ${ey + ny * hs * .8}L${ex - nx * hs * .8} ${ey - ny * hs * .8}Z`);
+    const a = g > 0 ? 1 : 0;
+    w.line.style.opacity = a; w.head.style.opacity = a;
+  });
+  const c2p = eo5(P(t, 6.5, 7.3));
+  $("c2").style.transform = `translate(${80 + 120 * (1 - c2p)}px, ${TOP + 14}px)`;
+  $("c2").style.opacity = c2p * (1 - eo(P(t, 8.25, 8.7)));
+  $("c2").style.filter = `blur(${8 * (1 - c2p)}px)`;
+
+  // title: Honolua Bay, then out when the swell callout comes in
+  const tOut = eio(P(t, 3.9, 4.4));
+  titleCh.forEach((c, i) => {
+    const p = eo5(P(t, .45 + i * .055, 1.15 + i * .055));
+    c.style.transform = `translateY(${(1 - p) * 70 - tOut * 60}px)`;
+    c.style.opacity = p * (1 - tOut);
+    c.style.filter = `blur(${(1 - p) * 10 + tOut * 8}px)`;
+  });
+  $("title").style.transform = `translate(76px, ${TOP}px)`;
+  const tc = eo5(P(t, 1.2, 1.9));
+  $("titleChip").style.transform = `translate(80px, ${TOP + 172 + 26 * (1 - tc)}px)`;
+  $("titleChip").style.opacity = tc * (1 - tOut);
+
+  // the blueprint lifts away
+  const bw = $("bpWrap");
+  bw.style.transform = `perspective(1400px) translateY(${-260 * lift}px) translateZ(${380 * lift}px) rotateX(${14 * lift}deg)`;
+  bw.style.opacity = 1 - eo(P(t, 8.35, 9.1));
+  bw.style.display = t < 9.2 ? "block" : "none";
+
+  // pin we dive into
+  const pinOn = eo(P(t, 8.3, 8.7));
+  const q = scr(...SPOT);
+  $("pin").style.transform = `translate(${q[0]}px, ${q[1]}px) scale(${1 + 1.2 * P(t, 8.6, 9.6)})`;
+  $("pin").style.opacity = pinOn * (1 - P(t, 9.3, 9.6));
+  const pr = 40 + 160 * eo(P(t, 8.3, 9.3)), prr = $("pinRing");
+  prr.style.width = prr.style.height = 2 * pr + "px"; prr.style.left = prr.style.top = -pr + "px";
+  prr.style.opacity = 1 - P(t, 8.8, 9.3);
+}
+
+function seekApp(t) {
+  const app = $("app");
+  // iris from the pin
+  const ir = 1150 * Math.pow(eo(P(t, 9.05, 9.7)), 1.2);
+  app.style.display = t >= 9.05 ? "block" : "none";
+  app.style.clipPath = t < 9.7 ? `circle(${ir}px at ${CX}px ${CY}px)` : "none";
+  const iris = $("iris");
+  iris.style.display = t >= 9.05 && t < 10.1 ? "block" : "none";
+  iris.style.width = iris.style.height = 2 * ir + "px";
+  iris.style.left = CX - ir - 5 + "px"; iris.style.top = CY - ir - 5 + "px";
+  iris.style.opacity = 1 - P(t, 9.55, 10.0);
+  $("mapStage").style.display = t < 9.75 ? "block" : "none";
+
+  // page drifts down its own length so the whole screen is seen, then the card
+  const endU = eio(P(t, 15.6, 16.9));
+  const off = lerp(-DRIFT * eio(P(t, 9.9, 15.1)), 0, endU);
+  $("page").style.transform = `translateY(${off}px)`;
+  regs.forEach((r, i) => {
+    const p = P(t, 10.05 + i * .36, 10.65 + i * .36);
+    r.d.style.clipPath = `inset(0 0 ${(1 - eo(p)) * 100}% 0)`;
+    r.d.style.opacity = p > 0 ? 1 : 0;
+    r.sc.style.top = (eo(p) * r.h - 2) + "px";
+    r.sc.style.opacity = Math.sin(Math.PI * p);
+    const w = wires[i];
+    w.style.strokeDashoffset = 1 - eio(P(t, 8.9 + i * .05, 9.5 + i * .05));
+    w.style.opacity = 1 - eo(P(t, 10.5 + i * .36, 11.2 + i * .36));
+  });
+  $("appGrid").style.opacity = 1 - endU;
+  $("appGrid").style.backgroundPosition = `0 ${off * .35}px`;
+
+  // end card: the app shrinks under the title
+  const sc = lerp(1, .6, endU), top = lerp(0, TOP + 300, endU), left = (W - W * sc) / 2;
+  const card = $("card");
+  card.style.transform = `translate(${left}px, ${top}px) scale(${sc})`;
+  card.style.borderRadius = 74 * endU + "px";
+  const fr = $("cardFrame");
+  fr.style.left = left - 3 + "px"; fr.style.top = top - 3 + "px";
+  fr.style.width = W * sc + "px"; fr.style.height = PAGE_H * sc + "px";
+  fr.style.borderRadius = 74 * endU * sc + 3 + "px"; fr.style.opacity = endU;
+  $("endBg").style.opacity = endU;
+
+  endCh.forEach((c, i) => {
+    const p = eo5(P(t, 16.3 + i * .045, 17.1 + i * .045));
+    c.style.transform = `translateY(${(1 - p) * 70}px)`; c.style.opacity = p; c.style.filter = `blur(${(1 - p) * 10}px)`;
+  });
+  const et = $("endTitle");
+  et.style.left = "0px"; et.style.width = W + "px"; et.style.textAlign = "center";
+  et.style.transform = `translateY(${TOP + 4}px)`;
+  const bp = eo5(P(t, 16.9, 17.7)), btn = $("btn");
+  btn.style.left = "50%"; btn.style.transform = `translate(-50%, ${TOP + 158 + 40 * (1 - bp)}px)`; btn.style.opacity = bp;
+
+  // particles in the blank areas around the card and the words
+  ctx.clearRect(0, 0, W, H);
+  const pa = eo(P(t, 16.4, 17.4));
+  if (pa > 0) {
+    const cx0 = left - 24, cx1 = left + W * sc + 24, cy0 = top - 24;
+    const tt = t - 15.4;
+    for (const p of PARTS) {
+      const y = ((p.y - p.v * tt) % H + H) % H;
+      const x = p.x + Math.sin(tt * .6 * p.w + p.ph) * 22;
+      if (x > cx0 && x < cx1 && y > cy0) continue;             // never on the app
+      if (y > TOP - 20 && y < TOP + 270 && x > 110 && x < 970) continue;   // nor on the words
+      const tw = .45 + .55 * Math.sin(tt * 2.2 * p.w + p.ph * 3) ** 2;
+      const a = pa * tw;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, p.r * 3);
+      g.addColorStop(0, `rgba(${p.c},${a})`); g.addColorStop(.35, `rgba(${p.c},${a * .5})`); g.addColorStop(1, `rgba(${p.c},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, p.r * 3, 0, 6.2832); ctx.fill();
+    }
+  }
+}
+
+function seek(t) { seekMap(t); seekApp(t); }
+
+const imgs = [...document.images];
+const ready = Promise.all([document.fonts.load("800 100px Inter"), document.fonts.load("600 40px Inter"), document.fonts.ready,
+  ...imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = r; })).then(() => im.decode().catch(() => {})))]);
+seek(0);
+window.__film = { seek: async (t) => { await ready; seek(t); } };
+</script>
+</body>
+</html>

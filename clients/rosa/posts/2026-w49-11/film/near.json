@@ -1,0 +1,13 @@
+{
+ "scene": [
+  "S2A_50LKR_20260607_0_L2A",
+  "S2A_50LLR_20260607_0_L2A"
+ ],
+ "date": "2026-06-07",
+ "lat": -8.7413,
+ "lon": 115.2447,
+ "width_km": 12.0,
+ "px": 2160,
+ "m_per_px": 5.555555555555555,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

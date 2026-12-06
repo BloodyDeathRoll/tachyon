@@ -1,0 +1,54 @@
+{
+  "slot_id": "2026-w49-03",
+  "title": "Imsouane, explained",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, spot explained. Satellite view of Morocco's coast from high up, then the camera dives to Imsouane. The right is drawn from the tip of the point into the bay, the walk-in off the rocks is marked, then the season. A surfer's voice tells it; the closing card has the glowing button.",
+  "hook_formula": "One wave, three hundred metres",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Coastline (LAVLO), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-03/film",
+    "source": "clients/rosa/posts/2026-w49-03/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-summer-background-music-368292.mp3"
+  },
+  "track": "ig:4156242777853896",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-03",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "One wave here can run three hundred metres. Imsouane Bay. A right-hand point for total beginners and longboarders. It wraps around the point, into the bay. No long paddle. You hop off a few rocks by the village. Peak season is November to March. I check it on Rosa. It's free.",
+  "voiceover_voice": "dia:seed8",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/03-imsouane.yaml",
+  "scheduled_at": "2026-12-01T06:30:00+00:00",
+  "voiceover": {
+    "script": "One wave here can run three hundred metres. Imsouane Bay, Morocco. A right-hand point for total beginners and longboarders. It peels around the point, into the bay. No long paddle. You just hop off a few rocks by the village. Best months are November to March. I check it on Rosa. It's free.",
+    "voice": "gemini:Iapetus",
+    "speed": 1.0,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-2.5-flash-preview-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "forecast_generated_at": "2026-11-26T02:26:58+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026",
+  "duration_s": 24.32,
+  "audio_configuration": {
+    "audio_id": "4156242777853896",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Coastline",
+    "artist": "LAVLO",
+    "cover": "https://scontent.fhfa1-1.fna.fbcdn.net/v/t39.30808-1/597894712_122109261867129418_8800590897625537497_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=EVe6a5_KtLEQ7kNvwFjAtyN&_nc_oc=Adp5T9NbDigAmLhOmtreaToNupdEcEqmeuY8iQozUytO1QMvM0NJ-346h4bnkIpOtEPltkdEtzwjXm894_AzjQej&_nc_zt=24&_nc_ht=scontent.fhfa1-1.fna&edm=AOP_XFkEAAAA&_nc_gid=2jHt-KsX3mTmNZFmAttedA&oh=00_AQS6ecdoggatNf9JzU7_eHeWBCAEgtgcAT119qm2Iv--mA&oe=6B0CC074",
+    "duration": 65.5,
+    "link": null,
+    "preview_of": "ig:4156242777853896"
+  }
+}

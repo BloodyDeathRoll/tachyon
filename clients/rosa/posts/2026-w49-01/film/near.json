@@ -1,0 +1,12 @@
+{
+ "scene": [
+  "S2C_44NMM_20250205_0_L2A"
+ ],
+ "date": "2025-02-05",
+ "lat": 5.96867,
+ "lon": 80.36842,
+ "width_km": 12.0,
+ "px": 2160,
+ "m_per_px": 5.555555555555555,
+ "notice": "Contains modified Copernicus Sentinel data 2025"
+}

@@ -1,0 +1,205 @@
+<!doctype html>
+<!-- Rosa · Over 5,000. Over Pixabay surf footage (surf.mp4). A flight through the names of real Rosa spots while an odometer counts them, the
+     names collapse into a globe drawn only by the spots themselves (5,060 dots, coloured by their
+     rating at build time: surf spots trace the coastlines), then a dive to one lonely dot in the
+     Pacific: Cloudbreak, and its card. Data: data.js (rosa-data index). Pure function of t. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #f4f3f8; }
+body { font-family: Inter, sans-serif; color: #0d1225; position: relative; -webkit-font-smoothing: antialiased; }
+#surf { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+#bg { position: absolute; inset: 0; background: radial-gradient(80% 50% at 50% 42%, rgba(255,255,255,.78), rgba(238,240,251,.55) 60%, rgba(227,231,248,.4)); }
+#tunnel { position: absolute; inset: 0; perspective: 900px; perspective-origin: 540px 700px; overflow: hidden; }
+.nm { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 72px; font-weight: 800; letter-spacing: -.03em; transform-origin: 0 50%; }
+.nm i { display: inline-block; width: 30px; height: 30px; border-radius: 50%; margin-right: 22px; vertical-align: 10px; }
+#glow { position: absolute; left: 140px; top: 420px; width: 800px; height: 560px; background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,0)); }
+#count { position: absolute; left: 65px; width: 950px; top: 470px; text-align: center; transform-origin: 50% 0; }
+#odo { display: inline-flex; font-size: 250px; font-weight: 850; letter-spacing: -.05em; line-height: 1; height: 250px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.col { display: flex; flex-direction: column; }
+.col span { height: 250px; }
+.comma { width: 70px; }
+#over { font-size: 80px; font-weight: 800; letter-spacing: -.035em; margin-bottom: 6px; }
+#lab { font-size: 80px; font-weight: 800; letter-spacing: -.035em; margin-top: 10px; }
+#lab em, .big em { font-style: normal; color: #032afa; }
+#ctry { font-size: 64px; font-weight: 700; letter-spacing: -.02em; color: #4a5068; margin-top: 8px; }
+#cv { position: absolute; left: 0; top: 0; }
+.big { position: absolute; left: 65px; width: 950px; text-align: center; font-size: 96px; font-weight: 850; letter-spacing: -.04em; line-height: 1.04; visibility: hidden; }
+#card { position: absolute; width: 780px; left: 150px; padding: 44px 50px 46px; border-radius: 46px; background: #fff; box-shadow: 0 40px 100px rgba(13,18,37,.22), 0 0 0 1.5px rgba(13,18,37,.05); visibility: hidden; transform-origin: 50% 100%; }
+#card .r1 { display: flex; align-items: center; justify-content: space-between; }
+#card .n { font-size: 66px; font-weight: 800; letter-spacing: -.03em; }
+#card .chip { font-size: 46px; font-weight: 800; color: #fff; padding: 8px 30px 10px; border-radius: 99px; }
+#card .h { font-size: 120px; font-weight: 850; letter-spacing: -.045em; margin-top: 14px; }
+#card .h small { font-size: 70px; font-weight: 800; margin-left: 14px; }
+#card .w { font-size: 46px; font-weight: 600; color: #6b7085; margin-top: 4px; }
+#dim { position: absolute; inset: 0; background: #f4f3f8; opacity: 0; z-index: 40; }
+</style></head>
+<body>
+<video id="surf" src="surf.mp4" muted preload="auto"></video>
+<div id="bg"></div>
+<div id="tunnel"></div>
+<canvas id="cv" width="1080" height="1920"></canvas>
+<div id="glow"></div>
+<div id="count"><div id="over">Over</div><div id="odo"></div><div id="lab"><em>spots</em> to date,</div><div id="ctry">and growing.</div></div>
+<div class="big" id="b1">Every one of them.<br><em>Free.</em></div>
+<div id="card"><div class="r1"><div class="n"></div><div class="chip"></div></div><div class="h"></div><div class="w"></div></div>
+<div id="dim"></div>
+<script src="kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { clamp, lerp, seg, ease, rng, $, el, SAFE, RATING, show, split, rise, pop } = K;
+const D = window.DATA, N = 5000;   // on screen: "Over 5,000" (live index: D.n)
+const COL = ["#9aa3b8", "#92b9e8", "#11b7f2", "#24b161", "#0c6733"];   // Flat, Poor, Fair, Good, Epic
+const BK = ["FLAT", "POOR", "FAIR", "GOOD", "FIRING"];
+
+// ── the name tunnel ──
+const names = D.names.slice(0, 56).map((n, i) => {
+  const r = rng("nm" + i), e = el("div", "nm", `<i></i>${n}`, $("tunnel"));
+  const b = Math.floor(r() * 5); e.firstChild.style.background = COL[Math.max(2, b)];
+  e.style.color = r() < .18 ? "#032afa" : "#0d1225";
+  return { e, th: i * 2.39996, rad: 430 + r() * 230, z0: (i / 56) * 3600 + r() * 30, w: 0 };
+});
+const CX = 540, CY = 700, PERS = 900, DEPTH = 3600;
+
+// ── the odometer ──
+const digits = String(N).length;   // 4
+const cols = [];
+for (let i = 0; i < digits; i++) {
+  if (i === digits - 3) el("span", "comma", ",", $("odo"));
+  const c = el("div", "col", Array.from({ length: 11 }, (_, k) => `<span>${k % 10}</span>`).join(""), $("odo"));
+  cols.push(c);
+}
+const overC = split($("over")), labC = split($("lab")); labC.slice(0, 5).forEach((c) => (c.style.color = "#032afa"));
+const ctryC = split($("ctry"));
+
+// ── the globe ──
+const cv = $("cv"), cx = cv.getContext("2d");
+const P = D.pts.map(([la, lo, b], i) => ({ la: la * Math.PI / 180, lo: lo * Math.PI / 180, b, r: rng("p" + i)() }));
+const T = D.target, TLA = T.lat * Math.PI / 180, TLO = T.lon * Math.PI / 180;
+function project(p, lat0, lon0, R, gx, gy) {
+  const cl = Math.cos(p.la), dl = p.lo - lon0;
+  const x = cl * Math.sin(dl), y = Math.cos(lat0) * Math.sin(p.la) - Math.sin(lat0) * cl * Math.cos(dl);
+  const z = Math.sin(lat0) * Math.sin(p.la) + Math.cos(lat0) * cl * Math.cos(dl);
+  return [gx + R * x, gy - R * y, z];
+}
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+$("card").querySelector(".n").textContent = T.name;
+const [lab, col] = RATING[T.bucket];
+const chip = $("card").querySelector(".chip"); chip.textContent = lab; chip.style.background = col;
+$("card").querySelector(".h").innerHTML = `${T.h[0].toFixed(1)}-${T.h[1].toFixed(1)}<small>m</small>`;
+$("card").querySelector(".w").textContent = T.country;
+const end = K.endCard({ line: "Over 5,000 spots.<br>All free.", theme: "light" });
+// the surf footage under everything (Pixabay 68121, SOURCES.md): plays in real time, seeked per frame
+const sv = $("surf"), svReady = new Promise((r) => (sv.readyState >= 2 ? r() : sv.addEventListener("loadeddata", r, { once: true })));
+const seekSurf = async (time) => { await svReady; if (Math.abs(sv.currentTime - time) < .004) return; await new Promise((r) => { sv.addEventListener("seeked", r, { once: true }); sv.currentTime = time; setTimeout(r, 1500); }); };
+
+K.film((t) => {
+  // ── 1 · the flight through the names (0 - 5.6 s) ──
+  const fly = 3400 * ease.outCubic(seg(t, 0, 5.8)) + 260 * t;
+  const collapse = ease.inCubic(seg(t, 4.6, 5.6));
+  for (const n of names) {
+    let z = ((n.z0 + fly) % DEPTH) - (DEPTH - PERS + 80);
+    const s = PERS / (PERS - z);
+    const fontPx = 72 * s;
+    const vis = z < 840 && s >= .8 && t < 5.7;
+    show(n.e, vis); if (!vis) continue;
+    const rad = n.rad * (1 - collapse * .9);
+    const x = CX + Math.cos(n.th + t * .08) * rad - 160, y = CY + Math.sin(n.th + t * .08) * rad * 1.35;
+    n.e.style.transform = `translate3d(${x}px, ${y - 40}px, ${z}px)`;
+    const near = seg(z, 420, 820);
+    n.e.style.filter = near > 0 ? `blur(${near * 14}px)` : "none";
+    n.e.style.opacity = clamp((s - .8) / .25) * (1 - near * .6) * (1 - collapse);
+  }
+
+  // ── the count ──
+  const v = N * ease.outQuart(seg(t, .25, 4.4));
+  cols.forEach((c, i) => {
+    const p = digits - 1 - i, P10 = Math.pow(10, p);
+    let d;
+    if (p === 0) d = v % 10;
+    else { const q = Math.floor(v / P10), low = v % P10; d = (q % 10) + clamp(low - (P10 - 1)); }
+    c.style.transform = `translateY(${-d * 250}px)`;
+  });
+  const lead = Math.floor(v / 1000) === 0 && t < 4.4;   // no leading zero while counting
+  cols[0].style.opacity = lead ? .12 : 1;
+  rise(overC, t, .3, { stagger: .02 });
+  rise(labC, t, .5, { stagger: .02 });
+  rise(ctryC, t, 4.5, { stagger: .02, dy: 40 });
+  // the count climbs to the top while the globe forms under it
+  const up = ease.inOut(seg(t, 5.0, 6.1));
+  const zoom = ease.inOut(seg(t, 9.6, 11.6));
+  $("count").style.transform = `translateY(${lerp(0, SAFE.top - 470 - 10, up)}px) scale(${lerp(1, .62, up)})`;
+  $("count").style.opacity = 1 - seg(t, 9.2, 9.7);
+  $("glow").style.opacity = 1 - up;
+
+  // ── 2 · the globe of spots (5.0 - 9.6 s), 3 · the dive to Cloudbreak (9.6 - 12 s) ──
+  cx.clearRect(0, 0, 1080, 1920);
+  const form = seg(t, 4.9, 6.6);
+  if (form > 0) {
+    const R = lerp(420, 5200, ease.inExpo(zoom) * .25 + ease.inOut(zoom) * .75), gx = 540, gy = lerp(880, 1090, zoom);
+    const spinLon = (-15 + 24 * t) * Math.PI / 180;
+    const aim = ease.inOut(seg(t, 8.6, 10.6));
+    const lon0 = spinLon + wrap(TLO - spinLon) * aim, lat0 = lerp(.32, TLA, aim);
+    // the sphere: a soft disc and its rim
+    const disc = clamp(form * 1.6) * .6;   // translucent: the surf footage stays visible through the dive
+    if (disc > 0) {
+      const g = cx.createRadialGradient(gx - R * .35, gy - R * .4, R * .1, gx, gy, R);
+      g.addColorStop(0, `rgba(255,255,255,${disc})`); g.addColorStop(1, `rgba(214,221,247,${disc})`);
+      cx.fillStyle = g; cx.beginPath(); cx.arc(gx, gy, R, 0, 7); cx.fill();
+      cx.strokeStyle = `rgba(3,42,250,${.18 * disc})`; cx.lineWidth = 3; cx.stroke();
+    }
+    const dotR = lerp(4.8, 9, zoom);
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      const [x, y, z] = project(p, lat0, lon0, R, gx, gy);
+      if (z < 0) continue;
+      const k = ease.outCubic(seg(form, p.r * .55, p.r * .55 + .45));
+      if (k <= 0) continue;
+      // each dot flies in from the tunnel's vanishing point
+      const sx = CX + Math.cos(p.r * 40) * 60 * (1 - k), sy = CY + Math.sin(p.r * 40) * 60 * (1 - k);
+      const X = lerp(sx, x, k), Y = lerp(sy, y, k);
+      if (X < -20 || X > 1100 || Y < -20 || Y > 1940) continue;
+      cx.globalAlpha = k * (.35 + .65 * z);
+      cx.fillStyle = COL[p.b];
+      cx.beginPath(); cx.arc(X, Y, dotR * (.7 + .5 * z), 0, 6.283); cx.fill();
+    }
+    cx.globalAlpha = 1;
+    if (zoom > .4) {
+      const [tx, ty] = project({ la: TLA, lo: TLO }, lat0, lon0, R, gx, gy), q = seg(zoom, .4, 1);
+      for (let k = 0; k < 9; k++) {
+        const rr = ((k * 140 + t * 90) % 1260) + 60;
+        cx.strokeStyle = `rgba(17,183,242,${.22 * q * (1 - rr / 1320)})`; cx.lineWidth = 5;
+        cx.beginPath(); cx.ellipse(tx, ty, rr, rr * .62, 0, 0, 7); cx.stroke();
+      }
+    }
+    // the pin on Cloudbreak, once the dive arrives
+    const pin = seg(t, 11.3, 11.75);
+    if (pin > 0) {
+      const [x, y] = project({ la: TLA, lo: TLO }, lat0, lon0, R, gx, gy);
+      const drop = ease.spring(pin, 1.6, 5);
+      const py = y - 40 - (1 - drop) * 220;
+      for (let k = 0; k < 3; k++) {   // pulse rings
+        const q = ((t - 11.5 - k * .5) % 1.5) / 1.5;
+        if (t > 11.5 + k * .5) { cx.strokeStyle = `rgba(17,183,242,${(1 - q) * .7})`; cx.lineWidth = 6; cx.beginPath(); cx.arc(x, y, 30 + q * 160, 0, 7); cx.stroke(); }
+      }
+      cx.fillStyle = "#11b7f2"; cx.strokeStyle = "#fff"; cx.lineWidth = 10;
+      cx.beginPath(); cx.arc(x, py - 40, 46, Math.PI * .8, Math.PI * 2.2); cx.lineTo(x, py + 30); cx.closePath(); cx.fill(); cx.stroke();
+      cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(x, py - 40, 18, 0, 7); cx.fill();
+      // the card rises out of the pin
+      const c = $("card"), ck = ease.outBack(seg(t, 11.75, 12.4), 1.4);
+      show(c, t > 11.75 && t < 14.4);
+      c.style.top = (y - 250 - 330) + "px";
+      c.style.transform = `translateY(${(1 - ck) * 120}px) scale(${lerp(.3, 1, ck)})`; c.style.opacity = clamp(ck * 2) * (1 - seg(t, 13.9, 14.3));
+    }
+  }
+  pop($("b1"), t, 12.2, 14.3, { dy: 50 }); $("b1").style.top = SAFE.top + "px";
+
+  $("dim").style.opacity = .72 * seg(t, 13.9, 14.4);
+  end(t, 14.4);
+  sv.style.transform = `scale(${1.04 + .04 * seg(t, 0, 18.4)})`;
+  return seekSurf(Math.min(t, sv.duration - .02 || t));
+});
+</script>
+</body></html>

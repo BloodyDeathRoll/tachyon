@@ -1,0 +1,12 @@
+{
+ "scene": [
+  "S2C_29RMQ_20260108_1_L2A"
+ ],
+ "date": "2026-01-08",
+ "lat": 30.8376,
+ "lon": -9.8217,
+ "width_km": 12.0,
+ "px": 2160,
+ "m_per_px": 5.555555555555555,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

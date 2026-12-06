@@ -1,0 +1,267 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Rosa · Burleigh widget showreel</title>
+<!-- Every frame is a pure function of t: window.__film.seek(t). No clock, no CSS animation. -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#film { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: Inter, sans-serif; background: #0d1225; }
+.L { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+#foot video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+#foot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(13,18,37,.15) 0%, rgba(13,18,37,.45) 55%, rgba(13,18,37,.15) 100%); }
+#hook { color: #fff; font-weight: 800; font-size: 116px; letter-spacing: -.035em; line-height: 1.16; }
+#hook .ln { position: absolute; left: 92px; clip-path: inset(-.2em -40px -.32em -40px); }
+#hook .ln span { display: inline-block; text-shadow: 0 6px 40px rgba(0,0,0,.35); }
+#hook .chip { position: absolute; left: 0; top: .04em; height: 1.2em; background: #032afa; border-radius: 26px; transform-origin: left center; }
+#hook .ln.c span { position: relative; padding: 0 30px; text-shadow: none; }
+#field { background: #11b7f2; }
+#glow { background: radial-gradient(900px 900px at 540px 1020px, rgba(255,255,255,.45), rgba(255,255,255,0) 70%); }
+.stage { perspective: 2400px; perspective-origin: 540px 1030px; }
+.grp { position: absolute; left: 40px; top: 430px; width: 1000px; height: 1222px; transform-style: preserve-3d; transform-origin: 500px 611px; }
+.grp > div { position: absolute; background-repeat: no-repeat; backface-visibility: hidden; }
+.base { left: 0; top: 0; width: 1000px; height: 1222px; border-radius: 52px; box-shadow: 0 60px 120px rgba(3,20,90,.35); }
+#band { background: #032afa; }
+#dfield { background: radial-gradient(1000px 1100px at 540px 1040px, rgba(3,42,250,.55), rgba(3,42,250,0) 70%), #000; }
+#endBg { background: #f4f3f3; }
+#spot { position: absolute; background: url(spot-burleigh-heads-full.png) no-repeat; overflow: hidden; }
+#chip, #where, #cta { position: absolute; background: #032afa; color: #fff; font-weight: 700; font-size: 46px; letter-spacing: -.01em; border-radius: 22px; white-space: nowrap; overflow: hidden; height: 84px; line-height: 84px; }
+#chip span, #where span { position: absolute; left: 34px; top: 0; }
+#where { font-size: 48px; height: 90px; line-height: 90px; box-shadow: 0 20px 50px rgba(3,20,90,.3); }
+#cta { display: flex; align-items: center; gap: 18px; padding: 0 36px 0 16px; height: 88px; box-shadow: 0 18px 40px rgba(3,42,250,.35); }
+#cta img { width: 60px; height: 60px; border-radius: 14px; }
+#endT { color: #0d1225; font-weight: 800; font-size: 104px; letter-spacing: -.04em; line-height: 1.16; text-align: center; }
+#endT .ln { position: absolute; left: 0; width: 1080px; clip-path: inset(-.2em 0 -.32em 0); }
+#endT .ln span { display: inline-block; }
+#measure { position: absolute; visibility: hidden; font-weight: 700; font-size: 46px; letter-spacing: -.01em; white-space: nowrap; }
+</style></head>
+<body>
+<div id="film">
+  <div id="foot" class="L"><video id="v" src="lineup.mp4" muted playsinline preload="auto"></video></div>
+  <div id="hook" class="L">
+    <div class="ln" id="h0" style="top:690px"><span>Your shop's</span></div>
+    <div class="ln" id="h1" style="top:825px"><span>surf report,</span></div>
+    <div class="ln c" id="h2" style="top:972px"><div class="chip" id="hc"></div><span>built in.</span></div>
+  </div>
+  <svg id="wipe" class="L" viewBox="0 0 1080 1920"><path id="w1" fill="#032afa"/><path id="w2" fill="#11b7f2"/></svg>
+  <div id="field" class="L"></div>
+  <div id="glow" class="L"></div>
+  <div id="lstage" class="L stage"></div>
+  <div id="band" class="L"></div>
+  <div id="dfield" class="L"></div>
+  <div id="endBg" class="L"></div>
+  <canvas id="pc" class="L" width="1080" height="1920"></canvas>
+  <div id="spot"></div>
+  <div id="dclip" class="L"><div id="dstage" class="L stage"></div></div>
+  <div id="chip"><span id="chipT"></span></div>
+  <div id="endT" class="L">
+    <div class="ln" id="e0" style="top:300px"><span>On your site,</span></div>
+    <div class="ln" id="e1" style="top:421px"><span>any spot</span></div>
+  </div>
+  <div id="cta"><img src="rosa-icon.svg" alt=""><span>rosa.surf</span></div>
+  <span id="measure"></span>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+const SAFE_TOP = variant === "story" ? 269 : 285;   // every text below sits at y >= 300, inside both boxes
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  out3: (p) => 1 - Math.pow(1 - p, 3),
+  io3: (p) => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  outX: (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p)),
+  ioX: (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p < .5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2),
+  back: (p) => { const c = 1.9; return p <= 0 ? 0 : 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); },
+};
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+
+/* ---- the widget, cut from the real capture (1170 px wide; card is y 0-1428) into pieces ---- */
+const K = 1000 / 1170;
+const ROWS = [[768, 958], [958, 1148], [1148, 1340]];
+function buildWidget(stage, src, base) {
+  const g = document.createElement("div"); g.className = "grp"; stage.appendChild(g);
+  const b = document.createElement("div"); b.className = "base"; b.style.background = base; g.appendChild(b);
+  const sl = (x0, y0, x1, y1, r = "0") => {
+    const d = document.createElement("div");
+    Object.assign(d.style, { left: x0 * K + "px", top: y0 * K + "px", width: (x1 - x0) * K + "px", height: (y1 - y0) * K + "px",
+      backgroundImage: `url(${src})`, backgroundSize: "1000px auto", backgroundPosition: `${-x0 * K}px ${-y0 * K}px`, borderRadius: r });
+    g.appendChild(d); return d;
+  };
+  return {
+    g, base: b,
+    map: sl(0, 0, 1170, 362, "52px 52px 0 0"),
+    title: sl(0, 360, 965, 566), pill: sl(965, 360, 1170, 566), head: sl(0, 565, 1170, 769),
+    rows: ROWS.map(([a, z]) => [sl(0, a, 106, z), sl(150, a, 1170, z)]),
+    bars: ROWS.map(([a, z]) => sl(106, a, 150, z)),
+    dots: sl(0, 1339, 1170, 1426, "0 0 52px 52px"),
+  };
+}
+const WL = buildWidget($("lstage"), "widget-light.png", "#ffffff");
+const WD = buildWidget($("dstage"), "widget-dark.png", "#16171d");
+
+function poseWidget(W, t) {
+  // camera: swings in from the left in 3D, settles, swings through the theme flip, then slides back into depth
+  const a = E.io3(seg(t, 3.6, 8.6)), f = E.io3(seg(t, 8.4, 10.3)), b = E.io3(seg(t, 10.2, 11.9)), e = E.outX(seg(t, 3.6, 4.5));
+  const ry = lerp(-28, -5, a) + 15 * f, rx = lerp(16, 3, a) + 30 * b, rz = lerp(-4, 0, a) + 1.5 * Math.sin(Math.PI * f);
+  const s = lerp(.8, .97, a) + .03 * Math.sin(Math.PI * f), y = lerp(160, 0, e) - 420 * b, z = -1700 * b;
+  W.g.style.transform = `translate3d(0, ${y}px, ${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${s})`;
+  W.g.style.opacity = 1 - seg(t, 11.3, 11.9);
+  // the card itself unfolds first
+  const p0 = E.outX(seg(t, 3.65, 4.3));
+  W.base.style.transform = `translateZ(-3px) scale(${lerp(.15, 1, p0)}, ${lerp(.015, 1, p0)})`;
+  W.base.style.opacity = p0 > 0 ? 1 : 0;
+  // map: iris out from the pin, with a settle zoom
+  const pm = E.out3(seg(t, 4.0, 4.75)), im = (1 - pm) * 50;
+  W.map.style.clipPath = `inset(${im}% ${im}% ${im}% ${im}% round 52px 52px 0 0)`;
+  W.map.style.transform = `scale(${lerp(1.3, 1, pm)})`;
+  // name slides in, the rating pops
+  const pt = E.out3(seg(t, 4.35, 4.95));
+  W.title.style.transform = `translateX(${(1 - pt) * -160}px)`; W.title.style.opacity = pt;
+  const pp = E.back(seg(t, 4.75, 5.25));
+  W.pill.style.transform = `scale(${Math.max(0, pp)})`; W.pill.style.opacity = pp > 0 ? 1 : 0;
+  const ph = E.out3(seg(t, 5.0, 5.45));
+  W.head.style.transform = `translateY(${(1 - ph) * 50}px)`; W.head.style.opacity = ph;
+  // rows hinge down one by one, then their bars fill bottom-up
+  W.rows.forEach((pair, i) => {
+    const p = E.out3(seg(t, 5.3 + .25 * i, 5.9 + .25 * i));
+    pair.forEach((d) => { d.style.transformOrigin = "50% 0"; d.style.transform = `translateZ(2px) rotateX(${(1 - p) * 100}deg)`; d.style.opacity = clamp(p * 3); });   // hinge toward camera: never dips behind the card plane
+    const q = E.out3(seg(t, 6.3 + .16 * i, 6.85 + .16 * i));
+    W.bars[i].style.clipPath = `inset(${(1 - q) * 100}% 0 0 0)`;
+  });
+  // the days fill left to right
+  const pd = E.io3(seg(t, 6.95, 7.85));
+  W.dots.style.clipPath = `inset(0 ${(1 - pd) * 100}% 0 0 round 0 0 52px 52px)`;
+}
+
+/* ---- liquid edges ---- */
+function hWave(Y, amp, t) {   // edge y(x), region below it is filled
+  let d = `M -20 1960 L -20 ${Y}`;
+  for (let x = -20; x <= 1100; x += 30) d += ` L ${x} ${(Y + amp * Math.sin(x * .0075 + 7 * t) + amp * .45 * Math.sin(x * .019 - 11 * t)).toFixed(1)}`;
+  return d + " L 1100 1960 Z";
+}
+function vWave(X, amp, t) {   // edge x(y), region right of it is clipped in
+  const pts = [];
+  for (let y = -20; y <= 1940; y += 40) pts.push(`${(X + amp * Math.sin(y * .006 + 6 * t) + amp * .4 * Math.sin(y * .017 - 9 * t)).toFixed(1)}px ${y}px`);
+  return `polygon(${pts.join(",")}, 1200px 1940px, 1200px -20px)`;
+}
+
+/* ---- chips ---- */
+const LABELS = [[4.1, "Burleigh Heads, Australia"], [5.1, "The rating"], [6.2, "The bars"], [6.95, "Day by day"], [8.0, "Light theme"], [9.1, "Dark theme"]];
+const W_OF = {};
+for (const [, s] of LABELS) { $("measure").textContent = s; W_OF[s] = $("measure").offsetWidth + 68; }
+
+/* ---- particles: seeded, positions a function of t ---- */
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const P = Array.from({ length: 190 }, () => ({ x: rnd() * 1080, y: rnd() * 1920, r: 3 + rnd() * 9, v: 30 + rnd() * 90, ph: rnd() * 6.28, c: rnd() < .55 ? "17,183,242" : "3,42,250", a: .35 + rnd() * .6 }));
+const pc = $("pc").getContext("2d");
+function particles(t, rects, alpha) {
+  pc.clearRect(0, 0, 1080, 1920);
+  if (alpha <= 0) return;
+  for (const p of P) {
+    const y = ((p.y - p.v * t) % 2000 + 2000) % 2000 - 40, x = p.x + 26 * Math.sin(t * .8 + p.ph);
+    if (rects.some(([l, tp, r, b]) => x > l - p.r - 22 && x < r + p.r + 22 && y > tp - p.r - 22 && y < b + p.r + 22)) continue;
+    const tw = .65 + .35 * Math.sin(t * 2.2 + p.ph * 3);
+    pc.fillStyle = `rgba(${p.c},${(p.a * tw * alpha).toFixed(3)})`;
+    pc.beginPath(); pc.arc(x, y, p.r, 0, 6.2832); pc.fill();
+  }
+}
+const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+
+/* ---- footage ---- */
+const v = $("v");
+const loaded = (el) => new Promise((r) => (el.readyState >= 2 ? r() : el.addEventListener("loadeddata", r, { once: true })));
+const seekV = async (el, time) => {
+  await loaded(el);
+  time = clamp(time, 0, el.duration - .05);
+  if (Math.abs(el.currentTime - time) < .002) return;
+  await new Promise((r) => { el.addEventListener("seeked", r, { once: true }); el.currentTime = time; setTimeout(r, 3000); });
+};
+
+async function seek(t) {
+  // 0 - 3.9 s: aerial lineup, mirrored, slow push; the hook types up line by line
+  vis($("foot"), t < 3.96);
+  v.style.transform = `scaleX(-1) scale(${lerp(1.1, 1.04, E.io3(seg(t, 0, 3.9)))}) rotate(${lerp(-1.2, .6, seg(t, 0, 3.9))}deg)`;
+  const up = E.ioX(seg(t, 2.75, 3.75));
+  vis($("hook"), t < 3.9);
+  $("hook").style.transform = `translateY(${-260 * up}px)`;
+  ["h0", "h1", "h2"].forEach((id, i) => {
+    const p = E.outX(seg(t, .12 + .14 * i, .8 + .14 * i));
+    $(id).querySelector("span").style.transform = `translateY(${(1 - p) * 135}%)`;
+  });
+  const pc0 = E.outX(seg(t, .42, 1.0));
+  $("hc").style.width = $("h2").querySelector("span").offsetWidth + "px";
+  $("hc").style.transform = `scaleX(${pc0})`;
+
+  // 2.8 - 3.95 s: the liquid brand-blue wipe, bottom to top
+  const w1 = E.io3(seg(t, 2.8, 3.7)), w2 = E.io3(seg(t, 2.9, 3.85));
+  vis($("wipe"), t >= 2.8 && t < 3.96);
+  $("w1").setAttribute("d", hWave(lerp(2020, -240, w1), 80 * Math.sin(Math.PI * w1), t));
+  $("w2").setAttribute("d", hWave(lerp(2020, -240, w2), 90 * Math.sin(Math.PI * w2), t + .3));
+
+  // 3.9 - 11.9 s: the widget assembles on the blue field
+  const light = t >= 3.9 && t < 9.9;
+  vis($("field"), light); vis($("glow"), light); vis($("lstage"), light);
+  $("glow").style.opacity = E.out3(seg(t, 3.95, 4.8));
+  poseWidget(WL, t); poseWidget(WD, t);
+
+  // 8.7 - 9.8 s: second wipe, right to left, flips it to dark mid-swing
+  const fw = E.io3(seg(t, 8.7, 9.75)), X = lerp(1260, -200, fw), amp = 70 * Math.sin(Math.PI * fw) + 4;
+  const dark = t >= 8.7 && t < 14.3;
+  vis($("band"), t >= 8.7 && t < 9.9); vis($("dfield"), dark); vis($("dclip"), t >= 8.7 && t < 12);
+  $("band").style.clipPath = vWave(X - 56, amp, t + .2);
+  const dc = t >= 9.8 ? "none" : vWave(X, amp, t);
+  $("dfield").style.clipPath = dc; $("dclip").style.clipPath = dc;
+
+  // chip naming each piece, rolling to the next label
+  let li = -1; LABELS.forEach(([a], i) => { if (t >= a) li = i; });
+  const chip = $("chip"), cIn = E.back(seg(t, 4.1, 4.5)), cOut = E.io3(seg(t, 10.2, 10.6));
+  vis(chip, li >= 0 && cOut < 1);
+  const lab = LABELS[Math.max(0, li)], prev = LABELS[Math.max(0, li - 1)], u = E.outX(seg(t, lab[0], lab[0] + .45));
+  $("chipT").textContent = lab[1];
+  $("chipT").style.transform = `translateY(${li > 0 ? (1 - u) * 90 : 0}px)`;
+  const cw = li > 0 ? lerp(W_OF[prev[1]], W_OF[lab[1]], u) : W_OF[lab[1]];
+  Object.assign(chip.style, { width: cw + "px", left: (1080 - cw) / 2 + "px", top: "300px",
+    transform: `scale(${Math.max(0, cIn) * (1 - cOut)})`, opacity: 1 });
+
+  // 10.2 - 14.2 s: the widget slides back, Burleigh Heads' spot page opens out from behind it to full screen
+  const r = E.io3(seg(t, 10.25, 11.75)), c = E.io3(seg(t, 14.1, 15.2));
+  const pad = 260 * r * (1 - c);  // screen px; full screen, the page's header drops below SAFE_TOP, its floating nav (capture y 2300+) stays below the frame
+  let x0 = lerp(150, 0, r), y0 = lerp(560, 0, r), w = lerp(780, 1080, r), h = lerp(960, 1920, r), rad = lerp(52, 0, r);
+  if (t >= 14.1) { x0 = lerp(0, 150, c); y0 = lerp(0, 712, c); w = lerp(1080, 780, c); h = lerp(1920, 1420, c); rad = lerp(0, 56, c); }
+  const sp = $("spot");
+  vis(sp, t >= 10.25);
+  const zk = t < 14.1 ? lerp(1.0, 1.06, 1 - E.out3(seg(t, 11.0, 13.5))) : 1;
+  Object.assign(sp.style, { left: x0 + "px", top: y0 + "px", width: w + "px", height: h + "px", borderRadius: rad + "px",
+    backgroundSize: w * zk + "px auto", backgroundPosition: `${(w - w * zk) / 2}px ${pad}px`, backgroundColor: "#f4f3f3",
+    opacity: E.out3(seg(t, 10.25, 10.6)), boxShadow: t >= 14.1 ? `0 40px 90px rgba(13,18,37,${.28 * c})` : "none" });
+
+
+  // 14.1 s on: closing title above the app, particles in the gaps
+  vis($("endBg"), t >= 14.0); vis($("endT"), t >= 14.6); vis($("pc"), t >= 14.4);
+  ["e0", "e1"].forEach((id, i) => {
+    const p = E.outX(seg(t, 14.7 + .16 * i, 15.5 + .16 * i));
+    $(id).querySelector("span").style.transform = `translateY(${(1 - p) * 135}%)`;
+  });
+  const cta = $("cta"), k = E.back(seg(t, 15.5, 15.95));
+  vis(cta, t >= 15.5);
+  Object.assign(cta.style, { left: (1080 - cta.offsetWidth) / 2 + "px", top: "580px", transform: `scale(${Math.max(0, k)})` });
+  const rects = t >= 14.4 ? [box($("e0").querySelector("span")), box($("e1").querySelector("span")), [x0, y0, x0 + w, y0 + h], ...(t >= 15.5 ? [box(cta)] : [])] : [];
+  particles(t, rects, E.out3(seg(t, 14.5, 15.6)));
+
+  await seekV(v, 2.5 +clamp(t, 0, 4) * .85);  // footage frame last (the only async part)
+}
+
+let ready = null;
+window.__film = { seek: async (t) => {
+  ready = ready || Promise.all([document.fonts.load("800 100px Inter"), document.fonts.load("700 46px Inter"), document.fonts.ready,
+    ...["widget-light.png", "widget-dark.png", "spot-burleigh-heads-full.png", "rosa-icon.svg"].map((s) => { const i = new Image(); i.src = s; return i.decode().catch(() => {}); }),
+    ...[...document.images].map((i) => i.decode().catch(() => {})), loaded(v)]).then(() => {
+      for (const [, s] of LABELS) { $("measure").textContent = s; W_OF[s] = $("measure").offsetWidth + 68; }
+    });
+  await ready; await seek(t);
+} };
+</script>
+</body></html>

@@ -1,0 +1,17 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "New footage: no clip any earlier post used.",
+ "changes": "- Footage: new Pixabay clip 214592 (waves breaking, open water) replaces 218670_large.mp4, which six earlier posts used.\n- Music: Instagram \"Rock Out\" (Ecklectic Music), used by no earlier post.",
+ "kind": null,
+ "error": null,
+ "updated_at": "2026-12-05T11:30:17+00:00",
+ "skip_edit": true,
+ "revoice": false,
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 0.71x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 0.72x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

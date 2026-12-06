@@ -1,0 +1,15 @@
+{
+ "scene": [
+  "S2B_44NLM_20251130_0_L2A",
+  "S2B_44NMM_20251130_0_L2A",
+  "S2B_44NLN_20251130_0_L2A",
+  "S2B_44NMN_20251130_0_L2A"
+ ],
+ "date": "2025-11-30",
+ "lat": 5.96867,
+ "lon": 80.36842,
+ "width_km": 70.0,
+ "px": 2160,
+ "m_per_px": 32.407407407407405,
+ "notice": "Contains modified Copernicus Sentinel data 2025"
+}

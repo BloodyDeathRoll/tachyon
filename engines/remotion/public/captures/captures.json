@@ -211,5 +211,455 @@
   "viewport": "390x844@3x",
   "theme": "dark",
   "how": "Search 'South Africa' > 'South Africa East' (view on map), then a touch drag to frame J-Bay; phone location -34.03,24.93"
+ },
+ {
+  "file": "spot-sunset.png",
+  "url": "https://rosa.surf/spot/sunset-beach?theme=dark",
+  "title": "Sunset Beach surf forecast - Hawaii | Rosa",
+  "at": "2026-11-26T17:41:06+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-sunset-full.png",
+  "url": "https://rosa.surf/spot/sunset-beach?theme=dark",
+  "title": "Sunset Beach surf forecast - Hawaii | Rosa",
+  "at": "2026-11-26T17:41:11+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-sunset-d02.png",
+  "url": "https://rosa.surf/spot/sunset-beach?ev=2026-12-02&theme=dark",
+  "title": "Sunset Beach surf forecast - Hawaii | Rosa",
+  "at": "2026-11-26T17:42:03+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-sunset-d03.png",
+  "url": "https://rosa.surf/spot/sunset-beach?ev=2026-12-03&theme=dark",
+  "title": "Sunset Beach surf forecast - Hawaii | Rosa",
+  "at": "2026-11-26T17:43:44+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-sunset-d03-full.png",
+  "url": "https://rosa.surf/spot/sunset-beach?ev=2026-12-03&theme=dark",
+  "title": "Sunset Beach surf forecast - Hawaii | Rosa",
+  "at": "2026-11-26T17:43:57+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-nazare-norte-full.png",
+  "url": "https://rosa.surf/spot/nazare-norte?theme=dark",
+  "title": "Nazar\u00e9 (Praia do Norte) surf forecast - Nazar\u00e9, Portugal | Rosa",
+  "at": "2026-12-02T18:50:50+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-nazare.png",
+  "url": "https://rosa.surf/map?theme=dark",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": [
+   39.606,
+   -9.085
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-portugal.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   39.606,
+   -9.085
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-the-pass-full.png",
+  "url": "https://rosa.surf/spot/the-pass?theme=dark",
+  "title": "The Pass surf forecast - Byron Bay, Byron Bay | Rosa",
+  "at": "2026-12-02T21:36:55+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-the-pass-close.png",
+  "url": "https://rosa.surf/spot/the-pass?theme=dark -> Map button (/map, zoom 13)",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": "2026-12-02T21:38:05+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-thurso-east-full.png",
+  "url": "https://rosa.surf/spot/thurso-east?theme=dark",
+  "title": "Thurso East surf forecast - Thurso, North Scotland | Rosa",
+  "at": "2026-12-03T10:47:45+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-thurso.png",
+  "url": "https://rosa.surf/map?theme=dark",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": [
+   58.63,
+   -3.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-thurso.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   58.63,
+   -3.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-thurso-east.png",
+  "url": "https://rosa.surf/map?theme=dark",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": [
+   58.5,
+   -3.5085
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-waimea-bay-full.png",
+  "url": "https://rosa.surf/spot/waimea-bay?theme=dark",
+  "title": "Waimea Bay surf forecast - Pupukea, Hawaii | Rosa",
+  "at": "2026-12-03T17:14:39+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-waimea.png",
+  "url": "https://rosa.surf/map?theme=dark",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": [
+   21.6396,
+   -158.0637
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-anchor-full.png",
+  "url": "https://rosa.surf/spot/anchor?theme=dark",
+  "title": "Anchor Point surf forecast - Taghazout, Morocco | Rosa",
+  "at": "2026-12-04T02:53:42+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-anchor.png",
+  "url": "https://rosa.surf/map?theme=dark",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": [
+   30.5458,
+   -9.7251
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-keramas-full.png",
+  "url": "https://rosa.surf/spot/keramas?theme=dark",
+  "title": "Keramas surf forecast - Bali | Rosa",
+  "at": "2026-12-04T10:01:22+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-bali.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   -8.6,
+   115.2
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-npac-w.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   44.0,
+   -158.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-npac-m.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   40.0,
+   -138.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-npac-e.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "map-mavericks.png",
+  "url": "https://rosa.surf/map?theme=dark",
+  "title": "Surf map - every spot, rated right now | Rosa",
+  "at": [
+   37.4936,
+   -122.5009
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-mavericks-1209.png",
+  "url": "https://rosa.surf/spot/mavericks?ev=2026-12-09&theme=dark",
+  "title": "Mavericks surf forecast - Princeton-by-the-Sea, California | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-mavericks-1210.png",
+  "url": "https://rosa.surf/spot/mavericks?ev=2026-12-10&theme=dark",
+  "title": "Mavericks surf forecast - Princeton-by-the-Sea, California | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-mavericks-1211.png",
+  "url": "https://rosa.surf/spot/mavericks?ev=2026-12-11&theme=dark",
+  "title": "Mavericks surf forecast - Princeton-by-the-Sea, California | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-mavericks-1212.png",
+  "url": "https://rosa.surf/spot/mavericks?ev=2026-12-12&theme=dark",
+  "title": "Mavericks surf forecast - Princeton-by-the-Sea, California | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-mavericks-1215.png",
+  "url": "https://rosa.surf/spot/mavericks?ev=2026-12-15&theme=dark",
+  "title": "Mavericks surf forecast - Princeton-by-the-Sea, California | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-mavericks-1215-full.png",
+  "url": "https://rosa.surf/spot/mavericks?ev=2026-12-15&theme=dark",
+  "title": "Mavericks surf forecast - Princeton-by-the-Sea, California | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-npac-period.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   40.0,
+   -150.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-n1.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   50.0,
+   -165.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-n2.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   50.0,
+   -140.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-n3.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   50.0,
+   -115.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-s1.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   30.0,
+   -165.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-s2.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   30.0,
+   -140.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-s3.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   30.0,
+   -115.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-open.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   37.49,
+   -122.5
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-t1.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   12.0,
+   -165.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-t2.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   12.0,
+   -140.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "charts-mav-t3.png",
+  "url": "https://rosa.surf/charts?theme=dark",
+  "title": "Swell charts - animated wave height and period | Rosa",
+  "at": [
+   12.0,
+   -115.0
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "widget-burleigh.png",
+  "url": "https://rosa.surf/widget/?spot=burleigh-heads&units=metric&theme=dark",
+  "title": "Rosa surf widget",
+  "at": [
+   -28.09,
+   153.45
+  ],
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-honolua-bay-full.png",
+  "url": "https://rosa.surf/spot/honolua-bay?theme=dark",
+  "title": "Honolua Bay surf forecast - Kapalua, Hawaii | Rosa",
+  "at": "2026-12-05T00:42:31+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-honolua-bay.png",
+  "url": "https://rosa.surf/spot/honolua-bay?theme=dark",
+  "title": "Honolua Bay surf forecast - Kapalua, Hawaii | Rosa",
+  "at": "2026-12-05T00:43:20+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
+ },
+ {
+  "file": "spot-honolua-bay-1218.png",
+  "url": "https://rosa.surf/spot/honolua-bay?ev=2026-12-18&theme=dark",
+  "title": "Honolua Bay surf forecast - Kapalua, Hawaii | Rosa",
+  "at": "2026-12-05T09:41:21+00:00",
+  "viewport": "390x844@3x",
+  "theme": "dark"
  }
 ]

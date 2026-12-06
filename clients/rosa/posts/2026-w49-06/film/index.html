@@ -1,0 +1,368 @@
+<!doctype html>
+<!-- Rosa · Sunset Beach, the arrival. One day (Wed 2 Dec, Rosa's hourly forecast) as a timelapse on the
+     real Sentinel-2 map: night, dawn, day, dusk, night; swell crests on the water only, spaced by the period
+     (deep-water wavelength 1.56·T² m at the map's 6.48 m/px); wind streaks offshore then cross-shore; at 18:00
+     the period jumps and the crests open up, push in to the reef. Then the real Sunset Beach page, the end card.
+     Every frame is a pure function of t: window.__film.seek(t). -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1; }
+canvas { position: absolute; left: 0; top: 0; }
+.abs { position: absolute; }
+.t1 { left: 65px; width: 950px; font-size: 132px; font-weight: 850; letter-spacing: -.045em; line-height: 1.12; padding-bottom: .12em; }
+.t2 { left: 65px; width: 950px; font-size: 76px; font-weight: 700; letter-spacing: -.03em; line-height: 1.18; padding-bottom: .12em; }
+.w { display: inline-block; white-space: nowrap; will-change: transform, opacity; }
+#hud { left: 0; top: 0; width: 1080px; height: 1920px; }
+#date { left: 65px; display: flex; align-items: center; gap: 22px; font-size: 50px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.pill { display: inline-flex; align-items: center; gap: 16px; border-radius: 999px; font-weight: 750; letter-spacing: -.015em; line-height: 1.2; white-space: nowrap; }
+#epic { font-size: 42px; padding: 6px 28px 8px; background: #0c6733; color: #fff; }
+#size { left: 65px; font-size: 156px; font-weight: 850; letter-spacing: -.05em; line-height: 1.15; height: 190px; width: 950px; }
+#size span, .roll span { position: absolute; left: 0; top: 0; white-space: nowrap; }
+#size small { font-size: 84px; font-weight: 800; margin-left: 18px; letter-spacing: -.03em; }
+.chip { left: 65px; font-size: 46px; padding: 14px 34px 16px 26px; background: rgba(13,18,37,.66); box-shadow: 0 0 0 2px rgba(245,240,232,.16) inset; backdrop-filter: blur(14px); }
+.chip .k { color: rgba(245,240,232,.62); font-weight: 600; }
+.chip .roll { position: relative; display: inline-block; height: 56px; }
+#newswell { font-size: 44px; padding: 12px 30px 14px; background: #f5f0e8; color: #0d1225; }
+#clock { top: 1020px; font-size: 100px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; width: 320px; text-align: center; }
+#credit { left: 65px; width: 950px; font-size: 38px; font-weight: 500; color: rgba(245,240,232,.62); line-height: 1.25; text-align: center; }
+.call { font-size: 58px; padding: 14px 40px 18px; background: #032afa; color: #fff; box-shadow: 0 18px 60px rgba(3,42,250,.55); }
+#thu { left: 65px; width: 950px; padding: 40px 54px 48px; border-radius: 48px; background: rgba(13,18,37,.84); backdrop-filter: blur(18px); box-shadow: 0 0 0 2px rgba(17,183,242,.35) inset, 0 40px 120px rgba(0,0,0,.6); }
+#thu .a { font-size: 54px; font-weight: 650; color: rgba(245,240,232,.72); letter-spacing: -.02em; line-height: 1.2; }
+#thu .b { font-size: 150px; font-weight: 850; letter-spacing: -.05em; line-height: 1.12; padding-bottom: .06em; }
+#thu .b small { font-size: 80px; font-weight: 800; margin-left: 14px; }
+#end { left: 65px; width: 950px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+#end img { width: 210px; height: 210px; border-radius: 46px; }
+#end .l { font-size: 112px; font-weight: 850; letter-spacing: -.045em; line-height: 1.12; margin-top: 70px; padding-bottom: .1em; }
+#end .btn { margin-top: 84px; font-size: 62px; font-weight: 800; padding: 32px 80px 36px; border-radius: 999px; background: #032afa; color: #fff; letter-spacing: -.015em; line-height: 1.2; }
+</style></head>
+<body>
+<canvas id="cv" width="1080" height="1920"></canvas>
+<div id="hud" class="abs">
+  <div id="title" class="abs t1"></div>
+  <div id="sub" class="abs t2"></div>
+  <div id="date" class="abs"><span>Wed 2 Dec</span><span id="epic" class="pill">Epic</span></div>
+  <div id="size" class="abs"></div>
+  <div id="per" class="abs chip pill"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#11b7f2" stroke-width="2.4" stroke-linecap="round"><path d="M2 9c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2.5 5-1M2 16c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2.5 5-1"/></svg><span class="k">Period</span><span class="roll"></span></div>
+  <div id="newswell" class="abs pill">New swell</div>
+  <div id="wind" class="abs chip pill"><svg id="warr" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#f5f0e8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg><span class="roll"></span></div>
+  <div id="clock" class="abs"></div>
+  <div id="credit" class="abs">Contains modified Copernicus Sentinel data 2025</div>
+  <div id="c21" class="abs call pill">21:00 · period 20.5 s</div>
+  <div id="thu" class="abs"><div class="a">Thursday 3 Dec</div><div class="b"></div></div>
+  <div id="end" class="abs"><img src="rosa-icon.svg"><div class="l">Know before<br>it lands.</div><div class="btn">Free at rosa.surf</div></div>
+</div>
+<img id="iWide" src="map-wide.jpg" hidden><img id="iClose" src="map-close.jpg" hidden>
+<img id="mWide" src="map-wide-sea.png" hidden><img id="mClose" src="map-close-sea.png" hidden>
+<img id="iPage" src="spot-sunset-d02.png" hidden>
+<script>
+// ── the numbers (brief, Rosa hourly for Wed 2 Dec, Sunset Beach) ──
+const SIZE = [[0, "0.9-1.4"], [7.5, "1.0-1.8"], [18, "1.3-1.9"], [21, "1.5-2.2"]];   // 00-06, 09-15, 18:00, 21:00
+const PER = [[0, "11 s", 11.8], [7.5, "11 s", 11.3], [18, "16 s", 16.0], [21, "20 s", 20.5]];
+const WIND = [[0, '<b style="color:#24b161">Offshore</b>&nbsp;16-18 km/h'], [7.5, "Cross-shore 23-31 km/h"], [16.5, "Cross-shore"]];
+const THU = "2.1-3.2";   // Thursday 3 Dec as the live app's day strip prints it (spot-sunset-d02.png, Thu column)
+
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = { io: (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2), o3: (k) => 1 - Math.pow(1 - k, 3),
+  o5: (k) => 1 - Math.pow(1 - k, 5), i3: (k) => k * k * k, sine: (k) => -(Math.cos(Math.PI * k) - 1) / 2,
+  spring: (k, f = 1.6, d = 5.5) => (k <= 0 ? 0 : 1 - Math.exp(-d * k) * Math.cos(2 * Math.PI * f * k)),
+  back: (k, s = 1.5) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2) };
+function rnd(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+
+// ── kinetic titles: words rise (transform + opacity only: nothing clips the descenders) ──
+function words(e, lines) { e.innerHTML = lines.map((l) => l.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ")).join("<br>"); return [...e.querySelectorAll(".w")]; }
+const W1 = words($("title"), ["Sunset Beach,", "Oahu"]), W2 = words($("sub"), ["Tonight a new", "swell lands."]);
+function rise(ws, t, a, z, st = .09) {
+  ws.forEach((w, i) => {
+    const k = E.o5(seg(t, a + i * st, a + i * st + .8)), out = E.i3(seg(t, z + i * .04, z + i * .04 + .45));
+    w.style.opacity = k * (1 - out); w.style.transform = `translateY(${(1 - k) * 90 - out * 60}px)`;
+  });
+}
+
+// ── rolling values: the old one leaves upward, the new one arrives from below ──
+function roller(host, steps, cls = "") {
+  const spans = steps.map((s) => { const sp = document.createElement("span"); sp.innerHTML = s[1]; if (cls) sp.className = cls; host.appendChild(sp); return sp; });
+  return (h, t, tOf, dy = 70) => {
+    let cur = 0; steps.forEach((s, i) => { if (h >= s[0]) cur = i; });
+    spans.forEach((sp, i) => {
+      let o = 0, y = 0;
+      if (i === cur) { const k = cur === 0 ? 1 : E.o5(seg(t, tOf(steps[i][0]), tOf(steps[i][0]) + .5)); o = k; y = (1 - k) * dy; }
+      else if (i === cur - 1) { const k = E.o3(seg(t, tOf(steps[cur][0]), tOf(steps[cur][0]) + .3)); o = 1 - k; y = -k * dy; }
+      sp.style.opacity = o; sp.style.transform = `translateY(${y}px)`; vis(sp, o > .002);
+    });
+  };
+}
+const sizeR = roller($("size"), SIZE.map(([h, v]) => [h, `${v}<small>m</small>`]), "", 110);
+const perR = roller($("per").querySelector(".roll"), PER);
+const windR = roller($("wind").querySelector(".roll"), WIND);
+$("per").querySelector(".roll").style.width = "130px";
+$("wind").querySelector(".roll").style.width = "540px";
+$("thu").querySelector(".b").innerHTML = `${THU}<small>m</small>`;
+
+// ── layout (safe box x 65-1015, y TOP-1248) ──
+$("title").style.top = TOP + 60 + "px"; $("sub").style.top = TOP + 380 + "px";
+$("date").style.top = TOP + 14 + "px"; $("size").style.top = TOP + 86 + "px";
+$("per").style.top = TOP + 300 + "px"; $("wind").style.top = TOP + 404 + "px";
+$("credit").style.top = "1196px";
+$("end").style.top = TOP + 120 + "px";
+
+// ── the day ──
+const T0 = 3.0, T1 = 11.0;                      // the clock runs 00:00 → 21:00 between these
+const hourAt = (t) => 21 * seg(t, T0, T1);
+const tOf = (h) => T0 + (T1 - T0) * h / 21;
+function periodAt(t) {   // seconds, eased between the forecast steps
+  let T = PER[0][2];
+  for (let i = 1; i < PER.length; i++) T = lerp(T, PER[i][2], E.io(seg(t, tOf(PER[i][0]), tOf(PER[i][0]) + .8)));
+  return T;
+}
+// how dark the sky is over the map (sunrise 06:56, sunset 17:50 on the page)
+const night = (h) => .52 * (1 - E.sine(seg(h, 5.4, 7.8))) + .46 * E.sine(seg(h, 16.6, 19.2));
+
+// ── camera on the wide map (2160 px = 14 km, Sunset Beach at the centre); the close map is its middle 3 km ──
+const WPX = 2160, CLOSE = WPX * 3 / 14, ZC = 1920 / WPX, ZR = 1920 / CLOSE;
+const C = { x: 1080, y: 1080 };
+function zoomAt(t) {
+  if (t < 3) return ZC * (1 + .1 * E.sine(t / 3));
+  if (t < 10.4) return ZC * (1.1 + .36 * E.sine(seg(t, 3, 10.4)));
+  if (t < 11.7) { const a = ZC * 1.46, k = E.io(seg(t, 10.4, 11.7)); return a * Math.pow(ZR / a, k); }
+  return ZR * (1 + .07 * E.sine(seg(t, 11.7, 18.5)));
+}
+const cv = $("cv"), cx = cv.getContext("2d");
+const lay = document.createElement("canvas"); lay.width = 1080; lay.height = 1920; const lx = lay.getContext("2d");
+const msk = document.createElement("canvas"); msk.width = 1080; msk.height = 1920; const mx = msk.getContext("2d");
+const cam = { x: C.x, y: C.y };   // the close-up slides toward the sea so the reef, not the town, fills the frame
+const toS = (x, y, z) => [540 + (x - cam.x) * z, 960 + (y - cam.y) * z];
+
+function drawMap(ctx, z, closeA, wideImg, closeImg, wideA = 1) {
+  const [x0, y0] = toS(0, 0, z);
+  ctx.globalAlpha = wideA; ctx.drawImage(wideImg, x0, y0, WPX * z, WPX * z);
+  if (closeA > 0) { const [a, b] = toS(C.x - CLOSE / 2, C.y - CLOSE / 2, z); ctx.globalAlpha = closeA; ctx.drawImage(closeImg, a, b, CLOSE * z, CLOSE * z); }
+  ctx.globalAlpha = 1;
+}
+
+// swell crests: travel from the swell direction (NW 315° in the morning, 332° from 18:00), on the water only
+function drawSwell(t, h, z, closeA, alpha) {
+  lx.globalCompositeOperation = "source-over"; lx.clearRect(0, 0, 1080, 1920);
+  const dir = (lerp(315, 332, E.io(seg(t, tOf(18), tOf(18) + 1))) + 180) * Math.PI / 180;
+  const ux = Math.sin(dir), uy = -Math.cos(dir), vx = -uy, vy = ux;
+  // spacing ∝ deep-water wavelength 1.56·T² m (6.48 m per wide px), drawn 1.8× so the lines read on a phone
+  const T = periodAt(t), lam = 1.8 * 1.56 * T * T / 6.48;
+  const phase = t * 1.1;                                  // crests per second marching in
+  const P0 = { x: C.x + 60, y: C.y + 20 };                // just inside the reef
+  const nMin = Math.floor(-2400 / lam) - 1, nMax = Math.ceil(300 / lam) + 1;
+  lx.lineCap = "butt";
+  for (let n = nMin; n <= nMax; n++) {
+    const d = (n + (phase % 1)) * lam;
+    const fade = clamp(1 - (-d - 600) / 1800) * clamp((260 - d) / 160);
+    if (fade <= 0) continue;
+    const id = n - Math.floor(phase), a0 = (.6 + .4 * rnd("c" + id)) * fade * alpha;
+    const cxw = P0.x + ux * d, cyw = P0.y + uy * d;
+    const pt = (s) => { const wob = 16 * Math.sin(s * .0032 + id * 1.7) + 7 * Math.sin(s * .01 + id); return toS(cxw + vx * s + ux * wob, cyw + vy * s + uy * wob, z); };
+    // one continuous crest whose brightness swells and fades along its length
+    lx.beginPath();
+    for (let s = -2600; s <= 2600; s += 40) { const [X, Y] = pt(s); s === -2600 ? lx.moveTo(X, Y) : lx.lineTo(X, Y); }
+    const [ga, gb] = [pt(-2600), pt(2600)];
+    const grad = (rgb, m) => { const g = lx.createLinearGradient(ga[0], ga[1], gb[0], gb[1]);
+      for (let k = 0; k <= 16; k++) { const s = -2600 + k * 325, q = .55 + .45 * Math.sin(s * .0031 + id * 2.3 + t * .5);
+        g.addColorStop(k / 16, `rgba(${rgb},${clamp(a0 * q * m)})`); } return g; };
+    lx.strokeStyle = grad("17,183,242", .5); lx.lineWidth = clamp(lam * z * .14, 10, 90); lx.stroke();
+    lx.strokeStyle = grad("245,240,232", 1.15); lx.lineWidth = clamp(lam * z * .03, 3, 11); lx.stroke();
+  }
+  mx.clearRect(0, 0, 1080, 1920);
+  drawMap(mx, z, closeA, $("mWide"), $("mClose"), 1 - closeA);
+  lx.globalCompositeOperation = "destination-in"; lx.drawImage(msk, 0, 0);
+  cx.drawImage(lay, 0, 0);
+}
+
+// wind streaks: offshore (land → sea, toward NW) at night and dawn, turning cross-shore (along the coast, toward SW)
+const STREAKS = Array.from({ length: 46 }, (_, i) => ({ x: rnd("x" + i) * 1500, y: rnd("y" + i) * 2300, l: 30 + rnd("l" + i) * 50, a: .35 + rnd("a" + i) * .55, v: .8 + rnd("v" + i) * .6 }));
+function drawWind(t, h, alpha) {
+  if (alpha <= 0) return;
+  const ang = lerp(315, 225, E.io(seg(h, 6, 9.5))) * Math.PI / 180;
+  const wx = Math.sin(ang), wy = -Math.cos(ang), sp = lerp(380, 560, seg(h, 6, 9.5));
+  cx.lineCap = "round";
+  for (const s of STREAKS) {
+    const d = t * sp * s.v, life = ((t * .9 + s.x) % 1), fl = Math.sin(Math.PI * life);   // each gust fades in and out
+    const X = ((s.x + wx * d) % 1500 + 1500) % 1500 - 210, Y = ((s.y + wy * d) % 2300 + 2300) % 2300 - 190;
+    const L = s.l * (1 + .8 * fl), A = s.a * alpha * fl;
+    const g = cx.createLinearGradient(X - wx * L, Y - wy * L, X, Y);
+    g.addColorStop(0, "rgba(245,240,232,0)"); g.addColorStop(1, `rgba(245,240,232,${A})`);
+    cx.strokeStyle = g; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(X - wx * L, Y - wy * L); cx.lineTo(X, Y); cx.stroke();
+  }
+}
+
+// ── the real Sunset Beach page (Wed 2 Dec), as the phone shows it: 1170 × 2532 viewport, the nav fixed ──
+// The long capture has the floating nav baked in over the 12:00 row (y 2296-2482); that band is lifted out of the
+// scrolling page and the nav is drawn fixed at its own place, so scrolling never moves it.
+const CUT0 = 2286, CUT1 = 2490, NAV = { x: 50, y: 2294, w: 1070, h: 190 };
+const VW = 1170, VH = 2532, PS0 = 1920 / VH;
+const S21 = 1650;   // scroll that lands the 18:00 and 21:00 rows mid-screen
+function drawPage(img, px, py, ps, S, alpha) {
+  cx.save(); cx.globalAlpha = alpha;
+  cx.translate(px, py); cx.scale(ps, ps);
+  cx.shadowColor = "rgba(0,0,0,.7)"; cx.shadowBlur = 140; cx.shadowOffsetY = 60;
+  cx.fillStyle = "#000"; cx.beginPath(); cx.roundRect(0, 0, VW, VH, 120); cx.fill();
+  cx.shadowColor = "transparent"; cx.clip();
+  if (S < CUT0) cx.drawImage(img, 0, S, VW, CUT0 - S, 0, 0, VW, CUT0 - S);
+  const P = Math.max(S, CUT0), sy = P + CUT1 - CUT0;   // spliced y P is source y P + the cut
+  cx.drawImage(img, 0, sy, VW, img.naturalHeight - sy, 0, P - S, VW, img.naturalHeight - sy);
+  cx.save(); cx.beginPath(); cx.roundRect(NAV.x, NAV.y, NAV.w, NAV.h, NAV.h / 2); cx.clip();
+  cx.drawImage(img, NAV.x, NAV.y, NAV.w, NAV.h, NAV.x, NAV.y, NAV.w, NAV.h); cx.restore();
+  cx.restore();
+}
+function ring(x, y, w, h, k, r = 28) {   // a Rosa blue outline that draws itself on
+  if (k <= 0) return;
+  cx.save(); cx.lineWidth = 7; cx.strokeStyle = "#11b7f2"; cx.shadowColor = "rgba(17,183,242,.9)"; cx.shadowBlur = 28;
+  const per = 2 * (w + h); cx.setLineDash([per * k, per]); cx.beginPath(); cx.roundRect(x, y, w, h, r); cx.stroke(); cx.restore();
+}
+
+// ── Rosa particles (the app's loading specks): rise off the bottom band, twinkle, fade ──
+const PSZ = 2.5, PAL = ["125,185,240", "94,205,205"], BAND = 820;
+const SPECKS = Array.from({ length: 110 }, (_, i) => ({ i, life: 4 * (.8 + .4 * rnd("sl" + i)), off: rnd("so" + i) * 4 }));
+function particles(t, o) {
+  if (o <= 0) return;
+  cx.save(); cx.globalCompositeOperation = "screen";
+  for (const { i, life, off } of SPECKS) {
+    const k = Math.floor((t + off) / life), age = t + off - k * life, r = (s) => rnd(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PSZ;
+    const vy = (.24 + depth * 1.4) * 60 * PSZ, vxx = (r("v") - .5) * (.05 + depth * .28) * 60 * PSZ;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PSZ;
+    const x = r("x") * 1080 + vxx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = BAND + r("y") * 30 * PSZ - vy * age;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fi = Math.min(1, (BAND - y) / (80 * PSZ)), fo = clamp(y / (BAND * .55));
+    const a = clamp((.22 + depth * .7) * .62 * fi * fo * tw * env) * o;
+    if (a < .003) continue;
+    const Y = 1920 - BAND + y, col = PAL[Math.floor(r("c") * 2)];
+    if (depth > .78) { cx.globalAlpha = a * .4; cx.fillStyle = `rgb(${col})`; cx.beginPath(); cx.arc(x, Y, rad * 2.8, 0, 7); cx.filter = "blur(10px)"; cx.fill(); cx.filter = "none"; }
+    cx.globalAlpha = a; cx.fillStyle = `rgb(${col})`; cx.beginPath(); cx.arc(x, Y, rad, 0, 7); cx.fill();
+  }
+  cx.restore();
+}
+
+// ── one frame ──
+function frame(t) {
+  cam.x = C.x - 80 * E.io(seg(t, 10.4, 11.9));
+  const h = hourAt(t), z = zoomAt(t), closeA = E.io(seg(t, 10.95, 11.5));
+  const pageIn = seg(t, 12.0, 12.95), endIn = seg(t, 17.9, 18.7);
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = "source-over";
+  cx.fillStyle = "#000"; cx.fillRect(0, 0, 1080, 1920);
+  cx.imageSmoothingQuality = "high";
+
+  // the map and its sky
+  drawMap(cx, z, closeA, $("iWide"), $("iClose"));
+  const nk = night(h);
+  cx.fillStyle = `rgba(3,8,34,${nk})`; cx.fillRect(0, 0, 1080, 1920);
+  const dawn = Math.sin(Math.PI * seg(h, 5.6, 8.6)), dusk = Math.sin(Math.PI * seg(h, 16.4, 19.4));
+  if (dawn > 0) { const g = cx.createRadialGradient(1180, 520, 40, 1180, 520, 1300); g.addColorStop(0, `rgba(245,240,232,${.34 * dawn})`); g.addColorStop(.45, `rgba(17,183,242,${.12 * dawn})`); g.addColorStop(1, "rgba(17,183,242,0)");
+    cx.globalCompositeOperation = "screen"; cx.fillStyle = g; cx.fillRect(0, 0, 1080, 1920); cx.globalCompositeOperation = "source-over"; }
+  if (dusk > 0) { const g = cx.createRadialGradient(-120, 820, 40, -120, 820, 1400); g.addColorStop(0, `rgba(245,240,232,${.3 * dusk})`); g.addColorStop(.4, `rgba(3,42,250,${.22 * dusk})`); g.addColorStop(1, "rgba(3,42,250,0)");
+    cx.globalCompositeOperation = "screen"; cx.fillStyle = g; cx.fillRect(0, 0, 1080, 1920); cx.globalCompositeOperation = "source-over"; }
+
+  // swell and wind (the swell glows a little brighter at night)
+  const mapUI = 1 - pageIn;
+  drawSwell(t, h, z, closeA, lerp(.85, 1, nk / .5) * seg(t, .2, 1.4) * (1 - seg(t, 12, 12.8)));
+  drawWind(t, h, seg(t, 3.0, 3.8) * (1 - seg(t, 10.2, 11)) * .7);
+
+  // the spot: a soft pulsing ring at Sunset Beach
+  const [sx, sy] = toS(C.x - 4, C.y + 6, z), sa = seg(t, .6, 1.4) * (1 - seg(t, 10.2, 10.8));
+  for (let k = 0; k < 2; k++) { const q = ((t + k * .9) % 1.8) / 1.8; cx.strokeStyle = `rgba(17,183,242,${(1 - q) * .8 * sa})`; cx.lineWidth = 5; cx.beginPath(); cx.arc(sx, sy, 16 + q * 70, 0, 7); cx.stroke(); }
+  if (sa > 0) { cx.fillStyle = `rgba(245,240,232,${sa})`; cx.beginPath(); cx.arc(sx, sy, 12, 0, 7); cx.fill(); cx.strokeStyle = `rgba(3,42,250,${sa})`; cx.lineWidth = 6; cx.stroke(); }
+
+  // legibility: soft shade behind the top and bottom type
+  let g = cx.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, "rgba(0,0,0,.55)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = g; cx.globalAlpha = mapUI; cx.fillRect(0, 0, 1080, 900);
+  g = cx.createLinearGradient(0, 900, 0, 1920); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.6)");
+  cx.fillStyle = g; cx.fillRect(0, 900, 1080, 1020); cx.globalAlpha = 1;
+
+  // the clock track
+  const hudA = seg(t, 3.0, 3.6) * (1 - seg(t, 11.8, 12.3));
+  if (hudA > 0) {
+    const L = 65, R = 1015, Y = 1160, p = h / 21, X = lerp(L, R, p);
+    cx.globalAlpha = hudA; cx.lineCap = "round";
+    cx.strokeStyle = "rgba(245,240,232,.28)"; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(L, Y); cx.lineTo(R, Y); cx.stroke();
+    for (let k = 0; k <= 7; k++) { const x = lerp(L, R, k / 7); cx.strokeStyle = k / 7 <= p + 1e-6 ? "#11b7f2" : "rgba(245,240,232,.4)"; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(x, Y - 14); cx.lineTo(x, Y + 14); cx.stroke(); }
+    cx.strokeStyle = "#11b7f2"; cx.lineWidth = 7; cx.beginPath(); cx.moveTo(L, Y); cx.lineTo(X, Y); cx.stroke();
+    cx.shadowColor = "rgba(17,183,242,.9)"; cx.shadowBlur = 30; cx.fillStyle = "#f5f0e8"; cx.beginPath(); cx.arc(X, Y, 15, 0, 7); cx.fill(); cx.shadowBlur = 0;
+    cx.globalAlpha = 1;
+    const ck = $("clock"), m = Math.round(h * 60 / 10) * 10, hh = Math.floor(m / 60), mm = m % 60;
+    ck.textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    ck.style.left = clamp(X - 160, 50, 1030 - 320) + "px";
+  }
+  vis($("clock"), hudA > 0); $("clock").style.opacity = hudA;
+
+  // ── the page ──
+  const out = E.i3(seg(t, 17.85, 18.5));
+  if (pageIn > 0 && out < 1) {
+    cx.fillStyle = `rgba(0,0,0,${.62 * E.o3(pageIn)})`; cx.fillRect(0, 0, 1080, 1920);
+    const up = E.spring(pageIn, 1.1, 6.5);
+    const S = lerp(S21, 0, E.io(seg(t, 14.9, 15.75)));
+    const zk = E.io(seg(t, 15.7, 16.6)), Z = 1 + .42 * zk;
+    const ps = PS0 * Z, ax = 289, ay = 385;                               // the Thu column on the day strip
+    const bx = (1080 - VW * PS0) / 2 + ax * PS0, by = ay * PS0;          // where it sits unzoomed
+    const tx = lerp(bx, 330, zk), ty = lerp(by, 620, zk);
+    const px = tx - ax * ps, py = ty - ay * ps + (1 - up) * 1500 + out * 1200;
+    drawPage($("iPage"), px, py, ps * (1 - .12 * out), S, 1 - out);
+    // 21:00 (and 18:00): the period cells
+    const at = (lx_, ly_) => [px + lx_ * ps, py + (ly_ - S - (ly_ > CUT0 ? CUT1 - CUT0 : 0)) * ps];
+    const [rx, ry] = at(452, 2742), [, ry2] = at(452, 3150);
+    ring(rx - 6, ry, 205 * ps + 12, ry2 - ry, E.io(seg(t, 13.0, 13.7)) * (1 - seg(t, 14.7, 15.0)), 26);
+    const [qx, qy] = at(210, 172), [, qy2] = at(210, 600);
+    ring(qx, qy, 158 * ps, qy2 - qy,E.io(seg(t, 16.3, 16.9)) * (1 - out), 30);
+    $("c21").style.left = "300px"; $("c21").style.top = ry2 + 26 + "px";
+  }
+  const c21 = E.back(seg(t, 13.35, 13.85)) * (1 - seg(t, 14.6, 14.95));
+  $("c21").style.opacity = clamp(c21 * 2); $("c21").style.transform = `scale(${lerp(.6, 1, c21)})`; vis($("c21"), c21 > .001);
+  const th = E.o5(seg(t, 16.6, 17.3)) * (1 - E.i3(seg(t, 17.7, 18.1)));
+  $("thu").style.top = TOP + 640 + "px"; $("thu").style.opacity = th; $("thu").style.transform = `translateY(${(1 - th) * 80}px)`; vis($("thu"), th > .001);
+
+  // ── the end card ──
+  if (endIn > 0) {
+    cx.globalAlpha = E.o3(endIn);
+    const eg = cx.createRadialGradient(540, 760, 60, 540, 900, 1300); eg.addColorStop(0, "#0d1a4a"); eg.addColorStop(.55, "#070b1c"); eg.addColorStop(1, "#000");
+    cx.fillStyle = eg; cx.fillRect(0, 0, 1080, 1920); cx.globalAlpha = 1;
+    particles(t, seg(t, 18.2, 19.2));
+  }
+  const en = $("end"), [lg, ln, bt] = en.children;
+  vis(en, t >= 18.2);
+  const k1 = seg(t, 18.3, 19.1); lg.style.transform = `scale(${lerp(.4, 1, E.back(k1, 1.8))}) rotate(${(1 - E.o5(k1)) * -18}deg)`; lg.style.opacity = clamp(k1 * 3);
+  const k2 = E.o5(seg(t, 18.6, 19.4)); ln.style.opacity = k2; ln.style.transform = `translateY(${(1 - k2) * 70}px)`;
+  const k3 = E.o5(seg(t, 19.0, 19.8)); bt.style.opacity = k3; bt.style.transform = `translateY(${(1 - k3) * 60}px) scale(${lerp(.92, 1, k3)})`;
+  const glow = 34 + 12 * Math.sin(t * 2.4); bt.style.boxShadow = `0 0 ${glow}px rgba(3,42,250,.75), 0 0 ${glow * 2.4}px rgba(3,42,250,.35)`;
+
+  // ── type over the map ──
+  rise(W1, t, .15, 2.55); rise(W2, t, .95, 2.7, .07);
+  vis($("title"), t < 3.4); vis($("sub"), t < 3.4);
+  const hk = (a) => E.o5(seg(t, a, a + .7)) * (1 - seg(t, 11.8, 12.3));
+  const put = (e, k) => { e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * 50}px)`; vis(e, k > .001); };
+  put($("date"), hk(3.0)); put($("size"), hk(3.1)); put($("per"), hk(3.2)); put($("wind"), hk(3.3));
+  $("epic").style.opacity = 1 - seg(h, 7.2, 7.7);
+  sizeR(h, t, tOf, 110); perR(h, t, tOf, 56); windR(h, t, tOf, 56);
+  // the jump: the period chip fills Rosa blue and pops, "New swell" lands beside it
+  const j = seg(t, tOf(18), tOf(18) + .9), pop = E.spring(j, 1.4, 5);
+  const per = $("per"), on = j > 0;
+  per.style.background = on ? `rgba(3,42,250,${.4 + .55 * E.o3(j)})` : "";
+  per.style.boxShadow = on ? `0 0 0 2px rgba(17,183,242,${.8 * E.o3(j)}) inset, 0 0 ${60 * E.o3(j)}px rgba(3,42,250,.7)` : "";
+  per.style.transformOrigin = "0 50%";
+  per.style.transform += ` scale(${1 + .14 * (pop - E.o3(j)) + .1 * E.o3(j)})`;
+  const nw = E.back(seg(t, tOf(18) + .2, tOf(18) + .7)) * (1 - seg(t, 11.8, 12.3));
+  const nwEl = $("newswell"); nwEl.style.left = "530px"; nwEl.style.top = TOP + 312 + "px";
+  nwEl.style.opacity = clamp(nw * 2); nwEl.style.transform = `translateX(${(1 - nw) * -40}px) scale(${lerp(.7, 1, nw)})`; vis(nwEl, nw > .001);
+  $("warr").style.transform = `rotate(${lerp(315, 225, E.io(seg(h, 6, 9.5)))}deg)`;
+  const cr = seg(t, .4, 1.2) * (1 - seg(t, 11.75, 12.1)); $("credit").style.opacity = cr; vis($("credit"), cr > .001);
+}
+
+const ready = Promise.all([document.fonts.load("800 100px Inter"), document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+window.__film = { seek: async (t) => { await ready; frame(t); } };
+</script>
+</body></html>

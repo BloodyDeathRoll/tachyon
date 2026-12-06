@@ -1,0 +1,40 @@
+{
+  "slot_id": "2026-w49-02",
+  "title": "Surfer to English",
+  "pillar": "Culture",
+  "angle": "Surfer to English, a dictionary of surf lies. Each line a mate says gets a deadpan translation over real surf footage (Pixabay): a bit bumpy, shoulder high, fun size, I got barrelled, just one more wave. The last one, 'Is it any good today?', is answered by Rosa itself: the live Weligama Bay page scrolling to its best session. Closing card: the surf report that doesn't lie, Free at rosa.surf.",
+  "hook_formula": "It's a bit bumpy.",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "70's Rockin Road Trip (Scott Dugdale), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-02/film",
+    "source": "clients/rosa/posts/2026-w49-02/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-groove-620328.mp3"
+  },
+  "track": "ig:171285696797856",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-02",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "duration_s": 21.0,
+  "audio_configuration": {
+    "audio_id": "171285696797856",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "70's Rockin Road Trip",
+    "artist": "Scott Dugdale",
+    "cover": "https://static.xx.fbcdn.net/rsrc.php/yM/r/LXmIH1W7DBC.webp",
+    "duration": 83.3,
+    "link": null,
+    "preview_of": "ig:171285696797856"
+  }
+}

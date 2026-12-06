@@ -1,0 +1,50 @@
+{
+  "slot_id": "2026-w50-09",
+  "title": "Bali's other coast",
+  "pillar": "Swell map",
+  "angle": "A real map of Bali fills the whole viewport. An animated brand-blue diagram plays on it: south swell wraps around the island toward both coasts, the wind arrow swings from southeast to west, and the west coast dims while the east coast, with Keramas pinned, lights up. The camera dives into the pin and Keramas's spot page opens full screen in the dark theme, gliding to the wind bar. Closing title \"Pick the side that's on\" above the app, particles in the blank areas.",
+  "hook_formula": "Bali has two coasts",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Got A Light (King Canyon), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-09/film",
+    "source": "clients/rosa/posts/2026-w50-09/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-summer-617557.mp3"
+  },
+  "track": "ig:487278919280758",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-09",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "Dude, Bali's got two coasts. When the wind swings west, the east side cleans up. Rosa shows you which side's on.",
+  "voiceover_voice": "g38lite:Orus",
+  "voiceover": {
+    "script": "Dude, Bali's got two coasts. When the wind swings west, the east side cleans up. Rosa shows you which side's on.",
+    "voice": "g38lite:Orus",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-3.8-flash-lite-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "duration_s": 15.0,
+  "audio_configuration": {
+    "audio_id": "487278919280758",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Got A Light",
+    "artist": "King Canyon",
+    "cover": "https://static.xx.fbcdn.net/rsrc.php/yM/r/LXmIH1W7DBC.webp",
+    "duration": 164.3,
+    "link": null,
+    "preview_of": "ig:487278919280758"
+  }
+}

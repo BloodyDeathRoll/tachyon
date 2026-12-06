@@ -1,0 +1,27 @@
+{
+  "slot_id": "2026-w50-04",
+  "title": "La Gravière particles",
+  "pillar": "Why this rating",
+  "angle": "A sphere of brand-blue particles turns over winter beach-break footage, then drops into three orbs at the bottom, inside Rosa's own rising specks. Their streams fly up past a small, centred La Gravière spot page (light theme, Wed 16 Dec, Epic) and become the Size, Period and Wind bars, each filling as its label lands. All three orbs sit together from the split; the wind orb fills last and only tops up what size and period built. End card: the app slides right, \"Know why it's Epic\" and rosa.surf on the left, the particles settling back into the bottom band.",
+  "hook_formula": "La Gravière, France, in three bars",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Futurism (kaazoom), file",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-04/film",
+    "source": "clients/rosa/posts/2026-w50-04/film/index.html",
+    "music": "clients/rosa/assets/music/futurism-cinematic-hybrid-electronic-514128.mp3"
+  },
+  "track": "futurism",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-04",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "light",
+  "duration_s": 20.0
+}

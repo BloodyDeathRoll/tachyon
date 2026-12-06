@@ -1,0 +1,15 @@
+{
+ "scene": [
+  "S2B_4QEJ_20261123_0_L2A",
+  "S2B_4QFJ_20261123_0_L2A",
+  "S2B_4QEK_20261123_0_L2A",
+  "S2B_4QFK_20261123_0_L2A"
+ ],
+ "date": "2026-11-23",
+ "lat": 21.6396,
+ "lon": -158.0637,
+ "width_km": 44.0,
+ "px": 3000,
+ "m_per_px": 14.666666666666666,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

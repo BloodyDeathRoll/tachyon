@@ -1,0 +1,30 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "VO says RAZA instead of Rosa. Fix. Also there is static noise at the end of the V.O that does NOT belong there.\r\nYou keep using the same music. You have instagram connected, use a track we havent used before.\r\nUse and actual map image not just a graphical representation",
+ "rounds": [
+  {
+   "notes": "Bad spot selection. A tiny fraction of surfers will surf Nazare - this spot is not only for pros exclusively, its also for pros that surf big waves. This is NOT the audience of the app. The spos selection needs to be for intermediates mainly, with a little experts on top. Not the Professionals.\r\nAlso, whichever spot you pick instead - make sure the V.O. does not repeat twice like it does on the current mockup",
+   "at": "2026-12-02T21:31:51+00:00"
+  },
+  {
+   "notes": "VO says RAZA instead of Rosa. Fix. Also there is static noise at the end of the V.O that does NOT belong there.\r\nYou keep using the same music. You have instagram connected, use a track we havent used before.\r\nUse and actual map image not just a graphical representation",
+   "at": "2026-12-02T22:27:29+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "- **VO \"Rosa\"**: Gemini read the phonetic spelling \"Roza\" as \"RAH-za\"; it now gets the real name plus a \"ROH-zah\" note (`spine/voice.py`, `clients/rosa/brand.md`). New single take recorded, same script and voice, heard back as \"Rosa\".\n- **VO end static**: it was Gemini's C2PA metadata block being played as audio; `spine/voice.py` now cuts it off, and the new take ends in silence.\n- **VO checker**: `tools/vo_check.py` now refuses a take where the brand name is not heard or where there is sound after the last word; it rejects the old take and passes the new one.\n- **Music**: Instagram track \"In A Pickle (Instrumental)\" by Neko Fuzz (`ig:5996085227156818`), not used in any post or in trash; set in `meta.json`, song saved as `ig-track.m4a`. A dry-run mix on a copy hears the VO back word for word.\n- **Map**: the recoloured app map is replaced by a real Sentinel-2 satellite picture of Cape Byron (`film/sat-the-pass.jpg`, 2026-07-13). The swell line, crests (water only), the app's own pin and the labels are re-placed on it, all inside the safe box in reel and story.\n- **Imagery notice**: `meta.json` gets `imagery_notice` \"Contains modified Copernicus Sentinel data 2026\", as on the W49 map films.\n- **Label timing**: the \"Cape Byron\" label now appears at 5.4 s, when the voice says \"cape\".\n\nFacts you should know:\n- The take was recorded on `gemini-3.8-flash-tts` (same Gacrux voice) because the lite model ran out of free quota; my first cut attempt missed the block and burned 5 takes. `meta.json` still names the lite model.\n- The full-screen app frames (about 8.7\u201312 s) still sit outside the safe box, unchanged from the last cut, so the safe-zone check will likely fail again.\n- Two tests fail with or without my changes: `test_tracks.py::test_ig_song_searches_again_when_the_cached_link_expired` and `test_higgs.py::test_check_catches_bad_scripts`.",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-02T22:54:58+00:00",
+ "vo_before": "Okay so, The Pass, Byron Bay. The swell bends around the cape and peels down the point. Rosa shows me which days it's actually on.",
+ "failed_at": "2026-12-02T22:02:25+00:00",
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 0.96x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 0.98x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

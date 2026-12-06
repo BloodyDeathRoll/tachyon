@@ -1,0 +1,50 @@
+{
+  "slot_id": "2026-w50-13",
+  "title": "Honolua blueprint",
+  "pillar": "Spot spotlight",
+  "angle": "A real map of west Maui fills the whole viewport, then brand-blue blueprint lines draw the bay's outline, the point and swell lines wrapping in from the north. Callouts animate in large: the swell window, and the south wind blowing off the land. The blueprint lifts away as the camera dives into the pin, and Honolua Bay's spot page builds region by region, full screen in the dark theme, until the real page is whole. Closing title \"Built for winter\" above the app, particles in the blank areas; VO checked end to end, slow tempo throughout.",
+  "hook_formula": "Honolua Bay, drawn line by line",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Rise To The Occasion (Trout Recording), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-13/film",
+    "source": "clients/rosa/posts/2026-w50-13/film/index.html",
+    "music": "clients/rosa/assets/music/old-steel-449645.mp3"
+  },
+  "track": "ig:565131877647270",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-13",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "Honolua's one of those bays you just stare at. Winter swell wraps in, a south wind holds it clean. I check Rosa before I even make coffee.",
+  "voiceover_voice": "g38lite:Rasalgethi",
+  "voiceover": {
+    "script": "Honolua's one of those bays you just stare at. Winter swell wraps in, a south wind holds it clean. I check Rosa before I even make coffee.",
+    "voice": "g38lite:Rasalgethi",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-3.8-flash-lite-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "duration_s": 20.5,
+  "audio_configuration": {
+    "audio_id": "565131877647270",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Rise To The Occasion",
+    "artist": "Trout Recording",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/350676332_743820404190661_2838216724556336410_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=LcEPeQjEVNwQ7kNvwFizp_Z&_nc_oc=AdoQ_VRtN8uMu5SBbygthQgviteDDD4xeksjXg993zDCrLg8RmfyP0NRrnCT-KlF7p8&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=rWeaD5Xj11QhOWvqtRS-Zg&oh=00_AQXqINJ3EwQFOpA4-UjiHBd35Rb9GBKAOkZC_mTcXaEvrA&oe=6B19B080",
+    "duration": 225.2,
+    "link": null,
+    "preview_of": "ig:565131877647270"
+  }
+}

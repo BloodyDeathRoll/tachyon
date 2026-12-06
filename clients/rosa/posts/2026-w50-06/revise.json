@@ -1,0 +1,30 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "",
+ "rounds": [
+  {
+   "notes": "Always show the country as well, not just the spot. And use a track we havent used before",
+   "at": "2026-12-04T10:11:02+00:00"
+  },
+  {
+   "notes": "",
+   "at": "2026-12-04T15:12:30+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": null,
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-04T15:27:13+00:00",
+ "failed_at": "2026-12-04T14:56:45+00:00",
+ "vo_before": null,
+ "verdicts": {
+  "reel": "VERDICT: WARN (worst band 0.52x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: WARN (worst band 0.53x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}
