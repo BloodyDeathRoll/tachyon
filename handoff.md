@@ -6,8 +6,8 @@ Times are Asia/Jerusalem unless marked UTC.
 Clean up the branches that were already merged, get the work that lived only on side branches into `main` (the long-lived `higgs-film` branch), and leave an up-to-date handoff on `main`.
 
 ## Current State
-- `main` is at `618e6dd` (#99, this handoff's first version) on top of `0ebb9ee` (#98, squash of `higgs-film`). Everything that was on `higgs-film` is in it. The subject of `618e6dd` says "Handoff 2026-12-04"; its content is the 2026-12-09 handoff.
-- `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on `main` at `618e6dd`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
+- Before this file's own PR (#100, `handoff.md` only), `main` is at `618e6dd` (#99, this handoff's first version) on top of `0ebb9ee` (#98, squash of `higgs-film`). Everything that was on `higgs-film` is in it. The subject of `618e6dd` says "Handoff 2026-12-04"; its content is the 2026-12-09 handoff.
+- `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on branch `main`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
 - The PC worker runs the code of `main` `618e6dd`: restarted 2026-12-09 14:10 (`spine.worker run`, pid 2145986, log line `host SMF registered: clients ['rosa']`). It is the systemd user unit `tachyon-worker` (`~/.config/systemd/user/tachyon-worker.service`). From a shell with no session bus, `systemctl --user` needs `XDG_RUNTIME_DIR=/run/user/$(id -u)`.
 - Open PRs: none besides the one that carries this file.
 - Branches: only `main` on GitHub once this PR's own branch (`handoff-2026-12-09`) is merged and deleted. Locally `main` and the session's worktree branch `cleanup-all-branches-were-6d7cf47b`.
