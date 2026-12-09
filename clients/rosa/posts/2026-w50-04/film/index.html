@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>La Gravière, France, in three bars</title>
+<!-- Rosa 2026-w50-04. A particle sphere over winter beach-break footage drops into three orbs at the
+     bottom, inside Rosa's own rising specks; their streams fly up into La Gravière's Size, Period and
+     Wind bars on the real light-theme spot page (lg-d16.png, captured 2026-12-03 for Wed Dec 16, Epic).
+     The app is a small centred card inside the safe box; the bottom band is particles only.
+     Everything is a pure function of t; the <video> seeks per frame. -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1225; }
+body { font-family: Inter, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; }
+#bg { width: 1080px; height: 1920px; overflow: hidden; }
+#bg video { position: absolute; left: 50%; top: 0; height: 1920px; width: 3413px; margin-left: -1707px; transform-origin: 50% 50%; filter: saturate(1.2) contrast(1.08); }
+#shade { width: 1080px; height: 1920px; }
+#wrap { width: 1080px; height: 1920px; overflow: hidden; }
+#app { width: 1170px; height: 2532px; transform-origin: 0 0; overflow: hidden; }
+#app > img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; }
+.slice { position: absolute; overflow: hidden; }
+.slice img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+#ring { width: 0; height: 0; border-radius: 50%; border: 6px solid #11b7f2; box-shadow: 0 0 40px #11b7f2; }
+#fx, #specks { width: 1080px; height: 1920px; }
+#specks { mix-blend-mode: screen; }
+.line { overflow: hidden; padding: .06em 0 .24em; margin-bottom: -.2em; white-space: nowrap; }
+.w { display: inline-block; }
+#hook { left: 65px; top: 300px; width: 950px; text-align: center; }
+#hook .l1 { font-size: 120px; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; text-shadow: 0 6px 40px rgba(3, 20, 80, .45); }
+#hook .l2 { font-size: 84px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; text-shadow: 0 4px 30px rgba(3, 20, 80, .45); }
+.chip { left: 65px; top: 960px; width: 950px; text-align: center; }
+.chip .line { display: inline-block; }
+.chip .w { background: #032afa; color: #fff; font-size: 62px; font-weight: 700; letter-spacing: -.015em; line-height: 1.2;
+           padding: .16em .55em .2em; border-radius: 22px; box-shadow: 0 14px 40px rgba(3, 42, 250, .28); }
+#end { left: 65px; top: 560px; width: 490px; text-align: left; }
+#end .t { font-size: 96px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; text-shadow: 0 6px 36px rgba(0, 8, 40, .5); }
+#end .t .g { color: #24b161; }
+#brand { left: 65px; top: 820px; width: 490px; display: flex; justify-content: flex-start; align-items: center; gap: 22px; }
+#brand img { width: 72px; height: 72px; }
+#brand span { font-size: 50px; font-weight: 700; letter-spacing: -.01em; }
+</style>
+</head>
+<body>
+<div id="bg" class="abs"><video id="vid" src="201766_large.mp4" muted preload="auto" playsinline></video></div>
+<div id="shade" class="abs"></div>
+<div id="wrap" class="abs"><div id="app" class="abs"><img src="lg-d16.png" alt=""></div></div>
+<div id="ring" class="abs"></div>
+<canvas id="specks" class="abs" width="1080" height="1920"></canvas>
+<canvas id="fx" class="abs" width="1080" height="1920"></canvas>
+<div id="hook" class="abs">
+  <div class="line l1"><span class="w">La</span> <span class="w">Gravière,</span></div>
+  <div class="line l2"><span class="w">France,</span> <span class="w">in</span> <span class="w">three</span> <span class="w">bars</span></div>
+</div>
+<div class="chip abs" id="c0"><div class="line"><span class="w">Size builds it</span></div></div>
+<div class="chip abs" id="c1"><div class="line"><span class="w">Period drives it</span></div></div>
+<div class="chip abs" id="c2"><div class="line"><span class="w">Wind off the land</span></div></div>
+<div class="chip abs" id="c3"><div class="line"><span class="w">Wind can only polish</span></div></div>
+<div id="end" class="abs"><div class="line t"><span class="w">Know</span> <span class="w">why</span></div><div class="line t"><span class="w">it's</span> <span class="w g">Epic</span></div></div>
+<div id="brand" class="abs"><img src="rosa-icon.svg" alt=""><span>rosa.surf</span></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, e) => a + (b - a) * e;
+const ramp = (t, a, b) => clamp((t - a) / (b - a));
+const io = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const out = (x) => 1 - Math.pow(1 - x, 3);
+const out5 = (x) => 1 - Math.pow(1 - x, 5);
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+document.body.dataset.variant = variant;
+
+// ---- the real app capture (1170x2532 @3x). Bars measured in its pixels: track x 732..948, 18 tall.
+// Size and Period are full, so the empty-track colour is sampled from the Wind row (y 921, x 915..940)
+const TRACK = { x0: 732, x1: 948, h: 18, sy: 921, s: [915, 940] };
+const BARS = [
+  { y: 777, end: 948, fill: [760, 900] },    // Size
+  { y: 849, end: 948, fill: [760, 900] },    // Period
+  { y: 921, end: 908.5, fill: [760, 880] },  // Wind
+];
+// a box showing source pixels sx0..sx1 (one rows band) stretched to w: exact app colours, no guessing
+function slice(sx0, sx1, sy, x, y, w, h, r) {
+  const d = document.createElement("div"); d.className = "slice";
+  Object.assign(d.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+  const im = document.createElement("img"); im.src = "lg-d16.png";
+  im.style.transform = `scale(${w / (sx1 - sx0)}, 1) translate(${-sx0}px, ${-sy}px)`;
+  d.appendChild(im); $("app").appendChild(d);
+  d.setW = (nw) => { d.style.width = nw + "px"; im.style.transform = `scale(${nw / (sx1 - sx0)}, 1) translate(${-sx0}px, ${-sy}px)`; };
+  return d;
+}
+const bars = BARS.map((b) => {
+  slice(995, 1010, b.y - 9, TRACK.x0 - 14, b.y - 9, TRACK.x1 - TRACK.x0 + 30, TRACK.h + 18, 0);   // card white over the real bar
+  slice(TRACK.s[0], TRACK.s[1], TRACK.sy, TRACK.x0, b.y, TRACK.x1 - TRACK.x0, TRACK.h, TRACK.h / 2); // empty track
+  const f = slice(b.fill[0], b.fill[1], b.y, TRACK.x0, b.y, TRACK.h, TRACK.h, TRACK.h / 2);         // the fill we grow
+  return { ...b, el: f, cy: b.y + TRACK.h / 2 };
+});
+
+// ---- timeline
+const T = { split: 3.7, iris: 4.55, push: [5.3, 6.7], stream: [6.0, 8.2, 10.4], fly: 1.1, spread: 1.0, pull: [13.0, 14.5], end: 20 };
+const fillP = (g, t) => ramp(t, T.stream[g] + T.fly, T.stream[g] + T.fly + T.spread);
+
+// camera: app pixel (x,y) -> screen (t + p * s). The whole screen, never cropped, inside the safe box
+// (reel y 285..1248): a centred card, then it slides right for the end card. The bottom band stays free.
+const S = 950 / 2532, AW = 1170 * S, AH = 2532 * S, TOP = 292;
+const TX = [540 - AW / 2, 1015 - AW];
+const APPC = [540, TOP + AH / 2];
+function cam(t) {
+  const b = io(ramp(t, ...T.pull));
+  return { s: S, tx: lerp(TX[0], TX[1], b), ty: TOP };
+}
+const toScreen = (c, x, y) => [c.tx + x * c.s, c.ty + y * c.s];
+
+// ---- particles
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const N = [520, 520, 560], P = [];
+{
+  const all = N[0] + N[1] + N[2], R = rng(7);
+  for (let i = 0; i < all; i++) {
+    const g = i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 2;
+    const yv = 1 - (i + .5) / all * 2, rr = Math.sqrt(1 - yv * yv), th = i * 2.39996323;
+    P.push({ g, u: [Math.cos(th) * rr, yv, Math.sin(th) * rr], r: [R(), R(), R(), R(), R(), R(), R()] });
+  }
+  const cnt = [0, 0, 0];
+  for (const p of P) p.j = cnt[p.g]++;
+  for (const p of P) p.q = p.j / (cnt[p.g] - 1);   // place along its stream ribbon (0 first .. 1 last)
+}
+function sprite(core, halo) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, core); gr.addColorStop(.22, core); gr.addColorStop(.42, halo); gr.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
+}
+const SP = {
+  glow: sprite("#e9f8ff", "rgba(17,183,242,.55)"),
+  blue: sprite("#11b7f2", "rgba(17,183,242,.28)"),
+  deep: sprite("#032afa", "rgba(3,42,250,.22)"),
+  green: sprite("#24b161", "rgba(36,177,97,.3)"),
+};
+const SC = [540, 900];
+function rot(u, a, b) {   // spin a around Y, tilt b around X
+  const [x, y, z] = u, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const x1 = x * ca + z * sa, z1 = -x * sa + z * ca;
+  return [x1, y * cb - z1 * sb, y * sb + z1 * cb];
+}
+const spin = (t) => t * .75 + 2.6 * io(ramp(t, 2.6, 4.6)) + t * .6 * ramp(t, 3, 5);
+function orbC(g, t) {   // the three orbs rest in the bottom band, under the app
+  const bob = [Math.sin(t * 1.3) * 14, Math.cos(t * 1.1 + 2) * 14];
+  if (g === 0) return [250 + bob[0], 1470 + bob[1]];
+  if (g === 1) return [540 + bob[1], 1530 + bob[0]];
+  return [830 - bob[0], 1470 + bob[1]];   // all three sit together from the split, each fills its bar in turn
+}
+function cloudPos(p, t) {   // sphere -> three orbs
+  const [r0, r1, r2] = p.r, a = spin(t), v = rot(p.u, a, -.42 + .1 * Math.sin(t * .7));
+  const form = out(ramp(t, .05 + r2 * .45, 1.35 + r2 * .45));
+  const R = 270 * (1 + .03 * Math.sin(t * 2.1 + p.u[1] * 3));
+  const per = 1100 / (1100 - v[2] * R);
+  let x = SC[0] + v[0] * R * per, y = SC[1] + v[1] * R * per, depth = v[2];
+  const sx = r0 * 1400 - 160, sy = r1 * 2400 - 240;
+  x = lerp(sx, x, form); y = lerp(sy, y, form);
+  const e = io(ramp(t, T.split + p.g * .1 + r2 * .25, T.split + 1.15 + p.g * .1 + r2 * .25));
+  if (e > 0) {
+    const o = orbC(p.g, t), v2 = rot(p.u, a * 1.6 + p.g, .3), rr = 95 * (1 + .2 * r1);
+    const ox = o[0] + v2[0] * rr, oy = o[1] + v2[1] * rr;
+    const sw = Math.sin(Math.PI * e) * (80 + 140 * r0), ang = Math.atan2(oy - y, ox - x) + Math.PI / 2;
+    x = lerp(x, ox, e) + Math.cos(ang) * sw; y = lerp(y, oy, e) + Math.sin(ang) * sw;
+    depth = lerp(depth, v2[2], e);
+  }
+  return { x, y, depth, a: form };
+}
+const bez = (a, b, c, d, e) => { const m = 1 - e; return m * m * m * a + 3 * m * m * e * b + 3 * m * e * e * c + e * e * e * d; };
+function barTarget(p, c) {
+  const b = BARS[p.g], x = TRACK.x0 + TRACK.h / 2 + (b.end - TRACK.x0 - TRACK.h) * p.q, y = b.y + TRACK.h / 2 + (p.r[3] - .5) * 10;
+  return toScreen(c, x, y);
+}
+function pos(p, t, c) {
+  const t0 = T.stream[p.g] + p.q * T.spread + p.r[4] * .12;
+  if (t < t0) { const k = cloudPos(p, t); return { ...k, mode: 0, green: 0 }; }
+  const u = ramp(t, t0, t0 + T.fly);
+  if (u < 1) {
+    const s = cloudPos(p, t0), e = io(u), [ex, ey] = barTarget(p, c);
+    // never across the card: along the bottom band, up past the card's right edge, then in along the bar
+    const wx = c.tx + AW + 45 + 80 * p.r[6], wy = ey + (p.r[5] - .5) * 14, K = .74;
+    let x, y;
+    if (e < K) { const f = e / K; x = bez(s.x, Math.max(s.x, 700) + 260, wx + 70, wx, f); y = bez(s.y, s.y + 40, wy + 110, wy, f); }
+    else { const f = (e - K) / (1 - K); x = bez(wx, wx - 70, ex + 40, ex, f); y = bez(wy, wy - 8, ey, ey, f); }
+    return { x, y, depth: .3, a: 1, mode: 1, green: clamp((u - .45) / .4) };   // all three bars are green on this day
+  }
+  // absorbed into the bar, then on the end card it lifts out and settles in the empty space
+  const te = T.pull[0] + .25 + p.r[5] * 1.1, v = ramp(t, te, te + 2.1);
+  const [bx, by] = barTarget(p, c);
+  if (v <= 0) return { x: bx, y: by, depth: 0, a: 0, mode: 2, green: 1 };
+  // out of the bar to the right, down past the card's edge, then out into the bottom band
+  const [sx, sy] = settle(p, t), e = out5(v), K = .45, mx = 1040 + 25 * p.r[6], my = 1290 + 40 * p.r[3];
+  let x, y;
+  if (e < K) { const f = e / K; x = bez(bx, bx + 220, mx, mx, f); y = bez(by, by, by + 280, my, f); }
+  else { const f = (e - K) / (1 - K); x = bez(mx, mx, sx + (mx - sx) * .4, sx, f); y = bez(my, my + 120, sy, sy, f); }
+  return { x, y, depth: .2 * Math.sin(t + p.r[0] * 9),
+           a: clamp(v * 4) * (.6 + .4 * p.r[2]) * (.75 + .25 * Math.sin(t * 2.3 + p.r[1] * 40)), mode: 3, lit: e, green: 1 - e };
+}
+function settle(p, t) {   // the end card: back down into the bottom band, the free space under the app
+  const [r0, r1, r2] = p.r; let x, y;
+  if (r0 < .85) {          // a drifting band, denser toward the middle
+    const gx = (r1 + p.r[3]) / 2;
+    x = 20 + gx * 1040; y = 1330 + Math.pow(r2, 1.2) * 420 + Math.sin(gx * 9 + r0 * 3) * 30;
+  } else {                 // a few under the title, left of the app
+    x = 80 + r1 * 440; y = 1000 + r2 * 230;
+  }
+  return [x + Math.sin(t * .55 + r0 * 20) * 10, y + Math.cos(t * .47 + r1 * 20) * 8];
+}
+
+const fx = $("fx").getContext("2d");
+function drawParticles(t, c) {
+  fx.clearRect(0, 0, 1080, 1920);
+  const glowPhase = t < T.iris + .5;
+  fx.globalCompositeOperation = glowPhase ? "lighter" : "source-over";
+  for (const p of P) {
+    const k = pos(p, t, c);
+    if (k.a <= 0.01) continue;
+    const d = (k.depth + 1) / 2, base = 2.6 + 3.6 * p.r[1];
+    let size = base * (.6 + .8 * d), alpha = k.a * (.18 + .82 * d * d);
+    if (k.mode === 1) { size = base * 1.25; alpha = .95; }
+    if (k.mode === 3) { size = base * (1 + .5 * k.lit); }
+    const img = glowPhase || (k.mode === 3 && k.lit > .5) ? SP.glow : k.mode === 0 ? SP.blue : SP.deep;   // orbs read on the water, streams on the white card
+    // motion streak: two fainter samples just behind
+    if (k.mode === 1) {
+      for (const dt of [.035, .07]) {
+        const q = pos(p, t - dt, c);
+        fx.globalAlpha = alpha * (dt < .05 ? .45 : .2);
+        fx.drawImage(k.green > .5 ? SP.green : img, q.x - size * 1.6, q.y - size * 1.6, size * 3.2, size * 3.2);
+      }
+    }
+    if (k.green < 1) { fx.globalAlpha = alpha * (1 - k.green); fx.drawImage(img, k.x - size * 2, k.y - size * 2, size * 4, size * 4); }
+    if (k.green > 0) { fx.globalAlpha = alpha * k.green; fx.drawImage(SP.green, k.x - size * 2, k.y - size * 2, size * 4, size * 4); }
+  }
+  fx.globalAlpha = 1;
+}
+
+// ---- Rosa's loading-screen specks (rosa web/src/components/particles.ts, ported like
+// engines/remotion/src/higgs/Particles.tsx): they rise off the bottom band, twinkle, fade as they climb
+const PS = 2.5, BAND = 720, SPAL = ["125, 185, 240", "94, 205, 205"];
+const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return rng(h)(); };
+const SPECKS = Array.from({ length: Math.round((1080 / PS) * (BAND / PS) / 11000 * 12) }, (_, i) => ({ i, life: 4 * (.8 + .4 * hash("sl" + i)), off: hash("so" + i) * 4 }));
+const DOT = {};
+function dot(color, bucket) {   // blur baked into a sprite, like the app does
+  const k = color + bucket; if (DOT[k]) return DOT[k];
+  const c = document.createElement("canvas"); c.width = c.height = 96;
+  const x = c.getContext("2d"); x.filter = `blur(${bucket * 2.4}px)`; x.fillStyle = `rgb(${color})`;
+  x.beginPath(); x.arc(48, 48, 20, 0, Math.PI * 2); x.fill(); return (DOT[k] = c);
+}
+const sp = $("specks").getContext("2d");
+function drawSpecks(t, o) {
+  sp.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  const out = [];
+  for (const { i, life, off } of SPECKS) {
+    const k = Math.floor((t + off) / life), age = t + off - k * life, r = (s) => hash(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PS, bucket = Math.round((1 - depth) * 4.5);
+    const vy = (.24 + depth * 1.4) * 60 * PS, vx = (r("v") - .5) * (.05 + depth * .28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PS;
+    const x = r("x") * 1080 + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = BAND + r("y") * 30 * PS - vy * age;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fadeIn = Math.min(1, (BAND - y) / (80 * PS)), fadeOut = clamp(y / (BAND * .55));
+    const a = clamp((.22 + depth * .7) * 1.1 * fadeIn * fadeOut * tw * env) * o;
+    if (a > .002) out.push({ x, y: 1920 - BAND + y, depth, rad, bucket, a, color: SPAL[Math.floor(r("c") * SPAL.length)] });
+  }
+  out.sort((a, b) => a.depth - b.depth);
+  for (const p of out) {
+    if (p.bucket === 0 && p.rad > 1.4 * PS) { const h = p.rad * 2.6 * 2.4; sp.globalAlpha = p.a * .55; sp.drawImage(dot(p.color, 4), p.x - h, p.y - h, 2 * h, 2 * h); }
+    const h = p.rad * 2.4; sp.globalAlpha = p.a; sp.drawImage(dot(p.color, p.bucket), p.x - h, p.y - h, 2 * h, 2 * h);
+  }
+  sp.globalAlpha = 1;
+}
+
+// ---- text
+const words = (id) => [...$(id).querySelectorAll(".w")];
+function rise(ws, t, t0, step, dur, tOut) {
+  ws.forEach((w, i) => {
+    const a = out5(ramp(t, t0 + i * step, t0 + i * step + dur));
+    const b = tOut ? io(ramp(t, tOut + i * .05, tOut + i * .05 + .45)) : 0;
+    w.style.transform = `translate3d(0, ${(1 - a) * 115 - b * 120}%, 0)`;
+  });
+}
+const HOOK = words("hook"), END = words("end"), CH = [0, 1, 2, 3].map((i) => $("c" + i));
+const CHT = [[6.35, 8.2], [8.55, 10.4], [10.7, 11.85], [11.95, 13.05]];
+
+// ---- footage
+const vid = $("vid");
+const vReady = new Promise((r) => (vid.readyState >= 2 ? r() : vid.addEventListener("loadeddata", r, { once: true })));
+async function seekVideo(time) {
+  await vReady;
+  if (Math.abs(vid.currentTime - time) < .004) return;
+  await new Promise((r) => { vid.addEventListener("seeked", r, { once: true }); vid.currentTime = time; setTimeout(r, 2000); });
+}
+
+async function seek(t) {
+  t = clamp(t, 0, T.end);
+  const c = cam(t);
+  // footage: a slow push, held under everything, back on screen behind the end card
+  const dur = vid.duration || 20, vt = (1.5 + t * .8) % (dur - .2);
+  const vz = 1.04 + .1 * ramp(t, 0, T.iris + 1) + .06 * ramp(t, T.pull[0], T.end);
+  vid.style.transform = `scale(${vz}) translateX(${-40 + 30 * ramp(t, 0, T.end)}px)`;
+  const endDim = io(ramp(t, T.pull[0], T.pull[1]));
+  $("shade").style.background = `linear-gradient(180deg, rgba(4,14,60,${.35 + .4 * endDim}) 0%, rgba(4,14,60,${.12 + .45 * endDim}) 45%, rgba(4,14,60,${.5 + .2 * endDim}) 100%)`;
+
+  // the app: iris open from the sphere's heart, then the camera
+  const IR = 560, ir = IR * io(ramp(t, T.iris, T.iris + 1.0));
+  $("wrap").style.clipPath = ir >= IR - 1 ? "none" : `circle(${ir}px at ${APPC[0]}px ${APPC[1]}px)`;
+  $("wrap").style.visibility = ir <= 0 ? "hidden" : "visible";
+  const ring = $("ring"), rv = ir > 0 && ir < IR - 1;
+  ring.style.visibility = rv ? "visible" : "hidden";
+  if (rv) Object.assign(ring.style, { left: APPC[0] - ir + "px", top: APPC[1] - ir + "px", width: 2 * ir + "px", height: 2 * ir + "px", opacity: 1 - ramp(ir, 380, IR) });
+  const app = $("app");
+  app.style.transform = `translate(${c.tx}px, ${c.ty}px) scale(${c.s})`;
+  app.style.borderRadius = 40 / c.s + "px";
+  app.style.boxShadow = `0 ${30 / c.s}px ${90 / c.s}px rgba(0,0,0,.5)`;
+
+  // bars fill as their stream lands
+  bars.forEach((b, g) => {
+    const p = out(fillP(g, t)), w = TRACK.h + (b.end - TRACK.x0 - TRACK.h) * p;
+    b.el.setW(w); b.el.style.visibility = p > 0 ? "visible" : "hidden";
+  });
+
+  // words
+  rise(HOOK, t, .35, .12, .9, 3.35);
+  $("hook").style.visibility = t < 4.2 ? "visible" : "hidden";
+  CH.forEach((el, i) => {
+    const [a, b] = CHT[i], on = t >= a - .01 && t < b + .5;
+    el.style.visibility = on ? "visible" : "hidden";
+    if (on) rise(words("c" + i), t, a, 0, .55, b);
+  });
+  rise(END, t, T.pull[1] - .35, .1, .9, 0);
+  $("end").style.visibility = t > T.pull[1] - .4 ? "visible" : "hidden";
+  const br = out5(ramp(t, T.pull[1] + .3, T.pull[1] + 1.1));
+  $("brand").style.opacity = br; $("brand").style.transform = `translateY(${(1 - br) * 40}px)`;
+
+  drawSpecks(t, ramp(t, T.split - .3, T.split + .9));
+  drawParticles(t, c);
+  await seekVideo(vt);
+}
+window.__film = { seek, duration: T.end };
+seek(0);
+</script>
+</body>
+</html>

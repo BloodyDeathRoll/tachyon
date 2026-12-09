@@ -33,6 +33,7 @@ import film_2026_w45_12, { SECONDS as film_2026_w45_12_s } from "./film-2026-w45
 import film_2026_w45_13, { SECONDS as film_2026_w45_13_s } from "./film-2026-w45-13";
 import film_2026_w45_16, { SECONDS as film_2026_w45_16_s } from "./film-2026-w45-16";
 import film_2026_w45_17, { SECONDS as film_2026_w45_17_s } from "./film-2026-w45-17";
+import film_2026_w50_10, { SECONDS as film_2026_w50_10_s } from "./film-2026-w50-10";
 // @imports
 export const FILMS: Film[] = [
   { id: "film-2026-w44-01", seconds: film_2026_w44_01_s, component: film_2026_w44_01 },
@@ -65,5 +66,6 @@ export const FILMS: Film[] = [
   { id: "film-2026-w45-13", seconds: film_2026_w45_13_s, component: film_2026_w45_13 },
   { id: "film-2026-w45-16", seconds: film_2026_w45_16_s, component: film_2026_w45_16 },
   { id: "film-2026-w45-17", seconds: film_2026_w45_17_s, component: film_2026_w45_17 },
+  { id: "film-2026-w50-10", seconds: film_2026_w50_10_s, component: film_2026_w50_10 },
   // @films
 ];

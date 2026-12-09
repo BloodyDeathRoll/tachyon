@@ -1,0 +1,329 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Rosa · Rincon countdown</title>
+<!-- Every frame is a pure function of t: window.__film.seek(t). No clock, no CSS animation. -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#film { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: Inter, sans-serif; background: #0d1225; }
+.L { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+#foot { overflow: hidden; }
+#foot video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+#shade { background: linear-gradient(180deg, rgba(13,18,37,.35) 0%, rgba(13,18,37,.15) 35%, rgba(13,18,37,.5) 70%, rgba(13,18,37,.7) 100%); }
+#k { z-index: 1; }   /* the count stays over the page while "Fri 18" lands on its chip */
+#field { background: radial-gradient(1100px 1200px at 540px 820px, #1f45ff 0%, #032afa 55%, #021fb8 100%); }
+#blinds div { position: absolute; top: 0; height: 1920px; background: #032afa; transform-origin: 50% 100%; }
+.chip { position: absolute; background: #032afa; color: #fff; font-weight: 700; font-size: 48px; letter-spacing: -.01em; border-radius: 22px; white-space: nowrap; height: 88px; line-height: 88px; padding: 0 36px; }
+#where { box-shadow: 0 20px 50px rgba(3,20,90,.35); }
+#windchip { display: flex; align-items: center; gap: 18px; padding: 0 36px 0 26px; background: #032afa; box-shadow: 0 20px 50px rgba(3,20,90,.3); }
+#windchip::before { content: ""; position: absolute; left: 270px; top: -17px; border: 18px solid transparent; border-top: 0; border-bottom: 18px solid #032afa; }
+#windchip i { width: 26px; height: 26px; border-radius: 50%; background: #24b161; box-shadow: 0 0 0 7px rgba(36,177,97,.3); }
+#page { position: absolute; overflow: hidden; background: #f4f3f3; }
+#pg { position: absolute; left: 0; top: 0; width: 1080px; height: 2337px; transform-origin: 0 0; background: url(spot-rincon-1218.png) 0 0 / 1080px auto no-repeat; }
+#pg > div { position: absolute; background-image: url(spot-rincon-1218.png); background-repeat: no-repeat; }
+#endBg { background: #f4f3f3; }
+#endT { color: #0d1225; font-weight: 800; font-size: 118px; letter-spacing: -.045em; line-height: 1.16; text-align: center; }
+#endT .ln { position: absolute; left: 0; width: 1080px; clip-path: inset(-.2em 0 -.32em 0); }
+#endT .ln span { display: inline-block; }
+#cta { display: flex; align-items: center; gap: 18px; padding: 0 36px 0 14px; box-shadow: 0 18px 40px rgba(3,42,250,.35); }
+#cta img { width: 62px; height: 62px; border-radius: 14px; }
+</style></head>
+<body>
+<div id="film">
+  <div id="foot" class="L"><video id="v" src="214592_large.mp4" muted playsinline preload="auto"></video></div>
+  <div id="shade" class="L"></div>
+  <div id="blinds" class="L"></div>
+  <div id="field" class="L"></div>
+  <canvas id="k" class="L" width="1080" height="1920"></canvas>
+  <div id="where" class="chip">California, USA</div>
+  <div id="endBg" class="L"></div>
+  <canvas id="pc" class="L" width="1080" height="1920"></canvas>
+  <div id="page"><div id="pg"></div></div>
+  <div id="windchip" class="chip"><i></i><span>Wind off the land</span></div>
+  <div id="endT" class="L">
+    <div class="ln" id="e0" style="top:300px"><span>Be there</span></div>
+    <div class="ln" id="e1" style="top:437px"><span>when it's on</span></div>
+  </div>
+  <div id="cta" class="chip"><img src="rosa-icon.svg" alt=""><span>rosa.surf</span></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+const SAFE_TOP = variant === "story" ? 269 : 285;   // every text sits at y >= 300 and <= 1240: inside both boxes
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  out3: (p) => 1 - Math.pow(1 - p, 3),
+  in3: (p) => p * p * p,
+  io3: (p) => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  outX: (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p)),
+  inX: (p) => (p <= 0 ? 0 : Math.pow(2, 10 * p - 10)),
+  ioX: (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p < .5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2),
+  back: (p) => { const c = 1.9; return p <= 0 ? 0 : 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); },
+};
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+const NAVY = "#0d1225", BLUE = "#032afa", ACC = "#11b7f2", GOOD = "#24b161";
+
+/* ---- the real Fri 18 Dec spot page (capture 1170 x 2532), cut where the rating fills in ---- */
+const K = 1080 / 1170;
+const pg = $("pg");
+const piece = (x0, y0, x1, y1, r = "0") => {
+  const d = document.createElement("div");
+  Object.assign(d.style, { left: x0 * K + "px", top: y0 * K + "px", width: (x1 - x0) * K + "px", height: (y1 - y0) * K + "px",
+    backgroundSize: "1080px auto", backgroundPosition: `${-x0 * K}px ${-y0 * K}px`, borderRadius: r });
+  pg.appendChild(d); return d;
+};
+// blank card, stretched from the empty card area right of the bars, hides the rating until it fills in
+const blank = (x0, y0, x1, y1) => {
+  const S = [962, 770, 1100, 950], sx = (x1 - x0) / (S[2] - S[0]), sy = (y1 - y0) / (S[3] - S[1]);
+  const d = piece(x0, y0, x1, y1);
+  d.style.backgroundSize = `${1080 * sx}px ${2337 * sy}px`;
+  d.style.backgroundPosition = `${-S[0] * K * sx}px ${-S[1] * K * sy}px`;
+  return d;
+};
+const pillBlank = blank(88, 752, 276, 838), barBlank = blank(748, 768, 958, 948);
+const pill = piece(92, 758, 270, 832, "40px");
+const BARS = [[774, 800], [846, 872], [917, 943]].map(([a, z]) => piece(752, a, 952, z));
+const tint = document.createElement("div");
+Object.assign(tint.style, { position: "absolute", left: 4 * K + "px", top: 3 * K + "px", width: 156 * K + "px", height: 20 * K + "px", borderRadius: "10px", background: ACC });
+BARS[2].appendChild(tint);
+const CHIP = { x: 1050 * K, y: 290 * K };   // the selected "Fri 18" day chip, capture coords to page px
+
+/* ---- kinetic type on canvas ---- */
+const k = $("k").getContext("2d");
+const v = $("v");
+const font = (c, w, s) => { c.font = `${w} ${s}px Inter`; };
+function cover(c, dx = 0, dy = 0, z = 1) {   // footage frame, cover-fit
+  const vw = v.videoWidth || 1920, vh = v.videoHeight || 1080, s = Math.max(1080 / vw, 1920 / vh) * z;
+  c.drawImage(v, 540 - vw * s / 2 + dx, 960 - vh * s / 2 + dy, vw * s, vh * s);
+}
+// a word whose letters are footage: draw the glyphs, keep the frame only inside them
+function footWord(c, str, x, y, size, t, alpha = 1) {
+  if (alpha <= 0) return;
+  c.save(); c.globalAlpha = alpha;
+  font(c, 800, size); c.textAlign = "center"; c.textBaseline = "alphabetic";
+  c.shadowColor = "rgba(2,10,60,.45)"; c.shadowBlur = 60; c.shadowOffsetY = 24;
+  c.fillStyle = "#fff"; c.fillText(str, x, y);   // white under the footage reads as a lit edge
+  c.restore();
+  const o = document.createElement("canvas"); o.width = 1080; o.height = 1920;   // shortcut: a fresh buffer per draw, fine at render speed
+  const q = o.getContext("2d");
+  q.save(); q.filter = "contrast(1.7) saturate(1.5) brightness(.9)"; cover(q, -60 + 40 * t, -300, 1.3); q.restore();
+  q.globalCompositeOperation = "multiply"; q.fillStyle = "rgb(120,205,255)"; q.fillRect(0, 0, 1080, 1920);
+  q.globalCompositeOperation = "source-over";
+  q.globalCompositeOperation = "destination-in";
+  font(q, 800, size); q.textAlign = "center"; q.textBaseline = "alphabetic";
+  q.fillText(str, x, y - 3);
+  c.save(); c.globalAlpha = alpha; c.drawImage(o, 0, 0); c.restore();
+}
+const fit = (c, str, w, size, maxW) => { font(c, w, size); return Math.min(size, size * maxW / c.measureText(str).width); };
+
+// "Rincon": letters slide in from the right, skewed, and settle; then lift away
+function rincon(t) {
+  const str = "Rincon", size = fit(k, str, 800, 330, 930);
+  font(k, 800, size); k.textBaseline = "alphabetic";
+  const total = k.measureText(str).width; let x = 540 - total / 2;
+  const out = seg(t, 2.3, 2.85);
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i], w = k.measureText(ch).width;
+    const p = E.outX(seg(t, .12 + .07 * i, 1.0 + .07 * i)), q = E.inX(seg(t, 2.3 + .05 * i, 2.75 + .05 * i));
+    if (p > 0 && q < 1) {
+      k.save();
+      k.translate(x + w / 2 + (1 - p) * 760, 880 - q * 900);
+      k.transform(1, 0, -.35 * (1 - p), 1, 0, 0);
+      k.scale(1, 1 + q * .6);
+      k.globalAlpha = clamp(p * 1.6) * (1 - q * .6);
+      k.shadowColor = "rgba(0,0,0,.35)"; k.shadowBlur = 50; k.shadowOffsetY = 10;
+      k.fillStyle = "#fff"; k.textAlign = "center"; k.fillText(ch, 0, 0);
+      k.restore();
+    }
+    x += w;
+  }
+  return out;
+}
+
+// the 16-day strip: today on the left, the swell day glowing green; days used up fade as the count runs down
+function strip(c, t, left, a) {
+  if (a <= 0) return;
+  const n = 16, w = 44, g = (920 - n * w) / (n - 1), x0 = 80, y = 1196;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * (w + g), swell = i === 14, gone = clamp(14 - left - i + 1);   // days before "now" are spent
+    c.save(); c.globalAlpha = a * (swell ? 1 : lerp(.55, .14, gone));
+    c.fillStyle = swell ? GOOD : "#fff";
+    const h = swell ? 40 + 6 * Math.sin(t * 5) : 16;
+    if (swell) { c.shadowColor = "rgba(36,177,97,.9)"; c.shadowBlur = 30; }
+    c.beginPath(); c.roundRect(x, y - h / 2, w, h, 8); c.fill(); c.restore();
+  }
+  // the "now" marker slides toward the swell
+  const mx = x0 + (14 - left) * (w + g) + w / 2;
+  c.save(); c.globalAlpha = a; c.fillStyle = "#fff";
+  c.beginPath(); c.moveTo(mx - 14, 1158); c.lineTo(mx + 14, 1158); c.lineTo(mx, 1176); c.closePath(); c.fill(); c.restore();
+}
+
+// beats of the count: [start, label]
+const BEATS = [[2.95, "14"], [4.9, "7"], [6.75, "3"], [8.5, "Tomorrow"], [10.15, "Fri 18"]];
+const LEFT = { "14": 14, "7": 7, "3": 3, "Tomorrow": 1, "Fri 18": 0 };
+function countdown(t) {
+  if (t < 2.95 || t > 12.2) return;
+  let bi = 0; BEATS.forEach(([a], i) => { if (t >= a) bi = i; });
+  const [t0, cur] = BEATS[bi], prev = bi > 0 ? BEATS[bi - 1][1] : null;
+  const p = E.ioX(seg(t, t0, t0 + .62));   // odometer roll between beats
+  // the count's position on the strip eases with the roll
+  const left = prev === null ? 14 : lerp(LEFT[prev], LEFT[cur], p);
+  const fieldIn = E.out3(seg(t, 2.95, 3.4));
+  const collapse = E.io3(seg(t, 11.0, 11.75));
+  strip(k, t, left, fieldIn * (1 - E.out3(seg(t, 10.15, 10.6))));
+
+  // "days out" label rides under the number, fades on Tomorrow
+  const lab = fieldIn * (1 - E.out3(seg(t, 8.5, 8.85)));
+  if (lab > 0) {
+    k.save(); k.globalAlpha = lab; font(k, 700, 112); k.textAlign = "center"; k.fillStyle = "#fff";
+    k.fillText("days out", 540, 1090 + (1 - fieldIn) * 60); k.restore();
+  }
+  const drawBeat = (str, dy, a, t) => {
+    if (str === "Tomorrow") {
+      const size = fit(k, str, 800, 220, 870); font(k, 800, size);
+      let x = 540 - k.measureText(str).width / 2;
+      for (let i = 0; i < str.length; i++) {   // letters tumble in one by one
+        const ch = str[i], w = k.measureText(ch).width, q = E.back(seg(t, 8.55 + .045 * i, 9.05 + .045 * i));
+        k.save(); k.globalAlpha = a * clamp(q * 2); k.translate(x + w / 2, 900 + dy + (1 - q) * -260);
+        k.rotate((1 - q) * -.5); k.fillStyle = "#fff"; k.textAlign = "center";
+        k.shadowColor = "rgba(2,10,60,.4)"; k.shadowBlur = 40; k.shadowOffsetY = 16; k.fillText(ch, 0, 0); k.restore();
+        x += w;
+      }
+      return;
+    }
+    if (str === "Fri 18") {
+      // shrinks onto the page's own Fri 18 chip (1 unit here = .207 px there, the page's open zoom included)
+      const s = lerp(1, .207, collapse), cx = lerp(540, CHIP.x, collapse), cy = lerp(780, 270 + CHIP.y, collapse);
+      const tile = E.out3(seg(t, 11.2, 11.7));   // the chip's dark tile grows in, the type takes the chip's layout
+      const fy = lerp(560, 620, tile), ny = lerp(1010, 918, tile), ns = lerp(520, 290, tile);
+      k.save(); k.translate(cx, cy + dy); k.scale(s, s); k.translate(-540, -780);
+      if (tile > 0) {
+        k.save(); k.globalAlpha = a * tile; k.fillStyle = "#1c2137"; k.beginPath();
+        k.roundRect(540 - lerp(330, 277, tile), 780 - lerp(450, 381, tile), 2 * lerp(330, 277, tile), 2 * lerp(450, 381, tile), 140); k.fill();
+        k.fillStyle = GOOD; k.beginPath(); k.arc(540, 1048, 42, 0, 6.2832); k.fill(); k.restore();
+      }
+      k.globalAlpha = a; font(k, 800, 170); k.textAlign = "center"; k.fillStyle = "#fff"; k.fillText("Fri", 540, fy);
+      k.restore();
+      k.save(); k.translate(cx, cy + dy); k.scale(s, s); k.translate(-540, -780);
+      footWord(k, "18", 540, ny, ns, t, a * (1 - tile));
+      if (tile > 0) { k.globalAlpha = a * tile; font(k, 800, ns); k.textAlign = "center"; k.fillStyle = "#fff"; k.fillText("18", 540, ny); }
+      k.restore();
+      return;
+    }
+    footWord(k, str, 540, 900 + dy, 660, t, a);
+  };
+  // odometer: band-clipped, old count rolls up and out, new one rolls up in
+  k.save(); k.beginPath(); k.rect(0, 300, 1080, lab > 0 ? 660 : 920); /* band ends above "days out" */ if (cur !== "Fri 18") k.clip();
+  if (bi === 0) drawBeat(cur, (1 - E.outX(seg(t, 3.0, 3.6))) * 700, fieldIn, t);
+  else {
+    if (p < 1) drawBeat(prev, -p * 720, 1 - p * .5, t);
+    drawBeat(cur, (1 - p) * 720, clamp(p * 1.5), t);
+  }
+  k.restore();
+}
+
+/* ---- particles: seeded, positions a function of t ---- */
+let seed = 11;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const P = Array.from({ length: 200 }, () => ({ x: rnd() * 1080, y: rnd() * 1920, r: 3 + rnd() * 9, v: 30 + rnd() * 90, ph: rnd() * 6.28, c: rnd() < .55 ? "17,183,242" : "3,42,250", a: .35 + rnd() * .6 }));
+const pc = $("pc").getContext("2d");
+function particles(t, rects, alpha) {
+  pc.clearRect(0, 0, 1080, 1920);
+  if (alpha <= 0) return;
+  for (const p of P) {
+    const y = ((p.y - p.v * t) % 2000 + 2000) % 2000 - 40, x = p.x + 26 * Math.sin(t * .8 + p.ph);
+    if (rects.some(([l, tp, r, b]) => x > l - p.r - 22 && x < r + p.r + 22 && y > tp - p.r - 22 && y < b + p.r + 22)) continue;
+    const tw = .65 + .35 * Math.sin(t * 2.2 + p.ph * 3);
+    pc.fillStyle = `rgba(${p.c},${(p.a * tw * alpha).toFixed(3)})`;
+    pc.beginPath(); pc.arc(x, y, p.r, 0, 6.2832); pc.fill();
+  }
+}
+const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+
+/* ---- blinds: 9 brand-blue slats rise, staggered, to turn the footage into the count's field ---- */
+const NB = 9;
+for (let i = 0; i < NB; i++) { const d = document.createElement("div"); d.style.left = (i * 1080 / NB - 1) + "px"; d.style.width = (1080 / NB + 2) + "px"; $("blinds").appendChild(d); }
+
+/* ---- footage ---- */
+const loaded = (el) => new Promise((r) => (el.readyState >= 2 ? r() : el.addEventListener("loadeddata", r, { once: true })));
+const seekV = async (el, time) => {
+  await loaded(el);
+  time = clamp(time, 0, el.duration - .05);
+  if (Math.abs(el.currentTime - time) < .002) return;
+  await new Promise((r) => { el.addEventListener("seeked", r, { once: true }); el.currentTime = time; setTimeout(r, 3000); });
+};
+
+async function seek(t) {
+  await seekV(v, 1.0 + clamp(t, 0, 12.2) * .85);   // footage frame first: the canvas draws from it
+
+  // 0 - 2.9 s: running point-break footage, slow push; "Rincon" slides in huge
+  const blindsP = (i) => E.io3(seg(t, 2.45 + .035 * i, 2.85 + .035 * i));
+  vis($("foot"), t < 3.2); vis($("shade"), t < 3.2);
+  v.style.transform = `scale(${lerp(1.14, 1.04, E.io3(seg(t, 0, 3)))}) translateX(${lerp(-20, 20, seg(t, 0, 3))}px)`;
+  [...$("blinds").children].forEach((d, i) => { const q = blindsP(i); d.style.transform = `scaleY(${q})`; vis(d, q > 0); });
+  vis($("blinds"), t < 3.4);
+  vis($("field"), t >= 3.1 && t < 12.5);   // fades in over the closed blinds
+  $("field").style.opacity = E.io3(seg(t, 3.1, 3.4));
+  $("field").style.transform = `scale(${1.04 + .03 * Math.sin(t * .9)})`;
+
+  k.clearRect(0, 0, 1080, 1920);
+  if (t < 3.1) rincon(t);
+  countdown(t);
+  // the count's canvas sits over the page while "Fri 18" lands in its chip, then hands over
+  const kA = 1 - seg(t, 11.85, 12.05);
+  $("k").style.opacity = kA; vis($("k"), kA > 0);
+
+  // where: the tag drops in under the name, then folds away
+  const wIn = E.back(seg(t, .75, 1.2)), wOut = E.in3(seg(t, 2.2, 2.45)), wh = $("where");
+  vis(wh, t >= .75 && wOut < 1);
+  Object.assign(wh.style, { left: (1080 - wh.offsetWidth) / 2 + "px", top: "960px", transform: `scale(${Math.max(0, wIn) * (1 - wOut)})` });
+
+  // 11.4 - 16.3 s: Rincon Point's page opens out of the Fri 18 chip, full screen; the rating fills in
+  const iris = E.io3(seg(t, 11.7, 12.45));   // opens once the type has landed on the chip
+  const c = E.io3(seg(t, 16.2, 17.3));   // shrink to the end card
+  const pad = 270 * (1 - c);   // header below SAFE_TOP; floating nav (capture y 2290+) stays under the frame
+  const x0 = lerp(0, 150, c), y0 = lerp(0, 720, c), w = lerp(1080, 780, c), h = lerp(1920, 1500, c), rad = lerp(0, 56, c);
+  const pgS = w / 1080, zk = lerp(1.05, 1, E.out3(seg(t, 11.5, 15)));
+  const page = $("page");
+  vis(page, t >= 11.7);
+  Object.assign(page.style, { left: x0 + "px", top: y0 + "px", width: w + "px", height: h + "px", borderRadius: rad + "px",
+    clipPath: iris < 1 ? `circle(${lerp(40, 2300, iris)}px at ${CHIP.x}px ${270 + CHIP.y}px)` : "none",
+    boxShadow: c > 0 ? `0 40px 90px rgba(13,18,37,${.28 * c})` : "none" });
+  // zoom about the chip while the page opens, then settle
+  const ox = CHIP.x, oy = 270 + CHIP.y;
+  pg.style.transform = `translate(${ox - ox * zk}px, ${pad * pgS + oy - oy * zk - (1 - c) * 0}px) scale(${pgS * zk})`;
+  // rating: the Good pill pops, the three bars fill, the wind bar turns green
+  const pp = E.back(seg(t, 12.35, 12.8));
+  pill.style.transform = `scale(${Math.max(0, pp)})`; pill.style.opacity = pp > 0 ? 1 : 0;
+  BARS.forEach((b, i) => { const q = E.out3(seg(t, 12.8 + .28 * i, 13.6 + .28 * i)); b.style.clipPath = `inset(0 ${(1 - q) * 100}% 0 0 round 12px)`; });
+  tint.style.opacity = 1 - E.io3(seg(t, 14.05, 14.6));
+  const wc = $("windchip"), wcIn = E.back(seg(t, 14.3, 14.75)), wcOut = E.in3(seg(t, 15.9, 16.2));
+  vis(wc, t >= 14.3 && wcOut < 1);
+  Object.assign(wc.style, { left: 995 - wc.offsetWidth + "px", top: "1146px", transformOrigin: "70% 0",
+    transform: `scale(${Math.max(0, wcIn) * (1 - wcOut)})` });
+
+  // 16.2 s on: closing title above the app, particles in the gaps
+  vis($("endBg"), t >= 16.2); vis($("pc"), t >= 16.4); vis($("endT"), t >= 17.0);
+  ["e0", "e1"].forEach((id, i) => {
+    const p = E.outX(seg(t, 17.05 + .16 * i, 17.85 + .16 * i));
+    $(id).querySelector("span").style.transform = `translateY(${(1 - p) * 135}%)`;
+  });
+  const cta = $("cta"), kc = E.back(seg(t, 17.9, 18.35));
+  vis(cta, t >= 17.9);
+  Object.assign(cta.style, { left: (1080 - cta.offsetWidth) / 2 + "px", top: "604px", transform: `scale(${Math.max(0, kc)})` });
+  const rects = t >= 16.4 ? [box($("e0").querySelector("span")), box($("e1").querySelector("span")), [x0, y0, x0 + w, y0 + h], ...(t >= 17.9 ? [box(cta)] : [])] : [];
+  particles(t, rects, E.out3(seg(t, 16.5, 17.6)));
+}
+
+let ready = null;
+window.__film = { seek: async (t) => {
+  ready = ready || Promise.all([document.fonts.load("800 300px Inter"), document.fonts.load("700 48px Inter"), document.fonts.ready,
+    ...["spot-rincon-1218.png", "rosa-icon.svg"].map((s) => { const i = new Image(); i.src = s; return i.decode().catch(() => {}); }),
+    ...[...document.images].map((i) => i.decode().catch(() => {})), loaded(v)]);
+  await ready; await seek(t);
+} };
+</script>
+</body></html>

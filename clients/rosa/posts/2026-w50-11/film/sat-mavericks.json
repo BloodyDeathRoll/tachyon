@@ -1,0 +1,12 @@
+{
+ "scene": [
+  "S2A_10SEG_20250111_0_L2A"
+ ],
+ "date": "2025-01-11",
+ "lat": 37.4936,
+ "lon": -122.5009,
+ "width_km": 48.0,
+ "px": 2400,
+ "m_per_px": 20.0,
+ "notice": "Contains modified Copernicus Sentinel data 2025"
+}

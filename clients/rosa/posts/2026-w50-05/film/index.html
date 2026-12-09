@@ -1,0 +1,455 @@
+<!doctype html>
+<!-- Rosa · Waimea winter film (2026-w50-05). Voice-over from 0.5 s:
+     "Waimea Bay is flat all summer, honestly. Then winter swell rolls in from the northwest.
+      I just watch the period climb in Rosa and clear my morning."
+     Shots: calm sea, surfers sitting (Pixabay 13772, 0-2.1 s at 0.4x, before its sets start breaking) -> a real map of Oahu's North Shore glides in
+     full frame, satellite, placed in the map px of the app's Map capture (map-waimea.png: rosa.surf/map, dark,
+     MapLibre zoom 10 at 3x, centred on Waimea Bay 21.6396,-158.0637; scale checked against its coastline):
+       country.jpg    NASA Blue Marble Next Generation, GIBS WMS EPSG:3857, 163-152.5 W, 14-27.5 N (2026-12-04)
+       sat-oahu.jpg   Sentinel-2 L2A, 140 km on the spot (tools/spotfilm/sat.py; sat-oahu.json)
+       sat-waimea.jpg Sentinel-2 L2A, 44 km, 2026-11-23 (sat-waimea.json); sat-waimea-sea.png cuts the swell line to the sea.
+     It opens on the Hawaiian islands and falls onto the North Shore (operator, 2026-12-04: always start zoomed out).
+     -> one brand-blue swell line rolls in from the north-west onto Waimea Bay (schematic, not a wave model)
+     -> the camera pushes through the pin into the live Waimea Bay spot page (spot-waimea-bay-full.png, dark,
+     2026-12-03), which resolves one piece at a time: the period column (15s -> 18s), then the Size / Period / Wind bars
+     -> "Winter's on" above the app over big clean surf (Pixabay 1306), Rosa particles in the blank space, rosa.surf.
+     Every frame is a pure function of t: window.__film.seek(t). -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.abs { position: absolute; left: 0; top: 0; }
+.foot { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; }
+.foot video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.foot .shade { position: absolute; inset: 0; }
+#mapWrap { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: #04103f; }
+#mapVig { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 75% at 50% 55%, rgba(0,0,0,0) 55%, rgba(0,0,8,.55) 100%), linear-gradient(180deg, rgba(0,4,20,.55) 0, rgba(0,4,20,0) 34%); }
+#app { position: absolute; overflow: hidden; background: #000; }
+#app img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+#app .layer { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+#app .layer img { transform: none; }
+#veil { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; background: #000; }
+.piece { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; }
+#climb { position: absolute; left: 0; top: 0; overflow: visible; }
+.ttl { position: absolute; left: 65px; width: 950px; text-align: center; font-weight: 820; letter-spacing: -.04em; line-height: 1.18; padding-bottom: .14em; }
+.ttl .w { display: inline-block; white-space: nowrap; }
+.chip { position: absolute; white-space: nowrap; background: #032afa; color: #fff; font-size: 46px; font-weight: 720; letter-spacing: -.01em; line-height: 1.2; padding: 14px 40px 16px; border-radius: 999px; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+#cta { position: absolute; display: flex; align-items: center; gap: 22px; background: #032afa; color: #fff; font-size: 58px; font-weight: 800; letter-spacing: -.01em; padding: 20px 56px 22px 30px; border-radius: 999px; }
+#cta img { width: 84px; height: 84px; }
+#pt { pointer-events: none; }
+#iris { position: absolute; border-radius: 50%; border: 9px solid #11b7f2; box-shadow: 0 0 46px rgba(17,183,242,.9), inset 0 0 36px rgba(17,183,242,.55); pointer-events: none; z-index: 4; }
+</style></head><body>
+<div id="stage">
+  <div id="fZ" class="foot"><video id="vZ" src="1306-145340152_medium.mp4" muted preload="auto" style="object-position: 46% 50%"></video><div class="shade" id="zShade"></div></div>
+  <canvas id="pt" class="abs" width="1080" height="1920"></canvas>
+  <div id="mapWrap">
+    <svg id="msvg" width="1080" height="1920" viewBox="0 0 1080 1920" style="position:absolute;left:0;top:0">
+      <defs>
+        <!-- sea = the satellite picture's own water (near infrared, sat-waimea-sea.png) -->
+        <mask id="seaM" maskUnits="userSpaceOnUse" x="-400" y="0" width="2000" height="2600">
+          <image href="sat-waimea-sea.png" x="-344.93" y="336.07" width="1857.85" height="1857.85" preserveAspectRatio="none"/>
+        </mask>
+        <!-- the app's own spot pins (dark capture), each cut out on its circle -->
+        <mask id="pinM" maskUnits="userSpaceOnUse" x="0" y="0" width="1170" height="2532">
+          <circle cx="908" cy="938" r="52" fill="#fff"/><circle cx="669" cy="1110" r="52" fill="#fff"/>
+          <circle cx="612" cy="1186" r="52" fill="#fff"/><circle cx="512" cy="1341" r="52" fill="#fff"/>
+          <circle cx="398" cy="1464" r="52" fill="#fff"/><circle cx="203" cy="1533" r="52" fill="#fff"/>
+        </mask>
+        <radialGradient id="seaG" gradientUnits="userSpaceOnUse" cx="230" cy="520" r="1500">
+          <stop offset="0" stop-color="#1d6fe0"/><stop offset=".45" stop-color="#0b36b8"/><stop offset="1" stop-color="#041460"/>
+        </radialGradient>
+        <linearGradient id="crestG" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#bfeeff" stop-opacity="0"/><stop offset=".22" stop-color="#e9f8ff" stop-opacity="1"/>
+          <stop offset=".78" stop-color="#e9f8ff" stop-opacity="1"/><stop offset="1" stop-color="#bfeeff" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="glowG" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#11b7f2" stop-opacity="0"/><stop offset=".2" stop-color="#11b7f2" stop-opacity="1"/>
+          <stop offset=".8" stop-color="#11b7f2" stop-opacity="1"/><stop offset="1" stop-color="#11b7f2" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <g id="cam">
+        <image id="lCountry" href="country.jpg" preserveAspectRatio="none"/>
+        <image id="lOahu" href="sat-oahu.jpg" preserveAspectRatio="none"/>
+        <image id="lNear" href="sat-waimea.jpg" x="-344.93" y="336.07" width="1857.85" height="1857.85" preserveAspectRatio="none"/>
+        <g mask="url(#seaM)">
+          <path id="wake" fill="none" stroke="url(#glowG)" stroke-linecap="round"/>
+          <path id="glow" fill="none" stroke="url(#glowG)" stroke-linecap="round"/>
+          <path id="crest" fill="none" stroke="url(#crestG)" stroke-linecap="round"/>
+        </g>
+        <g id="rings"></g>
+        <g id="pin">
+          <circle id="pinHalo" cx="584" cy="1265" r="40" fill="#11b7f2" opacity=".25"/>
+          <circle cx="584" cy="1265" r="24" fill="#11b7f2" stroke="#fff" stroke-width="6"/>
+        </g>
+      </g>
+    </svg>
+    <div id="mapVig"></div>
+  </div>
+  <div id="fA" class="foot"><video id="vA" src="13772-251867974_large.mp4" muted preload="auto" style="object-position: 40% 50%"></video><div class="shade" style="background:linear-gradient(180deg, rgba(0,10,30,.45) 0, rgba(0,10,30,0) 40%)"></div></div>
+  <div id="app">
+    <img id="pg" src="spot-waimea-bay-full.png">
+    <div id="veil"></div>
+    <div id="pieces"></div>
+    <svg id="climb" width="1170" height="2532" viewBox="0 0 1170 2532"></svg>
+  </div>
+  <div id="iris"></div>
+  <div id="hook" class="ttl" style="font-size:104px">Flat all summer.</div>
+  <div id="hook2" class="ttl" style="font-size:118px">Then winter.</div>
+  <div id="nw" class="chip">↘ NW swell</div>
+  <div id="wb" class="chip">Waimea Bay</div>
+  <div id="per" class="chip">Period</div>
+  <div id="bars" class="chip">Size · Period · Wind</div>
+  <div id="end" class="ttl" style="font-size:132px">Winter’s on</div>
+  <div id="cta"><img src="rosa-icon.svg">rosa.surf</div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  inOut: (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+  out3: (k) => 1 - Math.pow(1 - k, 3),
+  outExpo: (k) => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k)),
+  in3: (k) => k * k * k,
+  quint: (k) => (k < .5 ? 16 * k ** 5 : 1 - Math.pow(-2 * k + 2, 5) / 2),
+  outBack: (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2),
+};
+function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+const box = (e, x, y, w, h, r = 0) => Object.assign(e.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+
+/* ---- titles: word reveal, nothing clipped (descenders stay whole) ---- */
+function words(e) {
+  e.innerHTML = e.innerHTML.split(/<br\s*\/?>/i).map((l) => l.trim().split(" ").map((w) => `<span class="w">${w}</span>`).join(" ")).join("<br>");
+  return [...e.querySelectorAll(".w")];
+}
+const hookW = words($("hook")), hook2W = words($("hook2")), endW = words($("end"));
+function reveal(ws, t, t0, t1 = 1e9, st = .09) {
+  let any = 0;
+  ws.forEach((w, i) => {
+    const k = E.outExpo(seg(t, t0 + i * st, t0 + i * st + .8)) * (1 - E.in3(seg(t, t1 - .35, t1)));
+    any = Math.max(any, k);
+    w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 56}px) scale(${lerp(.94, 1, k)})`;
+    w.style.filter = k < .999 ? `blur(${(1 - k) * 12}px)` : "none";
+  });
+  return any;
+}
+function pop(e, t, a, z = 1e9, dy = 30) {
+  const k = E.outExpo(seg(t, a, a + .6)) * (1 - E.in3(seg(t, z - .3, z)));
+  vis(e, k > .002); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * dy}px) scale(${lerp(.85, 1, E.outBack(clamp(k)))})`;
+  return k;
+}
+
+/* ---- the map camera (map px of the 1170 x 2532 captures): s = screen px per map px, (x, y) = map point at the frame's centre ---- */
+const PIN = { x: 584, y: 1265 };                       // Waimea Bay: the phone's location in the capture = the spot's coordinate
+const M0 = { s: 1.52, x: 780, y: 1012 }, M1 = { s: 1.64, x: 650, y: 1000 };   // both windows stay inside the clean map (y 310-1650)
+const GLIDE = [4.3, 8.05], PUSH = [8.05, 9.05];
+function camNear(t) {
+  const g = E.inOut(seg(t, GLIDE[0] - .6, GLIDE[1]));
+  const c = { s: Math.exp(lerp(Math.log(M0.s), Math.log(M1.s), g)), x: lerp(M0.x, M1.x, g), y: lerp(M0.y, M1.y, g) };
+  const p = seg(t, PUSH[0], PUSH[1]);
+  if (p <= 0) return c;
+  const k = E.in3(p) * .55 + E.inOut(p) * .45;                 // accelerates into the pin
+  const s = Math.exp(lerp(Math.log(c.s), Math.log(14), k));
+  const dx = (PIN.x - c.x) * c.s * (1 - E.inOut(p)), dy = (PIN.y - c.y) * c.s * (1 - E.inOut(p));
+  return { s, x: PIN.x - dx / s, y: PIN.y - dy / s };
+}
+/* ---- the intro: the Hawaiian islands from space, then the fall onto the North Shore (operator: always open zoomed out) ---- */
+const RE = 6378137, KM = 2 * Math.PI * RE / 1572864, LAT = 21.6396, LON = -158.0637;   // KM: mercator m per map px (app map, zoom 10 at 3x)
+const merc = (lat, lon) => [RE * lon * Math.PI / 180, RE * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+const [MX, MY] = merc(LAT, LON);
+const ll = (lat, lon) => { const [x, y] = merc(lat, lon); return [PIN.x + (x - MX) / KM, PIN.y - (y - MY) / KM]; };
+const satBox = (km) => { const w = km * 1000 / Math.cos(LAT * Math.PI / 180) / KM; return { x: PIN.x - w / 2, y: PIN.y - w / 2, w, h: w }; };
+const [cx0, cy0] = ll(27.5, -163), [cx1, cy1] = ll(14, -152.5);
+const LAYERS = [["lCountry", { x: cx0, y: cy0, w: cx1 - cx0, h: cy1 - cy0 }], ["lOahu", satBox(140)], ["lNear", satBox(44)]];
+LAYERS.forEach(([id, b]) => { const e = $(id); e.setAttribute("x", b.x); e.setAttribute("y", b.y); e.setAttribute("width", b.w); e.setAttribute("height", b.h); });
+const [ix, iy] = ll(20.6, -157.6), ISL = { s: .05, x: ix, y: iy }, FALL = [4.8, 6.2];
+function cam(t) {
+  const c1 = camNear(t), k = E.inOut(seg(t, ...FALL));
+  if (k >= 1) return c1;
+  const s = Math.exp(lerp(Math.log(ISL.s), Math.log(c1.s), k));
+  // the pin's place on screen moves evenly while the scale falls by a factor of 30
+  const [p0x, p0y] = toS(ISL, PIN.x, PIN.y), [p1x, p1y] = toS(c1, PIN.x, PIN.y);
+  return { s, x: PIN.x - (lerp(p0x, p1x, k) - 540) / s, y: PIN.y - (lerp(p0y, p1y, k) - 960) / s };
+}
+// a picture shows only once it covers the whole frame (fading in over its first 70 px of margin), so no edge shows
+function placeSat(c) {
+  LAYERS.forEach(([id, b], i) => {
+    const m = c.s * Math.min(c.x - 540 / c.s - b.x, b.x + b.w - c.x - 540 / c.s, c.y - 960 / c.s - b.y, b.y + b.h - c.y - 960 / c.s);
+    $(id).setAttribute("opacity", i === 0 ? 1 : clamp(m / 70));
+  });
+}
+const toS = (c, x, y) => [540 + (x - c.x) * c.s, 960 + (y - c.y) * c.s];
+
+/* ---- the swell line: crest across the NW->SE track, arriving on the pin ---- */
+const U = [Math.SQRT1_2, Math.SQRT1_2], V = [Math.SQRT1_2, -Math.SQRT1_2];   // travel (to the SE) and along the crest
+const HIT = 7.7, D0 = 1250;
+function crestPath(d, half, bow) {
+  const cx = PIN.x - U[0] * d, cy = PIN.y - U[1] * d;
+  let p = "";
+  for (let i = 0; i <= 40; i++) {
+    const s = (i / 20 - 1), off = -bow * s * s;                 // the ends lag: a crest bowed toward the coast
+    const x = cx + V[0] * s * half + U[0] * off, y = cy + V[1] * s * half + U[1] * off;
+    p += (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+  }
+  return [p, [cx - V[0] * half, cy - V[1] * half], [cx + V[0] * half, cy + V[1] * half]];
+}
+function drawSwell(t) {
+  const on = seg(t, 6.0, 6.4);
+  const k = seg(t, 6.0, HIT);
+  const d = lerp(D0, -40, E.out3(k) * .25 + k * .75);         // eases a little as it shoals
+  const half = 1100, bow = lerp(260, 120, k);
+  const [p, a, b] = crestPath(d, half, bow);
+  const [pw] = crestPath(d + 70, half, bow);
+  for (const id of ["crestG", "glowG"]) { const g = $(id); g.setAttribute("x1", a[0]); g.setAttribute("y1", a[1]); g.setAttribute("x2", b[0]); g.setAttribute("y2", b[1]); }
+  const fade = on * (1 - seg(t, HIT + .2, HIT + 1.0));
+  const cr = $("crest"), gl = $("glow"), wk = $("wake");
+  cr.setAttribute("d", p); gl.setAttribute("d", p); wk.setAttribute("d", pw);
+  cr.setAttribute("stroke-width", 5.5); cr.setAttribute("opacity", fade);
+  gl.setAttribute("stroke-width", 22); gl.setAttribute("opacity", fade * .55);
+  wk.setAttribute("stroke-width", 60); wk.setAttribute("opacity", fade * .16);
+}
+function drawPin(t) {
+  const pk = E.outBack(seg(t, 4.4, 4.9));   // in before the map lands: it covers the capture's own location dot
+  const pin = $("pin");
+  pin.setAttribute("opacity", clamp(pk));
+  pin.setAttribute("transform", `translate(${PIN.x} ${PIN.y}) scale(${Math.max(.001, pk)}) translate(${-PIN.x} ${-PIN.y})`);
+  $("pinHalo").setAttribute("r", 40 + 6 * Math.sin(t * 4));
+  // rings: a slow pulse, then a burst as the swell line lands
+  let h = "";
+  if (pk > .5) for (let r = 0; r < 3; r++) {
+    const q = ((t - 4.4) / 1.8 + r / 3) % 1;
+    h += `<circle cx="${PIN.x}" cy="${PIN.y}" r="${30 + q * 90}" fill="none" stroke="#11b7f2" stroke-width="4" opacity="${(1 - q) * .8}"/>`;
+  }
+  const bq = seg(t, HIT - .05, HIT + 1.1);
+  if (bq > 0 && bq < 1) h += `<circle cx="${PIN.x}" cy="${PIN.y}" r="${30 + E.out3(bq) * 260}" fill="none" stroke="#e9f8ff" stroke-width="${7 * (1 - bq) + 1}" opacity="${1 - bq}"/>`;
+  $("rings").innerHTML = h;
+}
+
+/* ---- Rosa particles (rosa/web particles.ts via engines/remotion/src/higgs/Particles.tsx), on a canvas ---- */
+const pt = $("pt").getContext("2d");
+const PS = 2.5, PAL = ["125,185,240", "94,205,205"];
+function particles(t, o, band = 1920, alpha = .5, dens = 1.8) {
+  pt.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  const w = 1080, n = Math.round(((w / PS) * (band / PS)) / 11000 * dens);
+  pt.save(); pt.globalCompositeOperation = "screen";
+  for (let i = 0; i < n; i++) {
+    const life = 4 * (.8 + .4 * hash(`sl${i}`)), off = hash(`so${i}`) * 4, k = Math.floor((t + off) / life), age = t + off - k * life;
+    const r = (s) => hash(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PS;
+    const vy = (.24 + depth * 1.4) * 60 * PS, vx = (r("v") - .5) * (.05 + depth * .28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PS;
+    const x = r("x") * w + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = 1920 + 75 - r("y") * band * .75 - vy * age;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fin = Math.min(1, (1920 - y) / (80 * PS)), fout = Math.min(1, Math.max(0, y - (1920 - band)) / 420);
+    const a = clamp((.22 + depth * .7) * alpha * fin * fout * tw * env) * o;
+    if (a < .003) continue;
+    const c = PAL[Math.floor(r("c") * PAL.length)], R = rad * (depth < .45 ? 2.2 : 1.3);
+    const g = pt.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(.45, `rgba(${c},${a * .8})`); g.addColorStop(1, `rgba(${c},0)`);
+    pt.fillStyle = g; pt.fillRect(x - R, y - R, 2 * R, 2 * R);
+  }
+  pt.restore();
+}
+
+/* ---- footage, seeked per frame ---- */
+const vA = $("vA"), vZ = $("vZ");
+const loaded = (v) => new Promise((r) => (v.readyState >= 2 ? r() : v.addEventListener("loadeddata", r, { once: true })));
+const seekV = async (v, time) => {
+  await loaded(v);
+  time = clamp(time, 0, v.duration - .05);
+  if (Math.abs(v.currentTime - time) < .002) return;
+  await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = time; setTimeout(r, 3000); });
+};
+
+/* ---- the spot page (1170 x 2532 capture) and the pieces it resolves into ---- */
+const PG = { w: 1170, h: 2532 };
+// rects on the capture, px: [x0, y0, x1, y1]
+const R = {
+  head: [455, 1370, 640, 1440],                                          // SWELL column head
+  p1: [462, 1466, 640, 1660], p2: [462, 1681, 640, 1875], p3: [462, 1896, 640, 2090], p4: [462, 2110, 640, 2290],
+  card: [48, 668, 1122, 1099],
+  epic: [92, 712, 248, 786], sizeL: [520, 718, 660, 766], perL: [520, 790, 680, 838], windL: [520, 862, 660, 910],
+  sizeB: [728, 728, 952, 755], perB: [728, 800, 952, 827], windB: [728, 872, 952, 899],
+};
+const pieces = {};
+for (const k of Object.keys(R)) {
+  const d = document.createElement("div"); d.className = "piece";
+  const [x0, y0, x1, y1] = R[k];
+  d.style.clipPath = `inset(${y0}px ${PG.w - x1}px ${PG.h - y1}px ${x0}px)`;
+  d.style.transformOrigin = `${(x0 + x1) / 2}px ${(y0 + y1) / 2}px`;
+  d.innerHTML = '<img src="spot-waimea-bay-full.png" style="position:absolute;left:0;top:0;width:1170px;height:2532px">';
+  $("pieces").appendChild(d); pieces[k] = d;
+}
+// the card's panel sits under its labels and bars
+$("pieces").prepend(pieces.card);
+function piece(k, t, a, dur = .55, wipe = false) {
+  const e = pieces[k], q = E.outExpo(seg(t, a, a + dur));
+  e.style.visibility = q > .001 ? "visible" : "hidden";
+  const [x0, y0, x1, y1] = R[k];
+  if (wipe) {
+    const w = (x1 - x0) * (1 - E.inOut(seg(t, a, a + .7)));
+    e.style.clipPath = `inset(${y0}px ${PG.w - x1 + w}px ${PG.h - y1}px ${x0}px)`;
+    e.style.opacity = q > .001 ? 1 : 0;
+  } else {
+    e.style.opacity = q;
+    e.style.transform = `scale(${lerp(1.18, 1, q)})`;
+    e.style.filter = q < .999 ? `blur(${(1 - q) * 8}px)` : "none";
+  }
+  return q;
+}
+// views: page scale k and the page point at the frame's top-left
+// operator (w49-02): never half a screen; every view is the app's full width, only scrolled
+const VP = { k: 1080 / 1170, ox: 0, oy: 452 };        // the hourly table: the page scrolled to its bottom
+const VB = { k: 1080 / 1170, ox: 0, oy: 0 };          // the Size / Period / Wind card: scrolled to the top
+const VF = { k: 1080 / 1170, ox: 0, oy: 0 };          // the whole screen
+const lv = (a, b, q) => ({ k: Math.exp(lerp(Math.log(a.k), Math.log(b.k), q)), ox: lerp(a.ox, b.ox, q), oy: lerp(a.oy, b.oy, q) });
+
+async function seek(t) {
+  /* shot 1: the calm sea, surfers sitting; slowed; the map glides up over it */
+  const glide = E.quint(seg(t, 4.25, 5.25));
+  vis($("fA"), t < 5.3);
+  $("fA").style.transform = `translateY(${-glide * 520}px)`;
+  vA.style.transform = `scale(${lerp(1.12, 1.0, seg(t, 0, 5.3))})`;
+  vA.style.filter = `brightness(${lerp(1.08, .45, glide)}) saturate(1.05)`;
+
+  /* shot 2: the map */
+  const c = cam(t);
+  const mapOn = t >= 4.2 && t < 9.2;
+  vis($("mapWrap"), mapOn);
+  if (mapOn) {
+    $("mapWrap").style.transform = `translateY(${(1 - glide) * 1920}px)`;
+    $("mapWrap").style.zIndex = 2;
+    $("cam").setAttribute("transform", `translate(${540 - c.x * c.s} ${960 - c.y * c.s}) scale(${c.s})`);
+    const c2 = cam(t + 1 / 30), v = Math.abs(Math.log(c2.s / c.s)) * 30;   // zoom speed -> motion blur
+    $("msvg").style.filter = v > .15 ? `blur(${Math.min(9, v * 2)}px)` : "none";
+    placeSat(c); drawSwell(t); drawPin(t);
+    $("mapVig").style.opacity = 1 - seg(t, PUSH[0], PUSH[0] + .5);
+  }
+  $("fA").style.zIndex = 1;
+
+  /* titles over the first two shots */
+  vis($("hook"), t < 4.6);
+  $("hook").style.top = TOP + 60 + "px"; $("hook").style.textShadow = "0 6px 40px rgba(0,0,0,.5)";
+  reveal(hookW, t, .12, 4.55, .12);
+  vis($("hook2"), t > 4.3 && t < 7.1);
+  $("hook2").style.top = TOP + 50 + "px"; $("hook2").style.textShadow = "0 6px 40px rgba(0,0,20,.6)";
+  reveal(hook2W, t, 4.75, 7.05, .14);
+  // NW chip rides the crest's middle, kept in the safe box
+  const nk = pop($("nw"), t, 6.2, 7.35);
+  if (nk > 0) {
+    const dd = lerp(D0, -40, E.out3(seg(t, 6.0, HIT)) * .25 + seg(t, 6.0, HIT) * .75);
+    const [sx, sy] = toS(c, PIN.x - U[0] * dd, PIN.y - U[1] * dd);
+    Object.assign($("nw").style, { left: clamp(sx - 360, 65, 1015 - $("nw").offsetWidth) + "px", top: clamp(sy - 170, TOP + 220, 1248 - 90) + "px" });
+  }
+  const wk = pop($("wb"), t, 7.0, 8.15);
+  // over the water, up and left of the pin, clear of the app's own pins
+  if (wk > 0) { const [px, py] = toS(c, PIN.x, PIN.y); Object.assign($("wb").style, { left: clamp(px - $("wb").offsetWidth - 40, 65, 1015 - $("wb").offsetWidth) + "px", top: Math.min(py - 250, 1248 - 90) + "px" }); }
+
+  /* shot 3: through the pin into the spot page, which resolves piece by piece */
+  const app = $("app"), img = $("pg");
+  const appOn = t >= 8.55;
+  vis(app, appOn); vis($("iris"), false); vis($("per"), false); vis($("bars"), false);
+  app.style.zIndex = 3;
+  if (appOn) {
+    const toB = E.inOut(seg(t, 10.95, 11.9)), toF = E.inOut(seg(t, 12.75, 13.5));
+    let v = lv(lv(VP, VB, toB), VF, toF);
+    const open = E.inOut(seg(t, 8.55, 9.2));
+    v = { k: v.k * lerp(1.25, 1, E.out3(seg(t, 8.55, 9.6))), ox: v.ox, oy: v.oy };
+    // keep the period column centred while the page settles in
+    if (toB === 0) { const cxp = 551, cyp = 1878; v.ox = cxp - (cxp - VP.ox) * VP.k / v.k; v.oy = cyp - (cyp - VP.oy) * VP.k / v.k; }
+    // closing: the page pulls back into a card under the title
+    const cl = E.inOut(seg(t, 13.45, 14.35));
+    let L = 0, T = 0, W = 1080, H = 1920, Rr = 0;
+    if (cl > 0) {
+      W = lerp(1080, 780, cl); L = (1080 - W) / 2; T = lerp(0, 790, cl); H = 1920 - T + 60; Rr = lerp(0, 58, cl);
+      v = { k: lerp(v.k, W / PG.w, cl), ox: lerp(v.ox, 0, cl), oy: lerp(v.oy, 0, cl) };
+    }
+    box(app, L, T, W, H, Rr);
+    const tf = `scale(${v.k}) translate(${-v.ox}px, ${-v.oy}px)`;
+    for (const e of [img, $("veil"), $("pieces"), $("climb")]) { e.style.transformOrigin = "0 0"; e.style.transform = tf; }
+    $("pieces").style.position = "absolute"; $("pieces").style.left = 0; $("pieces").style.top = 0; $("pieces").style.width = "1170px"; $("pieces").style.height = "2532px";
+    app.style.boxShadow = cl > 0 ? `0 0 0 3px rgba(245,240,232,${.16 * cl}), 0 50px 140px rgba(3,42,250,${.5 * cl})` : "none";
+    // circular reveal out of the pin (the pin sits at the frame's centre by now)
+    const [px, py] = toS(c, PIN.x, PIN.y);
+    const rad = 27 * c.s + 2300 * E.in3(open) + 400 * open;
+    app.style.clipPath = open < 1 ? `circle(${rad}px at ${px - L}px ${py - T}px)` : "none";
+    // a brand-blue iris rides the opening's edge
+    vis($("iris"), open < 1);
+    if (open < 1) { box($("iris"), px - rad - 4, py - rad - 4, 2 * rad + 8, 2 * rad + 8, rad + 4); $("iris").style.borderRadius = "50%"; $("iris").style.opacity = 1 - seg(open, .55, 1); }
+    // the veil: everything waits in the dark, then the page comes up whole
+    $("veil").style.opacity = .86 * (1 - E.inOut(seg(t, 12.6, 13.3)));
+    piece("head", t, 8.95);
+    piece("p1", t, 9.15); piece("p2", t, 9.6); piece("p3", t, 10.1); piece("p4", t, 10.45);
+    piece("card", t, 11.45, .6);
+    piece("epic", t, 11.6); piece("sizeL", t, 11.7); piece("perL", t, 12.0); piece("windL", t, 12.3);
+    piece("sizeB", t, 11.75, .7, true); piece("perB", t, 12.05, .7, true); piece("windB", t, 12.35, .7, true);
+    // the period climbing: a brand-blue rail down the column, row to row, brightening as it goes
+    const ck = E.inOut(seg(t, 9.2, 10.75)), cf = 1 - seg(t, 12.6, 13.1);
+    let h = "";
+    if (ck > 0 && cf > 0) {
+      h += `<g opacity="${cf}">`;
+      const x = 440, y0 = 1500, y1 = lerp(y0, 2250, ck);
+      h += `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="#11b7f2" stroke-width="16" stroke-linecap="round" opacity=".35"/>`;
+      h += `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="#11b7f2" stroke-width="7" stroke-linecap="round"/>`;
+      h += `<circle cx="${x}" cy="${y1}" r="15" fill="#e9f8ff" stroke="#11b7f2" stroke-width="6"/>`;
+      // the 18s cells get a frame as the rail reaches them
+      for (const [k, at] of [["p3", 10.1], ["p4", 10.45]]) {
+        const q = E.outExpo(seg(t, at, at + .5));
+        if (q > 0) { const [x0, y0r, x1, y1r] = R[k]; h += `<rect x="${x0 + 10}" y="${y0r + 14}" width="${x1 - x0 - 10}" height="${y1r - y0r - 28}" rx="28" fill="none" stroke="#11b7f2" stroke-width="6" opacity="${q}"/>`; }
+      }
+      h += "</g>";
+    }
+    // the period bar glows once it has drawn
+    const gq = E.outExpo(seg(t, 12.5, 12.9)) * (1 - seg(t, 13.2, 13.6));
+    if (gq > 0) { const [x0, y0r, x1, y1r] = R.perB; h += `<rect x="${x0 - 14}" y="${y0r - 14}" width="${x1 - x0 + 28}" height="${y1r - y0r + 28}" rx="27" fill="none" stroke="#11b7f2" stroke-width="5" opacity="${gq}"/>`; }
+    $("climb").innerHTML = h;
+    // chips ride the page
+    const toScr = (x, y) => [L + (x - v.ox) * v.k, T + (y - v.oy) * v.k];
+    const kp = pop($("per"), t, 9.0, 10.95);
+    if (kp > 0) { const [sx, sy] = toScr(551, 1370); Object.assign($("per").style, { left: clamp(sx - $("per").offsetWidth / 2 + 30, 65, 1015 - $("per").offsetWidth) + "px", top: clamp(sy - 120, TOP, 1248 - 90) + "px" }); }
+    const kb = pop($("bars"), t, 11.6, 12.95);
+    // in the gap over the card's top edge: under it, "Today · Dec 3" was half covered
+    if (kb > 0) { const [sx, sy] = toScr(585, 668); Object.assign($("bars").style, { left: clamp(sx - $("bars").offsetWidth / 2, 65, 1015 - $("bars").offsetWidth) + "px", top: clamp(sy - 72, TOP, 1248 - 90) + "px" }); }
+  }
+
+  /* closing: big clean winter surf, particles in the blank space, the title, rosa.surf */
+  const zOn = t >= 13.3;
+  vis($("fZ"), zOn); vis($("pt"), zOn);
+  $("fZ").style.zIndex = 0; $("pt").style.zIndex = 1;
+  if (zOn) {
+    const zk = seg(t, 13.3, 14.3);
+    vZ.style.transform = `scale(${lerp(1.18, 1.06, E.out3(seg(t, 13.3, 20)))})`;
+    vZ.style.filter = `brightness(${lerp(.4, .82, zk)}) saturate(1.05) contrast(1.04)`;
+    $("zShade").style.background = "linear-gradient(180deg, rgba(0,6,30,.62) 0, rgba(0,6,30,.25) 700px, rgba(0,6,30,0) 1000px)";
+  }
+  particles(t, seg(t, 13.6, 14.6), 1920, .95, 3.0);
+  vis($("end"), t >= 14.0);
+  $("end").style.top = TOP + 40 + "px"; $("end").style.textShadow = "0 6px 40px rgba(0,0,30,.55)";
+  reveal(endW, t, 14.05, 1e9, .14);
+  const kk = pop($("cta"), t, 14.8);
+  Object.assign($("cta").style, { left: (1080 - $("cta").offsetWidth) / 2 + "px", top: TOP + 240 + "px" });
+  if (kk > 0) { const g = 30 + 10 * Math.sin(t * 2.6); $("cta").style.boxShadow = `0 0 ${g}px #032afaaa, 0 0 ${g * 2.4}px #032afa55`; }
+  for (const id of ["hook", "hook2", "nw", "wb", "per", "bars", "end", "cta"]) $(id).style.zIndex = 5;
+
+  // footage frames last (the only async part)
+  await Promise.all([seekV(vA, clamp(t, 0, 5.3) * .4), seekV(vZ, .3 + clamp(t - 13.3, 0, 6.8))]);
+}
+
+let ready = null;
+window.__film = { seek: async (t) => {
+  ready = ready || Promise.all([document.fonts.load("800 100px Inter"), document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {})), loaded(vA), loaded(vZ)]);
+  await ready; await seek(t);
+} };
+</script>
+</body></html>

@@ -1,0 +1,25 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "Needs a complete redo to the voiceover, the current beginning has some weird metallic noise that needs cleaning up. Review your work before you give it back. \r\nAlso stop using the same old tracks, find new ones. You have instagram.\r\nAlso make sure the titles dont get cut off. The current G & P are cutoff (right point, beginners, etc.)",
+ "rounds": [
+  {
+   "notes": "Needs a complete redo to the voiceover, the current beginning has some weird metallic noise that needs cleaning up. Review your work before you give it back. \r\nAlso stop using the same old tracks, find new ones. You have instagram.\r\nAlso make sure the titles dont get cut off. The current G & P are cutoff (right point, beginners, etc.)",
+   "at": "2026-11-25T14:11:18+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "All three notes are done and checked against stills and the audio. Nothing was rendered or committed.\n\n- **Voice-over:** the old take had 2.26 s of metallic buzz before the first word. I rewrote the script in `meta.json` and recorded a new `vo.wav`. The new take starts speaking at 0.0 s and the transcript matches the script. Re-recording the same script gives an identical file, so the pipeline's own re-record will match it.\n- **Noise check:** `tools/vo_check.py` now rejects any take with more than 0.3 s of non-speech before the first word, so the pipeline generates a fresh take instead. Approved takes all start at 0.0 s. Three other slots have the same leading junk and would now fail the check: w47-02 (1.62 s), w49-07 (1.17 s), w49-11 (3.38 s).\n- **Timing:** `film/spec.js` subtitles and beat times now follow the new take. The film is 20.95 s instead of 21.75 s (`spec.js`, `film.json`).\n- **Music:** switched to \"Coastline\" by LAVLO, a tropical house instrumental I found through Instagram search that no Rosa post has used. It's set in `meta.json` and saved locally as `ig-track.m4a`. I picked it by loudness and a check for vocals, not by listening, so give it a listen when you review the cut.\n- **Titles:** the title mask in `film/index.html` now leaves room for the tails of g and p (\"right point\", \"beginners\").\n- **Chips:** the season card no longer runs \"Beginner\" into \"Nov-Mar\"; each chip is now as wide as its word.",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-11-25T14:41:02+00:00",
+ "vo_before": "One wave here can run three hundred metres. Imsouane Bay. A right-hand point for total beginners and longboarders. It wraps around the point, into the bay. No long paddle. You hop off a few rocks by the village. Peak season is November to March. I check it on Rosa. It's free.",
+ "verdicts": {
+  "reel": "VERDICT: PASS (worst band 0.19x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: PASS (worst band 0.20x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

@@ -1,0 +1,54 @@
+{
+  "slot_id": "2026-w49-11",
+  "title": "Serangan, explained",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, spot explained. Satellite view of Bali from high up, then the camera dives to Serangan Island and its reef. The island, its old name, who the reef suits and the season. A surfer's voice tells it; the closing card has the glowing button.",
+  "hook_formula": "This surf spot sits on its own island",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Fields Of Gold (Goldenrod), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-11/film",
+    "source": "clients/rosa/posts/2026-w49-11/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-groove-620328.mp3"
+  },
+  "track": "ig:2055735955041896",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-11",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "This surf spot sits on its own island. Serangan. Joined to Bali by a causeway. It used to be called Turtle Island. The reef has peaks, lefts and rights. For intermediates, not first-timers. November to April is the time. I check it on Rosa. It's free.",
+  "voiceover_voice": "dia:seed5",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/11-serangan.yaml",
+  "scheduled_at": "2026-12-05T06:30:00+00:00",
+  "voiceover": {
+    "script": "This surf spot sits on its own island. Serangan. Joined to Bali by a causeway. It used to be called Turtle Island. The reef has peaks, lefts and rights. For intermediates, not first-timers. November to April is the time. I check it on Rosa. It's free.",
+    "voice": "dia:seed5",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "dia-1.6b (Nari Labs, Apache-2.0), local GPU"
+  },
+  "forecast_generated_at": "2026-11-25T08:26:49+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026",
+  "duration_s": 21.72,
+  "audio_configuration": {
+    "audio_id": "2055735955041896",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Fields Of Gold",
+    "artist": "Goldenrod",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/598691518_10107426289548078_5110106191662167321_n.jpg?stp=c0.0.1098.1098a_dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=3lmR8VS5IVQQ7kNvwHTEJNn&_nc_oc=AdpFti1Of_-b3IYLqeZaQVpadHAMW21N6qe2d-5Z-UXlp0WWHxI0rI5-2ydwi7akfRc&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=HK_y2040RyU1jVXPKCYy5w&oh=00_AQQWz_MODAo0Rimcsw5JMPQjUGqvhaVPy1qkZNWuIOBJmA&oe=6B0DEB94",
+    "duration": 79.2,
+    "link": null,
+    "preview_of": "ig:2055735955041896"
+  }
+}

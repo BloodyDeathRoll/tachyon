@@ -97,3 +97,34 @@ tracks:
   licence: Pixabay Content License
   start: 16.0
   lufs: -10.6
+- id: futurism
+  title: Futurism (Cinematic Hybrid Electronic)
+  artist: kaazoom
+  mood: cinematic electronic
+  source: file
+  file: futurism-cinematic-hybrid-electronic-514128.mp3
+  page: https://pixabay.com/music/electronic-futurism-cinematic-hybrid-electronic-514128/
+  licence: Pixabay Content License
+  start: 59.0
+  lufs: -10.0
+- id: surf-rock-alex-morgan
+  title: Surf Rock
+  artist: alex-morgan
+  mood: surf rock
+  source: file
+  file: surf-rock-591326.mp3
+  page: https://pixabay.com/music/rock-surf-rock-591326/
+  licence: Pixabay Content License
+  start: 0.0
+  lufs: -10.7
+- id: tropical-house-paradise
+  title: Tropical House Paradise
+  artist: sunset-house-grooves
+  mood: tropical house
+  sunny: null
+  source: file
+  file: tropical-house-paradise-538758.mp3
+  page: https://pixabay.com/music/soft-house-tropical-house-paradise-538758/
+  licence: Pixabay Content License
+  start: 1.0
+  lufs: -9.3

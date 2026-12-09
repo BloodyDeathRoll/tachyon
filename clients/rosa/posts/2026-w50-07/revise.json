@@ -1,0 +1,20 @@
+{
+ "state": "failed",
+ "step": "finishing",
+ "notes": "Nice. Use a satellite map instead of a graphical one. Start zoomed out to show the mediterranean, then zoom into the area. And use a unique track we havent used before",
+ "rounds": [
+  {
+   "notes": "Nice. Use a satellite map instead of a graphical one. Start zoomed out to show the mediterranean, then zoom into the area. And use a unique track we havent used before",
+   "at": "2026-12-04T10:11:10+00:00"
+  }
+ ],
+ "error": "NEEDS_APPROVAL -> RENDERED is not allowed",
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "I made all three notes. Frames were checked as stills only; nothing was rendered or committed.\n\n- **Satellite map:** the drawn app map is replaced by real satellite pictures (NASA Blue Marble far out, Sentinel-2 close in), with the coast, swell, peel and wind sketch redrawn onto the real Taghazout coastline.\n- **Mediterranean zoom:** the film now opens on the western Mediterranean with a glowing dot on the spot, then zooms down to Anchor Point over the first 3.4s. Everything after it shifts 3.4s later, so the film is now 23.4s (`film.json` and `meta.json` updated).\n- **New track:** \"Surf Rock\" by alex-morgan (`surf-rock-alex-morgan`), which no other post uses. `meta.json` now has its file, track id and audio type.\n- **Safe box:** the \"NW swell\" and \"Easterly wind\" labels now stay inside it.\n- **Satellite credit:** I added the line \"Contains modified Copernicus Sentinel data 2026\" to `meta.json` as `imagery_notice`, the field the earlier satellite posts use.",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-04T19:09:36+00:00",
+ "failed_at": "2026-12-04T19:09:36+00:00",
+ "vo_before": null
+}

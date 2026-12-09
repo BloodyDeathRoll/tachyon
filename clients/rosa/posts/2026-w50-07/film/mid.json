@@ -1,0 +1,17 @@
+{
+ "scene": [
+  "S2C_29RLP_20261025_0_L2A",
+  "S2C_29RMP_20261025_0_L2A",
+  "S2C_29RLQ_20261025_1_L2A",
+  "S2C_29RMQ_20261025_1_L2A",
+  "S2C_29RLQ_20261025_0_L2A",
+  "S2C_29RMQ_20261025_0_L2A"
+ ],
+ "date": "2026-10-25",
+ "lat": 30.5458,
+ "lon": -9.7251,
+ "width_km": 100.0,
+ "px": 2500,
+ "m_per_px": 40.0,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

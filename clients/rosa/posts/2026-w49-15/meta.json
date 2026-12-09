@@ -1,0 +1,37 @@
+{
+  "slot_id": "2026-w49-15",
+  "title": "Recipe for Good",
+  "pillar": "Why this rating",
+  "angle": "A flat recipe card in Rosa's palette fills the whole screen with an empty glass, and three ingredients pour in one per beat: a big scoop of Size, a long pour of Period, then just a small splash of Wind, labelled \"wind can only polish\". The glass fills and tops off with a green Good pill. The pill drops into the real light-theme Carcavelos page (spot-carcavelos-w47.png), shown full screen and whole, with its Size, Period and Wind bars filling exactly like the recipe: Size full, Period nearly full, Wind a short orange stub, still Good. Closing titles \"Size, period, wind.\" and \"Ask Rosa.\" with the logo and rosa.surf, Rosa particles rising in the blank areas, no \"It's free\" line, and no title letter (g, p, y) clipped.",
+  "hook_formula": "The recipe for a Good day",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Surf Rock Summer (BFCMUSIC), baked in",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-15/film",
+    "source": "clients/rosa/posts/2026-w49-15/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-summer-325576.mp3"
+  },
+  "track": "surf-rock-summer",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-15",
+  "plan": "manual",
+  "motion": null,
+  "theme": "light",
+  "voiceover_script": "Okay so here's how Roza rates a day. Size and period, that's the whole base. Wind? Honestly, it can only polish it.",
+  "voiceover_voice": "dia:seed5",
+  "voiceover": {
+    "script": "Okay so here's how Roza rates a day. Size and period, that's the whole base. Wind? Honestly, it can only polish it.",
+    "voice": "dia:seed5",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "dia-1.6b (Nari Labs, Apache-2.0), local GPU"
+  },
+  "duration_s": 18.0
+}

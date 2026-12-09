@@ -251,6 +251,18 @@ test("a PC's own render shows as rendering with no buttons; when it fails there 
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE slot_id = 'pc1'").first()).n, 1);   // nothing queued
 });
 
+test("a video still being made reads In production with no buttons, even when a newer job failed", async () => {
+  await waiting("mk1", { meta: { film: { engine: "html" } }, file: true });
+  const ins = (kind, state) => env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, payload, state, holder, until, created_at, updated_at) VALUES (?, 'rosa', 'mk1', '{}', ?, 'pc-a', ?, 1, 1)")
+    .bind(kind, state, Date.now() + 60_000).run();
+  await ins("produce", "running");
+  await ins("revise", "failed");   // newer, cancelled
+  const page = (await call("GET", "/rosa/v/mk1")).text;
+  assert.match(page, /<span class='tag busy'>In production<\/span>/);
+  assert.doesNotMatch(page, /value=approve|value=retry|class='tag need fail'/);
+  assert.match((await call("GET", "/rosa")).text, /href='\/rosa\/v\/mk1'>(?:(?!<\/a>).)*In production/s);
+});
+
 test("the caption and first comment edit until PUBLISHING, then CAPTION_LOCKED", async () => {
   const r = await call("POST", "/rosa/v/a1/decide", { form: { action: "caption", caption: "new text\r\n\r\nline two " } });
   assert.equal(r.status, 303);
@@ -370,6 +382,11 @@ test("Generate New, the formats and the caption writer are jobs with the argv a 
   assert.match((await call("GET", "/rosa")).text, /<a class=vid data-cls='need' href='\/rosa\/v\/g1'>(?:(?!<\/a>).)*<span class='tag need fail'>Failed<\/span>/s);   // still under Needs approval
   await call("POST", "/rosa/v/g1/decide", { form: { action: "retry" } });
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE kind = 'produce' AND slot_id = 'g1' AND state = 'queued'").first()).n, 1);
+  // a newer revise that failed (or was cancelled) does not hide the produce job still making it
+  await env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, state, payload, created_at, updated_at) VALUES ('revise', 'rosa', 'g1', 'failed', '{}', 1, 1)").run();
+  const busyPage = (await call("GET", "/rosa/v/g1")).text;
+  assert.match(busyPage, /<span class='tag busy'>In production<\/span>/);
+  assert.doesNotMatch(busyPage, /value=approve|value=retry|value=generate/);   // no buttons while it is being made
   await env.DB.prepare("UPDATE jobs SET state = 'done' WHERE slot_id = 'g1'").run();
   await call("POST", "/rosa/v/g1/formats", { form: { r: "4x5" } });
   const f = await env.DB.prepare("SELECT payload FROM jobs WHERE kind = 'formats' AND slot_id = 'g1'").first();

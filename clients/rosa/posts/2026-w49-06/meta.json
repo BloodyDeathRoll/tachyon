@@ -1,0 +1,45 @@
+{
+  "slot_id": "2026-w49-06",
+  "title": "Sunset Beach, the arrival",
+  "pillar": "Product feature",
+  "angle": "Over real surf footage (Pixabay 68121), a flight through the names of real Rosa spots while an odometer counts to Over 5,000 spots to date, and growing; the names collapse into a globe drawn only by the spots (surf spots trace the coastlines), then a dive to Cloudbreak and its card.",
+  "hook_formula": "An odometer counts every spot Rosa forecasts",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Feelings (Giulio Cercato), instagram",
+  "engine": "html (hand-made motion film)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-06/film",
+    "source": "clients/rosa/posts/2026-w49-06/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-summer-617557.mp3"
+  },
+  "track": "ig:1043691433415099",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-06",
+  "plan": "manual",
+  "motion": null,
+  "theme": "dark",
+  "scheduled_at": "2026-12-02T18:30:00+00:00",
+  "duration_s": 24.0,
+  "audio_configuration": {
+    "audio_id": "1043691433415099",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Feelings",
+    "artist": "Giulio Cercato",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/469664734_1119322796867067_2405028789482486743_n.jpg?stp=c159.159.682.682a_dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=m1xQ-iWWOWoQ7kNvwGfXy-h&_nc_oc=AdoT-Xm4eFRm-xE0jWZG4miY9qeUbeGjm_kCi6XKO9p2hLVeXbO9als9jo1SPIBm2iM&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=5QEWbOYRY7zOtnx4dWlOfg&oh=00_AQTCmZyp7vStqOLIYTD3gyJGbfipzlgd1KuosMsME-9QQg&oe=6B0CE0BD",
+    "duration": 138.1,
+    "link": null,
+    "preview_of": "ig:1043691433415099"
+  },
+  "engine_choice": "html",
+  "source": "prompt",
+  "hook": "Sunset Beach, Oahu. Tonight a new swell lands.",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2025"
+}

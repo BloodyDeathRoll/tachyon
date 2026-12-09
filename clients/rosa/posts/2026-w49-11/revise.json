@@ -1,0 +1,34 @@
+{
+ "state": "failed",
+ "step": "editing",
+ "notes": "Previous VoiceOver was better. You jsyt had to remove the flashing not replace the voice",
+ "rounds": [
+  {
+   "notes": "Like before:\r\nvoiceover has a weird background artifact noise. Render it again and check before you send it back to me.\r\nAnd the titles get cut off everytime we have a y,p, g etc.",
+   "at": "2026-11-25T15:53:58+00:00"
+  },
+  {
+   "notes": "Fix the flashing of the screen at the very beginning",
+   "at": "2026-11-26T15:20:16+00:00"
+  },
+  {
+   "notes": "Previous VoiceOver was better. You jsyt had to remove the flashing not replace the voice",
+   "at": "2026-11-26T16:53:49+00:00"
+  }
+ ],
+ "error": "I changed nothing: the voice-over was not replaced in the flash round.\n\n- **Same voice:** `vo.wav` (Nov 25 17:57) is byte-identical to the copy kept in `versions/v3`, the cut you reviewed when you asked for the flash fix. The audio tracks of the old and new `video.mp4` and `video-story.mp4` also match exactly.\n- **Why it wasn't re-recorded:** the flash round left the script in `meta.json` unchanged, so the pipeline didn't record the voice again.\n- **The only other recording** is the one from Nov 25 14:41 (in `versions/v2/video.mp4`), which you rejected for background noise. If that's the one you mean, say so and I'll restore it.",
+ "skip_edit": false,
+ "revoice": false,
+ "changes": null,
+ "kind": null,
+ "no_change": true,
+ "updated_at": "2026-11-26T16:55:28+00:00",
+ "vo_before": "This surf spot sits on its own island. Serangan. Joined to Bali by a causeway. It used to be called Turtle Island. The reef has peaks, lefts and rights. For intermediates, not first-timers. November to April is the time. I check it on Rosa. It's free.",
+ "verdicts": {
+  "reel": "VERDICT: PASS (worst band 0.10x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: PASS (worst band 0.10x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ },
+ "failed_at": "2026-11-26T16:55:28+00:00"
+}

@@ -1,0 +1,30 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "",
+ "rounds": [
+  {
+   "notes": "Change \"The ping before Peahi\" to \"The ping before Peahi, Hawaii\".\r\nNot crazy about the swell incoming notification - find a better graphical way to show it.\r\nAlso find a nicer opening video than low res boogie boards",
+   "at": "2026-12-04T10:11:18+00:00"
+  },
+  {
+   "notes": "",
+   "at": "2026-12-04T14:59:36+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": null,
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-04T15:12:28+00:00",
+ "failed_at": "2026-12-04T14:14:34+00:00",
+ "vo_before": null,
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 1.08x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 1.09x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

@@ -1,0 +1,27 @@
+{
+  "slot_id": "2026-w50-08",
+  "title": "Steamer four updates",
+  "pillar": "Free, and why",
+  "angle": "Huge numbers take over the screen over running cold-water point-break footage: 02:20, 08:20, 14:20, 20:20 roll in one after another, digits ticking into place, each one sweeping a fresh refresh across the frame. With each sweep, Steamer Lane's spot page, full screen in the light theme, updates and the camera moves one step down it: rating, bars, the week. No sign-in, no paywall screen ever appears between the beats. Closing title \"Fresh four times a day\" above the app, particles in the gaps.",
+  "hook_formula": "Steamer Lane, four times a day",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Surf Rock (Abydos_Music), baked in",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-08/film",
+    "source": "clients/rosa/posts/2026-w50-08/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-204622.mp3"
+  },
+  "track": "surf-rock-abydos",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-08",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "light",
+  "duration_s": 22.0
+}

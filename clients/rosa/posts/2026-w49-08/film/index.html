@@ -1,0 +1,232 @@
+<!doctype html>
+<!-- Rosa · Share a spot. A crew chat that cannot decide ("Is it even any good? / Checking Rosa"); one tap
+     on Rosa's share button and the Manu Bay card flies into the thread with the spot's real map
+     (manu-map.jpg: the live map card's satellite tile, rosa.surf/map, Imagery © Esri), flips to its
+     forecast (real, data.js: Manu Bay, Saturday), the crew piles in, an alarm clock rings for the best
+     session over Pixabay wave footage (waves.mp4, from 10 s), and everyone's phone shows the spot's
+     map. The chat is Rosa-styled, no other app's UI. Pure function of t; the <video> seeks per frame. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #eef0fb; }
+body { font-family: Inter, sans-serif; color: #0d1225; position: relative; -webkit-font-smoothing: antialiased; }
+#bg { position: absolute; inset: 0; background: radial-gradient(90% 60% at 30% 20%, #ffffff, #eef0fb 55%, #dfe5fb); }
+#blobs { position: absolute; inset: 0; overflow: hidden; }
+.blob { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .55; }
+#chat { position: absolute; left: 65px; width: 950px; top: 285px; height: 963px; overflow: hidden; -webkit-mask-image: linear-gradient(transparent 140px, #000 175px); mask-image: linear-gradient(transparent 140px, #000 175px); }
+#hdr { position: absolute; left: 65px; width: 950px; top: 285px; height: 130px; display: flex; align-items: center; gap: 26px; z-index: 5;
+  background: rgba(255,255,255,.86); border-radius: 36px; padding: 0 34px; box-shadow: 0 20px 50px rgba(13,18,37,.10); }
+#hdr .av { margin-left: -38px; border: 5px solid #fff; }
+#hdr .av:first-child { margin-left: 0; }
+#hdr .t { font-size: 54px; font-weight: 800; letter-spacing: -.03em; margin-left: 6px; }
+#hdr .s { font-size: 36px; font-weight: 600; color: #6b7085; }
+.av { width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 40px; flex: none; }
+#msgs { position: absolute; left: 0; width: 950px; top: 0; }
+.m { position: absolute; left: 0; width: 950px; display: flex; align-items: flex-end; gap: 18px; }
+.m.me { justify-content: flex-end; }
+.bub { max-width: 690px; padding: 24px 36px 26px; border-radius: 44px; font-size: 54px; font-weight: 600; letter-spacing: -.015em; line-height: 1.15;
+  background: #fff; box-shadow: 0 12px 34px rgba(13,18,37,.10); }
+.bub .who { display: block; font-size: 36px; font-weight: 800; margin-bottom: 4px; }
+.me .bub { background: #032afa; color: #fff; }
+.dots { display: flex; gap: 14px; padding: 34px 40px; }
+.dots i { width: 20px; height: 20px; border-radius: 50%; background: #9aa3b8; display: block; }
+#card { position: absolute; width: 760px; height: 560px; left: 255px; transform-style: preserve-3d; z-index: 8; visibility: hidden; }
+#card .face { position: absolute; inset: 0; border-radius: 40px; overflow: hidden; backface-visibility: hidden; box-shadow: 0 30px 80px rgba(13,18,37,.28); }
+#front { background: #032afa; }
+#front img { display: block; width: 760px; height: 399px; object-fit: cover; }
+#front .meta { padding: 22px 34px; color: #fff; }
+#front .meta b { display: block; font-size: 46px; font-weight: 800; letter-spacing: -.02em; }
+#front .meta span { font-size: 38px; font-weight: 600; opacity: .8; }
+#back { background: #fff; transform: rotateY(180deg); padding: 50px 54px; }
+#back .r1 { display: flex; justify-content: space-between; align-items: center; }
+#back .n { font-size: 70px; font-weight: 800; letter-spacing: -.035em; }
+#back .chip { font-size: 46px; font-weight: 800; color: #fff; padding: 8px 30px 10px; border-radius: 99px; }
+#back .d { font-size: 44px; font-weight: 700; color: #6b7085; margin-top: 2px; }
+#back .h { font-size: 140px; font-weight: 850; letter-spacing: -.05em; margin-top: 20px; line-height: 1; }
+#back .h small { font-size: 76px; margin-left: 12px; }
+#back .bs { display: inline-block; margin-top: 30px; padding: 12px 30px; border-radius: 16px; background: #24b161; color: #fff; font-size: 42px; font-weight: 800; letter-spacing: .02em; }
+#tap { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 9; pointer-events: none; }
+#share { position: absolute; width: 230px; height: 230px; border-radius: 50%; background: #fff; box-shadow: 0 30px 70px rgba(3,42,250,.35); display: flex; align-items: center; justify-content: center; z-index: 9; visibility: hidden; }
+#line { position: absolute; left: 65px; width: 950px; text-align: center; font-size: 96px; font-weight: 850; letter-spacing: -.04em; line-height: 1.04; z-index: 10; visibility: hidden; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.55); }
+#line em { font-style: normal; color: #11b7f2; }
+#fx { position: absolute; left: 0; top: 0; z-index: 7; }
+.mini { position: absolute; width: 250px; height: 500px; border-radius: 46px; padding: 9px; background: linear-gradient(145deg,#2a3243,#05070c 40%,#323c52); box-shadow: 0 40px 80px rgba(13,18,37,.3); visibility: hidden; z-index: 6; }
+.mini .scr { width: 100%; height: 100%; border-radius: 38px; overflow: hidden; background: #f4f3f8; position: relative; }
+.mini img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.mini .av { position: absolute; left: 50%; top: 300px; margin-left: -42px; }
+#waves { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; opacity: 0; }
+#scrim { position: absolute; inset: 0; background: #06102e; opacity: 0; }
+#clock { position: absolute; left: 340px; top: 560px; width: 400px; height: 440px; z-index: 7; visibility: hidden; }
+#dim { position: absolute; inset: 0; background: #06102e; opacity: 0; z-index: 40; }
+</style></head>
+<body>
+<div id="bg"></div>
+<div id="blobs"></div>
+<video id="waves" src="waves.mp4" muted preload="auto"></video>
+<div id="scrim"></div>
+<div id="chat"><div id="msgs"></div></div>
+<div id="hdr"></div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="card"><div class="face" id="front"><img src="manu-map.jpg"><div class="meta"><b></b><span>rosa.surf</span></div></div>
+  <div class="face" id="back"><div class="r1"><div class="n"></div><div class="chip"></div></div><div class="d"></div><div class="h"></div><div class="bs"></div></div></div>
+<div id="share"><svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke="#032afa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></div>
+<svg id="clock" viewBox="0 0 400 440"><g id="ck">
+  <g id="ring" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"><path d="M38 150q-22 60 0 120M8 130q-34 80 0 160M362 150q22 60 0 120M392 130q34 80 0 160"/></g>
+  <path d="M86 118a62 62 0 0 1 92-72z M314 118a62 62 0 0 0-92-72z" fill="#032afa" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M130 360l-40 56M270 360l40 56" stroke="#032afa" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="200" cy="230" r="150" fill="#032afa"/><circle cx="200" cy="230" r="124" fill="#fff"/>
+  <g stroke="#0d1225" stroke-width="10" stroke-linecap="round"><path d="M200 120v18M200 322v18M90 230h18M292 230h18"/></g>
+  <g id="hands" stroke="#0d1225" stroke-linecap="round"><path id="hh" d="M200 230v70" stroke-width="16"/><path id="mh" d="M200 230v-96" stroke-width="10"/></g>
+  <circle cx="200" cy="230" r="14" fill="#032afa"/><rect x="188" y="62" width="24" height="26" rx="6" fill="#032afa"/></g></svg>
+<div id="line"></div>
+<div id="dim"></div>
+<script src="kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { clamp, lerp, seg, ease, rng, $, el, SAFE, RATING, show, split, rise, pop } = K;
+const D = window.DATA;
+const CREW = { Maya: "#ff7a59", Jonas: "#24b161", Sam: "#7a5cff", me: "#032afa" };
+for (const [n, c] of Object.entries(CREW).slice(0, 3)) el("div", "av", n[0], $("hdr")).style.background = c;
+el("div", "", `<div class="t">Dawn patrol</div><div class="s">Maya, Jonas, Sam, you</div>`, $("hdr"));
+for (let i = 0; i < 5; i++) { const r = rng("b" + i), b = el("div", "blob", "", $("blobs")); Object.assign(b.style, { width: 420 + r() * 300 + "px", height: 420 + r() * 300 + "px", background: ["#11b7f2", "#032afa", "#24b161", "#7a5cff", "#11b7f2"][i], left: r() * 900 - 200 + "px", top: r() * 1700 + "px" }); b.r = r(); }
+
+// the thread: who, text, when it lands (typing dots before friends' lines)
+const T0 = [
+  { who: "Maya", text: "Saturday dawn patrol?", at: .35 },
+  { who: "Jonas", text: "Where tho", at: 1.25, typing: .5 },
+  { who: "Sam", text: "Is it even any good?<br>Checking Rosa", at: 2.15, typing: .5 },
+  { who: "me", card: true, at: 3.7 },
+  { who: "Maya", text: "IN", at: 7.05, typing: .35 },
+  { who: "Jonas", text: "in. 100%", at: 7.55, typing: .35 },
+  { who: "Sam", text: "alarm set", at: 8.05, typing: .35 },
+];
+const msgs = T0.map((m) => {
+  const row = el("div", "m" + (m.who === "me" ? " me" : ""), "", $("msgs"));
+  if (m.who !== "me") el("div", "av", m.who[0], row).style.background = CREW[m.who];
+  let bub, dots;
+  if (m.card) { bub = el("div", "", "", row); bub.style.width = "760px"; bub.style.height = "560px"; }
+  else {
+    bub = el("div", "bub", `${m.who !== "me" ? `<span class="who" style="color:${CREW[m.who]}">${m.who}</span>` : ""}${m.text}`, row);
+    if (m.typing) { dots = el("div", "bub dots", "<i></i><i></i><i></i>", row); dots.style.position = "absolute"; dots.style.left = "102px"; dots.style.bottom = "0"; }
+  }
+  return { ...m, row, bub, dots, h: 0 };
+});
+for (const m of msgs) m.h = m.card ? 560 : m.bub.offsetHeight;
+
+// the card's two faces
+$("front").querySelector("b").textContent = "Manu Bay surf forecast";
+$("back").querySelector(".n").textContent = D.name;
+const [lab, col] = RATING[D.bucket];
+const chip = $("back").querySelector(".chip"); chip.textContent = lab; chip.style.background = col;
+$("back").querySelector(".d").textContent = "Saturday · Raglan, NZ";
+$("back").querySelector(".h").innerHTML = `${D.h[0].toFixed(1)}-${D.h[1].toFixed(1)}<small>m</small>`;
+$("back").querySelector(".bs").textContent = `BEST SESSION ${D.time}`;
+
+$("line").innerHTML = "Rosa lets<br><em>you know.</em>";
+const fx = $("fx").getContext("2d");
+const minis = [0, 1, 2].map((i) => { const m = el("div", "mini", `<div class="scr"><img src="manu-map.jpg"><div class="av" style="background:${Object.values(CREW)[i]}">${Object.keys(CREW)[i][0]}</div></div>`); return m; });
+const end = K.endCard({ line: "Share a spot.<br>Get the crew in.", theme: "dark" });
+
+// the wave footage behind everything from 10 s (Pixabay 78539, SOURCES.md), seeked per frame
+const wv = $("waves"), wvReady = new Promise((r) => (wv.readyState >= 2 ? r() : wv.addEventListener("loadeddata", r, { once: true })));
+const seekWaves = async (time) => { await wvReady; if (Math.abs(wv.currentTime - time) < .004) return; await new Promise((r) => { wv.addEventListener("seeked", r, { once: true }); wv.currentTime = time; setTimeout(r, 1500); }); };
+// the clock reads the best session's hour (data.js)
+const [hh, mm] = D.time.split(":").map(Number);
+$("hh").setAttribute("transform", `rotate(${(hh % 12) * 30 + mm * .5 + 180} 200 230)`);
+$("mh").setAttribute("transform", `rotate(${mm * 6} 200 230)`);
+
+K.film((t) => {
+  for (const b of $("blobs").children) b.style.transform = `translate(${Math.sin(t * .4 + b.r * 9) * 60}px, ${Math.cos(t * .3 + b.r * 7) * 80}px)`;
+  pop($("hdr"), t, 0, 9.3, { dy: -40 });
+
+  // ── the thread: bubbles land, the stack scrolls ──
+  let y = 160, scrollTo = 0;
+  for (const m of msgs) {
+    const land = m.at;
+    const k = ease.spring(seg(t, land, land + .55), 1.4, 6);
+    const vis = t >= land;
+    m.row.style.top = y + "px";
+    m.bub.style.transformOrigin = m.who === "me" ? "100% 100%" : "0 100%";
+    if (!m.card) { m.bub.style.transform = `scale(${vis ? lerp(.4, 1, k) : 0})`; m.bub.style.opacity = vis ? clamp(k * 3) : 0; }
+    const av = m.row.querySelector(".av"); if (av) { av.style.opacity = vis || (m.typing && t > land - m.typing) ? 1 : 0; }
+    if (m.dots) {
+      const on = t > land - m.typing && t < land;
+      m.dots.style.opacity = on ? 1 : 0;
+      [...m.dots.children].forEach((d, i) => (d.style.transform = `translateY(${on ? -Math.max(0, Math.sin(t * 9 - i * .9)) * 12 : 0}px)`));
+    }
+    if (t > land - (m.typing || 0)) { scrollTo = Math.max(0, y + m.h + 40 - 963); y += m.h + 36; }
+  }
+  // eased scroll: each message, as it starts, moves the thread up to fit it
+  let sc = 0, yy = 160;
+  for (const m of msgs) {
+    const start = m.at - (m.typing || 0);
+    const target = Math.max(0, yy + m.h + 40 - 963);
+    sc = lerp(sc, Math.max(sc, target), ease.inOut(seg(t, start - .1, start + .4)));
+    yy += m.h + 36;
+  }
+  $("msgs").style.transform = `translateY(${-sc}px)`;
+  $("msgs").style.transition = "none";
+  const hideChat = ease.inOut(seg(t, 8.9, 9.6));
+  $("chat").style.opacity = 1 - hideChat;
+
+  // ── the share tap (2.75 - 3.6) ──
+  const S = $("share"), sk = seg(t, 2.75, 3.65);
+  show(S, sk > 0 && sk < 1);
+  S.style.left = 425 + "px"; S.style.top = 1300 + "px";
+  const press = t < 3.1 ? ease.outBack(seg(t, 2.75, 3.0)) : 1 - .12 * Math.sin(seg(t, 3.1, 3.3) * Math.PI);
+  S.style.transform = `scale(${press * (1 - ease.inCubic(seg(t, 3.4, 3.65)))})`;
+  fx.clearRect(0, 0, 1080, 1920);
+  if (t > 3.1 && t < 3.9) { const q = seg(t, 3.1, 3.9); fx.strokeStyle = `rgba(3,42,250,${.6 * (1 - q)})`; fx.lineWidth = 10; fx.beginPath(); fx.arc(540, 1415, 120 + q * 300, 0, 7); fx.stroke(); }
+
+  // ── the card: shoots up from the button into the thread, then flips to its forecast ──
+  const C = $("card"), cm = msgs[3];
+  const slot = { x: 65 + 950 - 760, y: 285 + parseFloat(cm.row.style.top) - sc };
+  const fly = ease.outExpo(seg(t, 3.45, 4.2));
+  const flip = ease.inOut(seg(t, 4.9, 5.7)) - ease.inOut(seg(t, 6.6, 7.0)) * 0;   // stays flipped
+  const lift = ease.inOut(seg(t, 4.7, 5.2)) * (1 - ease.inOut(seg(t, 6.4, 6.9)));
+  const fold = ease.inCubic(seg(t, 9.0, 9.6));
+  show(C, t > 3.45 && t < 9.65);
+  const cx = lerp(540 - 380, slot.x, fly), cy = lerp(1300, slot.y, fly);
+  C.style.left = lerp(cx, 160, lift) + "px"; C.style.top = lerp(cy, 560, lift) + "px";
+  C.style.transform = `perspective(1600px) rotateY(${180 * flip}deg) rotateZ(${(1 - fly) * -14 + fold * 30}deg) scale(${lerp(.25, 1, fly) * lerp(1, 1.0, lift) * (1 - fold * .92)})`;
+  C.style.opacity = 1 - seg(t, 9.45, 9.65);
+  // in the thread the card scrolls under the header like any bubble
+  const top = parseFloat(C.style.top), inThread = lift < .01 && fly >= 1 && fold === 0;
+  const clip = inThread ? Math.max(0, 285 + 150 - top) : 0;
+  C.style.clipPath = clip > 0 ? `inset(${clip}px 0 0 0 round 40px)` : "none";
+  C.style.zIndex = inThread ? 4 : 8;
+  // once flipped for good, draw the back face flat (a clip flattens 3D and would mirror the front)
+  const flat = flip >= 1;
+  $("front").style.display = flat ? "none" : "";
+  $("back").style.transform = flat ? "none" : "rotateY(180deg)";
+  if (flat) C.style.transform = C.style.transform.replace(/rotateY\([^)]*\)/, "rotateY(0deg)");
+
+  // ── the alarm clock (9.5 - 11.3): drops in, rings, shakes and bounces ──
+  const ck = $("clock"), ci = ease.spring(seg(t, 9.5, 10.2), 1.2, 5), co = ease.inCubic(seg(t, 11.0, 11.35));
+  show(ck, t > 9.5 && t < 11.35);
+  const ringing = t > 9.9 && t < 11.1;
+  const shake = ringing ? Math.sin(t * 55) * 9 : 0, bounce = ringing ? -Math.abs(Math.sin(t * 11)) * 70 : 0;
+  ck.style.transform = `translateY(${(1 - ci) * -700 + bounce}px) rotate(${shake}deg) scale(${1 - co})`;
+  ck.style.transformOrigin = "50% 90%";
+  $("ring").style.opacity = ringing ? .45 + .55 * Math.abs(Math.sin(t * 22)) : 0;
+  // ── the crew's phones light up with the same card ──
+  minis.forEach((m, i) => {
+    const k = ease.spring(seg(t, 11.0 + i * .15, 11.8 + i * .15), 1.3, 6);
+    show(m, t > 11 && t < 14);
+    m.style.left = 105 + i * 310 + "px"; m.style.top = 720 + (i === 1 ? -40 : 0) + "px";
+    m.style.transform = `translateY(${(1 - k) * 400}px) rotate(${(i - 1) * 6 * (1 - k * .5)}deg)`;
+    m.style.opacity = clamp(k * 2);
+  });
+  const L = $("line"); L.style.top = SAFE.top + "px";
+  pop(L, t, 11.4, 13.95, { dy: 50 });
+
+  // from 10 s the wave footage is the background (a navy scrim keeps the white type readable)
+  const wk = ease.inOut(seg(t, 9.5, 10.0));
+  $("waves").style.opacity = wk; $("scrim").style.opacity = .3 * wk;
+  $("dim").style.opacity = .45 * seg(t, 13.7, 14.2);
+  end(t, 14.0);
+  return seekWaves(Math.max(0, Math.min(t - 10, wv.duration - .02 || 0)));
+});
+</script>
+</body></html>

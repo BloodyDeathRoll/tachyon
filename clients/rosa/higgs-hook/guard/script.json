@@ -1,0 +1,13 @@
+{
+  "title": "The guard at Thurso",
+  "slug": "guard",
+  "joke": "He's guarding the lineup.",
+  "joke_lines": [
+    "He's guarding",
+    "the lineup."
+  ],
+  "lock": {
+    "9x16": 2.0,
+    "16x9": 2.0
+  }
+}

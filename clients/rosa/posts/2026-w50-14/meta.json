@@ -1,0 +1,40 @@
+{
+  "slot_id": "2026-w50-14",
+  "title": "Rincon countdown",
+  "pillar": "Swell alert moment",
+  "angle": "Kinetic typography over running point-break footage: \"Rincon\" slides in huge, then the live forecast's swell day counts down in big type (days out, then tomorrow), each word moving as a designed object. On the last beat the type collapses into Rincon Point's spot page, full screen in the light theme, opened on that day with the rating filling in. The wind bar turns green, a wind off the land. Closing title \"Be there when it's on\" above the app, particles in the gaps.",
+  "hook_formula": "Rincon, counting down",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Rock Out (Ecklectic Music), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-14/film",
+    "source": "clients/rosa/posts/2026-w50-14/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-summer-325576.mp3"
+  },
+  "track": "ig:523270413537344",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-14",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "light",
+  "duration_s": 21.0,
+  "audio_configuration": {
+    "audio_id": "523270413537344",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Rock Out",
+    "artist": "Ecklectic Music",
+    "cover": "https://scontent.ftlv1-1.fna.fbcdn.net/v/t39.30808-1/708243624_997779446087244_484048424143842558_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=68a4df&_nc_ohc=R-cxZdgr49UQ7kNvwHyk2U8&_nc_oc=AdooZdxd3nFFg6XLqsiTwDWxFPhcxrRtkxbkEDJ17TsO5OlOTSNw0K7cGOnk20SJ-H0wB7mHe0D0ypNRYllK70TE&_nc_zt=24&_nc_ht=scontent.ftlv1-1.fna&edm=AOP_XFkEAAAA&_nc_gid=AHq93giuypLIHTxuJ1sJ6A&oh=00_AQV4hZRfHzgC-y-6wBRqRLXv05odVeLRkbGO8nj0uoosBQ&oe=6B168BC2",
+    "duration": 176.7,
+    "link": null,
+    "preview_of": "ig:523270413537344"
+  }
+}

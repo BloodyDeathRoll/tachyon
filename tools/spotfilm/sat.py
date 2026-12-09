@@ -1,6 +1,6 @@
 """Satellite picture of a surf spot for a map film: one low-cloud Sentinel-2 L2A pass, north up.
 
-    python tools/spotfilm/sat.py <lat> <lon> <width_km> <out_prefix> [px]
+    /home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py <lat> <lon> <width_km> <out_prefix> [px]
 
 Writes <prefix>.jpg (true colour, px × px, the point in the centre), <prefix>-sea.png (white where
 there is water, the alpha of the swell lines) and <prefix>.json (scene id, date, metres per pixel).

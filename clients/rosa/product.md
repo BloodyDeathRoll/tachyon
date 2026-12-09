@@ -39,8 +39,8 @@ On-screen wording: **16 days** (operator decision 2026-10-24). The site copy sti
   (`web/src/conditions.ts:12`).
 - The app explains this in words on `/about/reading` and shows Size / Period / Wind
   bars on every spot page. The exact 40/20/40 split is in the repo, not in the app
-  copy: we may say "size, period and wind, and wind can only polish", and may show the
-  bars.
+  copy: we may say "size, period and wind" and show the bars. Never "wind can only polish"
+  or any wind-polishes line (operator ban 2026-12-04).
 
 ## Features that are live
 

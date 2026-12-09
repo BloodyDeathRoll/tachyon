@@ -1,0 +1,51 @@
+{
+  "slot_id": "2026-w50-01",
+  "title": "Nazaré canyon zoom",
+  "pillar": "Swell map",
+  "angle": "Opens on full-screen running footage of a big Atlantic swell, then the camera pulls up and out, scale by scale, to a real map of Portugal's coast filling the whole viewport. It dives back in to Praia do Norte while a brand-blue line traces the underwater canyon from open sea to the beach and swell lines bend along it toward the pin. The pin opens Nazaré's spot page full screen in the dark theme and the camera glides down to the Size, Period and Wind bars. Closing title \"Nazaré, on the right days\" sits above the app with the Rosa particles drifting in the blank space; titles keep room for descenders.",
+  "hook_formula": "A canyon aims this swell",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Daydream Blue (feat. Mustard) (The K Club), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-01/film",
+    "source": "clients/rosa/posts/2026-w50-01/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-groove-620328.mp3"
+  },
+  "track": "ig:2014249512311616",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-01",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "Okay so, The Pass, Byron Bay. The swell bends around the cape and peels down the point. Rosa shows me which days it's actually on.",
+  "voiceover_voice": "g38lite:Gacrux",
+  "voiceover": {
+    "script": "Okay so, The Pass, Byron Bay. The swell bends around the cape and peels down the point. Rosa shows me which days it's actually on.",
+    "voice": "g38lite:Gacrux",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-3.8-flash-lite-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "duration_s": 18.0,
+  "audio_configuration": {
+    "audio_id": "2014249512311616",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Daydream Blue (feat. Mustard)",
+    "artist": "The K Club",
+    "cover": "https://scontent-lhr6-1.xx.fbcdn.net/v/t1.6435-1/83828461_100484354863671_6826093103804317696_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=nnbRsHUNppAQ7kNvwHKWePg&_nc_oc=AdqddQ5kuVlDjuOp8gWpMTiiMM9MfgQLj_RYJnX_R0qSoS16H1dXs2Irw21cvvsmsUs&_nc_zt=24&_nc_ht=scontent-lhr6-1.xx&edm=AOP_XFkEAAAA&_nc_gid=_TXBZIGFF_pmY01Cu4F4ug&oh=00_AQVqzXPYecxi3wgMtcoX0ssS3p-MHkmfemZIGQMi1QzBUA&oe=6B38A48A",
+    "duration": 178,
+    "link": null,
+    "preview_of": "ig:2014249512311616"
+  },
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026"
+}

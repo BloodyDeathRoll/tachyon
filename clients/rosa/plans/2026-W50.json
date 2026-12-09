@@ -1,0 +1,30 @@
+{
+ "state": "running",
+ "step": "producing",
+ "done": 3,
+ "total": 14,
+ "error": null,
+ "started_at": "2026-12-02T18:44:12+00:00",
+ "instructions": "Same idea as before: half the videos should include a creative map overview of a specific point - those that are on season right now, popular and that we haven't covered so far. Add some voiceovers, nice camera movements, and motion graphics. Show what an expert you are and go all out. The other half should still be spots, but with a unique animated creative - map view not mandatory. Spot facts or current upcoming forecast gems are welcomed. As for the other half, show what an expert motion graphic animator you are, like you are building a showreel. Go all out.",
+ "engine": "html",
+ "updated_at": "2026-12-03T12:15:28+00:00",
+ "slots": [
+  "2026-w50-01",
+  "2026-w50-02",
+  "2026-w50-03",
+  "2026-w50-04",
+  "2026-w50-05",
+  "2026-w50-06",
+  "2026-w50-07",
+  "2026-w50-08",
+  "2026-w50-09",
+  "2026-w50-10",
+  "2026-w50-11",
+  "2026-w50-12",
+  "2026-w50-13",
+  "2026-w50-14"
+ ],
+ "producing_at": "2026-12-03T10:45:38+00:00",
+ "current": "2026-w50-04",
+ "failed": []
+}

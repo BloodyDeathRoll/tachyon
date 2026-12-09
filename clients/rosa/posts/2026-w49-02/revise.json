@@ -1,0 +1,33 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "The text blue background should match the label's dark blue instead of the current light blue,\r\nChange it for the final screen button color too",
+ "rounds": [
+  {
+   "notes": "We don't need the Surfer->English title. \r\nUse larger texts. DO NOT break mid sentence for no reason. Do not use a separation line.\r\nWhen you show Rosa, DO NOT show half a screen. Use the full size of the video and show the entire screen",
+   "at": "2026-11-25T17:21:06+00:00"
+  },
+  {
+   "notes": "Tags texts should be smaller, and they should have a little more padding left and right. Use our brand's darker blue.\r\nFor the finale, when showing the app keep a layout similar to W45 \u00b7 17 : the text should stay (is it good today? ask rosa) and the app should show up under it. It is fin if the app screen gets cut off, but dont artificially cut it off when you have room",
+   "at": "2026-11-26T10:34:08+00:00"
+  },
+  {
+   "notes": "The text blue background should match the label's dark blue instead of the current light blue,\r\nChange it for the final screen button color too",
+   "at": "2026-11-26T11:27:53+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "Both notes are done; I checked stills at 2.5s and 20s.\n\n- The answer-text background changed from light blue `#11b7f2` to the ENGLISH label's dark blue `#032afa` (`clients/rosa/posts/2026-w49-02/film/index.html:24`).\n- The final-screen button is now `#032afa` too (line 37), and its glow was changed to the same blue to match (line 143).",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-11-26T11:41:49+00:00",
+ "vo_before": null,
+ "verdicts": {
+  "reel": "VERDICT: WARN (worst band 0.55x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: WARN (worst band 0.54x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

@@ -1,0 +1,54 @@
+{
+  "slot_id": "2026-w49-09",
+  "title": "El Sunzal, explained",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, spot explained. Satellite view of El Salvador's coast from high up, then the camera dives to El Sunzal. The point is marked, its 2021 Olympic qualifier, who it suits and the season. A surfer's voice tells it; the closing card has the glowing button.",
+  "hook_formula": "An Olympic qualifier, and a mellow wave",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Night Vision (Giulio Cercato), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-09/film",
+    "source": "clients/rosa/posts/2026-w49-09/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-204622.mp3"
+  },
+  "track": "ig:1745297583459379",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-09",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "In 2021, this wave hosted a qualifier for the Olympics. El Sunzal. The longest right-hand point in the area. But it's mellow. Everyone can surf it, from beginner up. November is the most consistent month. I check it on Rosa. It's free.",
+  "voiceover_voice": "dia:seed9",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/09-el-sunzal.yaml",
+  "scheduled_at": "2026-12-04T06:30:00+00:00",
+  "voiceover": {
+    "script": "In 2021, this wave hosted a qualifier for the Olympics. El Sunzal. The longest right-hand point in the area. But it's mellow. Everyone can surf it, from beginner up. November is the most consistent month. I check it on Rosa. It's free.",
+    "voice": "dia:seed9",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "dia-1.6b (Nari Labs, Apache-2.0), local GPU"
+  },
+  "forecast_generated_at": "2026-11-25T08:26:49+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026",
+  "duration_s": 18.58,
+  "audio_configuration": {
+    "audio_id": "1745297583459379",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Night Vision",
+    "artist": "Giulio Cercato",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/469664734_1119322796867067_2405028789482486743_n.jpg?stp=c159.159.682.682a_dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=m1xQ-iWWOWoQ7kNvwHOBl33&_nc_oc=AdoZTmZ5_3GsKAd3TjhK9x30E-M3VKF7EVXLH-ddP9tVlWNLkCcLCZxEQcmv1TJeIhE&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=TiGqDUvgSDANM-xdISalOQ&oh=00_AQTUiPoeYErth5yYwD1PPE3PuYBoabhPkKvt5NKmMavBPw&oe=6B0DF9FD",
+    "duration": 59.6,
+    "link": null,
+    "preview_of": "ig:1745297583459379"
+  }
+}

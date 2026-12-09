@@ -1,0 +1,50 @@
+{
+  "slot_id": "2026-w50-05",
+  "title": "Waimea winter film",
+  "pillar": "Spot spotlight",
+  "angle": "Restrained and premium, one idea per shot: running footage of a calm, glassy bay holds, then a real map of Oahu's North Shore glides in full frame and a single brand-blue swell line rolls in from the northwest toward Waimea Bay. The camera pushes through the pin into Waimea Bay's spot page, full screen in the dark theme, and it resolves one piece at a time: the period number first, then the bars. Footage of big clean winter surf runs behind the closing title \"Winter's on\" above the app, particles in the blank areas. The VO stays at its slow opening tempo throughout; the video stretches to fit it.",
+  "hook_formula": "Flat all summer. Then winter.",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Island Life (Instrumental) (Tribal Global), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-05/film",
+    "source": "clients/rosa/posts/2026-w50-05/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-summer-325576.mp3"
+  },
+  "track": "ig:259456140342558",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-05",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "Honestly, Waimea's flat all summer. Then winter swell shows up from the northwest. I just watch the period climb in Rosa and clear my morning.",
+  "voiceover_voice": "g38lite:Kore",
+  "voiceover": {
+    "script": "Honestly, Waimea's flat all summer. Then winter swell shows up from the northwest. I just watch the period climb in Rosa and clear my morning.",
+    "voice": "g38lite:Kore",
+    "speed": 1.08,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-3.8-flash-lite-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "duration_s": 20.0,
+  "audio_configuration": {
+    "audio_id": "259456140342558",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Island Life (Instrumental)",
+    "artist": "Tribal Global",
+    "cover": "https://scontent.ftlv1-1.fna.fbcdn.net/v/t39.30808-1/908485273_1912224826415597_6014760228984152266_n.avif?stp=dst-jpg_s130x130_tt6&_nc_cat=101&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=68a4df&_nc_ohc=si7cYmvUEa4Q7kNvwEBzyFd&_nc_oc=AdqYohofGhNzntIIFFd6AfpqQW8iizYoRgO_WYUd4AI2gKD8F2cjF5f9r1hVTXhRwDad69-F9JcrIT_V--aMuvB6&_nc_zt=24&_nc_ht=scontent.ftlv1-1.fna&edm=AOP_XFkEAAAA&_nc_gid=AHq93giuypLIHTxuJ1sJ6A&oh=00_AQUnF7PGvzevSWSqW1rRDlGWqzX73deQkVSHWRX2w-g1UQ&oe=6B16779E",
+    "duration": 178.2,
+    "link": null,
+    "preview_of": "ig:259456140342558"
+  }
+}

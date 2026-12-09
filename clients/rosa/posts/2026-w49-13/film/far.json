@@ -1,0 +1,13 @@
+{
+ "scene": [
+  "S2B_29SMC_20260913_0_L2A",
+  "S2B_29SMD_20260913_0_L2A"
+ ],
+ "date": "2026-09-13",
+ "lat": 38.9885,
+ "lon": -9.4225,
+ "width_km": 70.0,
+ "px": 2160,
+ "m_per_px": 32.407407407407405,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

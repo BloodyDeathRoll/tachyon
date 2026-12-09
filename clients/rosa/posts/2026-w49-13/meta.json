@@ -1,0 +1,44 @@
+{
+  "slot_id": "2026-w49-13",
+  "title": "Ribeira d'Ilhas, next 7 days",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, forecast. A satellite view of Ericeira, Portugal from high up, then the camera dives to Ribeira d'Ilhas. The best day of the next seven: its swell marching in from the forecast direction, its wind as coloured streaks, then the week as rating bars with the best day ringed. Closing card with the glowing button. Every number is read from Rosa's live forecast when the film is built.",
+  "hook_formula": "Ribeira d'Ilhas, next 7 days",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Daman (Instrumental) (Meenal Jain), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-13/film",
+    "source": "clients/rosa/posts/2026-w49-13/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-lounge-613342.mp3"
+  },
+  "track": "ig:1021797429437962",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-13",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/13-ribeira-dilhas.yaml",
+  "scheduled_at": "2026-12-06T06:30:00+00:00",
+  "forecast_generated_at": "2026-11-25T08:26:49+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026",
+  "duration_s": 23.4,
+  "audio_configuration": {
+    "audio_id": "1021797429437962",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Daman (Instrumental)",
+    "artist": "Meenal Jain",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/236246118_270285184905944_7824539165676311697_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=fUJUXrfQkuwQ7kNvwEGqWkO&_nc_oc=Adq0WnmF8agWclDJWX7-xs0jQ3B6igJH5JulN4RfOYaknle2MTOk75GwKMCoLRl3otg&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=n4DGVYE0PJn0zK_wiFHp0g&oh=00_AQQOpbfqkedsys0LKPBsGMRhf1dENRCvenPyilhl5NmsbA&oe=6B0DD5E6",
+    "duration": 201.3,
+    "link": null,
+    "preview_of": "ig:1021797429437962"
+  }
+}

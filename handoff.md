@@ -1,58 +1,59 @@
-# Session Handoff — 2026-12-04
+# Session Handoff — 2026-12-09
+
+Times are Asia/Jerusalem unless marked UTC.
 
 ## Goal
-Get Rosa's W50 videos made and the pipeline unstuck: fix why w50-01 failed to re-render, render every W50 video left in SCRIPTED, keep Instagram connected (Meta blocked the app), and land the fixes.
+Clean up the branches that were already merged, get the work that lived only on side branches into `main` (the long-lived `higgs-film` branch), and leave an up-to-date handoff on `main`.
 
 ## Current State
-- Main is at `d98323c`. The Worker on main is deployed (version `be4e8004`, `META_APP_ID` 1497581085764373). No open PRs.
-- Instagram: Rosa is reconnected on the hotmail app 1497581085764373 (journal `meta.connect` 2026-12-03 21:47 UTC). Profile, ig_audio and insights all returned 200.
-- **Talou's stored token is dead** (`API access blocked`, from the blocked app 1203694948895086). It needs a reconnect at https://tachyon.os2.workers.dev/connect/talou.
-- Rendering: `~/.tachyon/w50-produce.py` runs detached (setsid) from `~/Projects/tachyon` and logs to `~/.tachyon/logs/w50-produce.log`. It calls `spine.week.produce` for w50-04..14 and skips slots not in BRIEFED/SCRIPTED. On Claude's "hit your 5-hour limit · resets X" it sleeps until the reset + 2 min and retries the same slot.
-  - Done, awaiting review: w50-04, 05, 06, 07, 08.
-  - w50-09 restarted at 15:42 local. w50-10..14 are not made yet.
-- w50-01: published 2026-12-03 12:29 UTC, now MEASURING.
-- w50-02: QUEUED for 2026-12-07 18:30 UTC.
-- w50-03: re-rendered with a satellite map (job 118). It is NEEDS_INPUT because the safe-zone check fails (reel 0.90x, story 0.91x). The "Northfield" song is mixed in (job 111).
-- Safe-zone FAIL (text in bands > 0.6x) shows up on most W50 cuts. It was not looked into.
-- Host PC code: the PC worker (`spine.worker run`, pid seen 13831) runs from `~/Projects/tachyon`, which is on branch **higgs-film** with uncommitted changes (`tools/vo_check.py`, captures.json). It does NOT have the #92/#93/#95 Python fixes. Merged main is not on the PC.
-- Pre-existing test failures on main (not from this session): `test_calendar_places_video_in_its_slot`, `test_rewritten_voiceover_is_recorded_again`, `test_remote_db.py::test_local_journal_outcome_is_write_once`.
+- `main` is at `0ebb9ee` (#98, squash of `higgs-film`). Everything that was on `higgs-film` is in it.
+- `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on `main` at `0ebb9ee`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
+- **The PC worker still runs the old code in memory**: `spine.worker run`, pid 20747, started 2026-12-05 22:43, before the checkout moved to `main`. It was not restarted. The jobs it spawns read the new files. How it was started (it is detached, parent is `systemd --user`, no tachyon unit) was not verified.
+- Open PRs: only the one that carries this file (#99).
+- Branches left, none merged (checked 2026-12-09):
+  - `login-board` (local + GitHub): PR #79, closed unmerged 2026-11-15; #80 `login-line` and #81 `login-ring` were merged that day.
+  - `handoff-2026-10-29-night` (local + GitHub, PR #25 closed unmerged), `handoff-2026-11-12`, `-11-15`, `-11-30`, `-12-02` (GitHub only): old `handoff.md` snapshots.
+  - The user was asked whether to delete these and has not answered.
+- Tests on `main` `0ebb9ee`: Python 326 passed, 3 failed, 9 skipped. Worker (`deploy/worker`, `npm test`) 110 passed; `tsc --noEmit` clean there and in `engines/remotion`.
+  - The 3 failures were on `main` before #98 too (`50a0f99`): `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`, `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`, `tests/test_remote_db.py::test_local_journal_outcome_is_write_once` (it gets a `RemoteDB` where it expects the local one). Not looked into.
+- Rosa posts, read from the live DB (D1 through the Worker) 2026-12-09 13:55:
+  - QUEUED: w50-13 → 2026-12-09 20:30, w50-14 → 2026-12-10 08:30, w50-12 → 2026-12-11 08:30, w50-10 → 2026-12-12 08:30.
+  - MEASURING: w50-01..09, w50-11, w49-06.
+  - FAILED: w49-15 (`Error: Graph -1/2207085: Fatal`, slot 2026-12-01 20:30). Not looked into.
+  - ANALYZED: the rest of W49. No W51 post exists.
+- The W50 render runner (`~/.tachyon/w50-produce.py`) logged `ALL FINISHED` on 2026-12-05 03:16. Its log has w50-13 as `FAILED no index.html written`; the DB now has w50-13 QUEUED, so it was made after that.
+- Not re-checked since the 2026-12-04 handoff (treat as unverified): Talou's Instagram token was dead and needs a reconnect at https://tachyon.os2.workers.dev/connect/talou; the Worker was deployed from `d98323c`. Whether the Worker was deployed after #97 (which changed `deploy/worker/src/pages/shell.ts` and `video.ts`) was not checked. #98 changes nothing under `deploy/worker`.
 
 ## Active Files
-- `spine/revise.py` `run()`: a slot found in NEEDS_APPROVAL goes to REJECTED first (#92).
-- `spine/worker.py` `run_job()`: a failed job still runs `push_changed`; any error is appended to the job's own error (#92). `before()`: from_brief rebuilds `brief.md` from meta.json (#93).
-- `spine/week.py` `brief_md()`: the shared brief format (#93).
-- `spine/tracks.py` `_ig_known`: the newest cached list wins (#95).
-- `deploy/worker/src/pages/account.ts`: a live Graph check per account (Connected / Not working: reconnect / Couldn't check), a 4 s AbortSignal, and the post-Connect banner (#94).
-- `deploy/worker/src/connect.ts` `pick()`: 303 to `/account?connected=<client>` (#94).
-- `deploy/worker/src/graph.ts` `request()`: optional `signal` (#94).
-- `deploy/worker/src/pages/shell.ts` `tagFor`: every failed run reads "Failed" (`tag need fail`, red dot) (#93, #96).
-- `deploy/worker/src/pages/video.ts` `igKnown`: newest list first; skips non-object values (#95).
-- `deploy/worker/wrangler.toml`: `META_APP_ID = "1497581085764373"` (#94).
-- `~/Projects/tachyon/.env.local`: META_APP_ID/SECRET swapped to the hotmail app. Backup: `.env.local.old-app-1203694948895086`.
-- `~/.tachyon/w50-produce.py`: the W50 render runner (outside the repo).
-- `~/Projects/tachyon/handoff.week-failed-slots-2026-12-03.md`: another session's uncommitted handoff, saved before its worktree was removed.
+Changed this session, all in #98 on top of the `higgs-film` work:
+- `spine/tracks.py` `ig_song()`: when the cached link fails to download, it searches by title for a fresh one before refusing.
+- `spine/voice.py` `vo_file()`: passes names to the check as `Rosa/Roza` for Dia and Kokoro, plain `Rosa` for Gemini; a check that could not run raises `vo_check could not run` instead of counting as a cut take.
+- `tools/vo_check.py` `check()`: a name heard as the spelling the engine was given (`Roza`) is the name; "Raza" is still refused.
+- `tools/footage.py` `used_ids()`: an id is read only from Pixabay's own file names (`<id>[-<n>]_<size>.mp4`), not from `2026-w50-10-reef.mp4`.
+- `spine/revise.py` `SAT_PY`, and `spine/week.py` `ALLOWED_FILM`: the satellite venv path comes from `Path.home()`.
+- `tests/test_higgs.py`: the joke-line limit it expects is 18, as `spine/higgs.py` `JOKE_MAX` has been since 2026-11-12.
+
+What #98 brought to `main` from `higgs-film` (28 commits, 2026-11-10 to 2026-12-06): `clients/rosa/posts` W47–W50, `clients/rosa/higgs-hook/<slug>/`, `engines/remotion/src/higgs/HiggsFilm.tsx` (replaces `HiggsHook.tsx`), `engines/remotion/src/films/film-2026-w50-10.tsx`, `tools/footage.py`, `tools/vo_check.py`, and changes in `spine/higgs.py`, `voice.py`, `tracks.py`, `revise.py`, `week.py`, `worker.py`, `manual.py`, `review/app.py`.
 
 ## Changes Made This Session
-1. w50-01 review. Run 1 failed because Gemini TTS read the script twice in all 5 takes (vo_check rejected them). Run 2 failed with `NEEDS_APPROVAL -> RENDERED is not allowed`, because the Worker's Re-run only enqueues. Also, the re-run's `pull()` wrote the old Nazaré meta.json/caption over the edit. Fixed in #92.
-2. Re-ran w50-01 by hand: restored The Pass VO script and caption (facts from byronbay.com and beachsafe), set the state to REJECTED, and enqueued job 99. The VO was heard back clean.
-3. Closed the stale `pc` job 80 (w49-06).
-4. Meta app 1203694948895086 got "API access blocked" (subcode 5258005), and Facebook Login showed "Feature Unavailable". The SMS check never arrives. The user chose to swap back to the hotmail app (#94); the user reconnected Rosa.
-5. Account page: the user asked for a connected indicator and a "Connected" banner inside the Account tab after Connect. Both are built live-checked, because a stored token alone lied (Rosa's and Talou's were dead).
-6. The user asked to land all open PRs: #92, #93 (another session's: red Failed tag, brief rebuilt from meta), #94. Each review finding was fixed and re-reviewed, then merged, deployed, and the branches/worktrees cleaned up.
-7. w50-03's song failed to mix 3 times: the pick used a Nov 26 list whose link expired on Nov 30 (403). Fixed in #95, then re-mixed (job 111).
-8. w50-03's revise (job 112) timed out after 25 min (`EDIT_TIMEOUT`) after the edit was already written. I checked stills at 0.3–22.5 s and rendered only (job 118).
-9. #96: every failed run reads "Failed" with a red dot (asked by the user).
+1. Branch audit. `git branch --merged` showed nothing, because this repo squash-merges. Checked each branch by PR state and by content instead.
+2. Deleted merged branches (local only, none had a remote): `combo-check` (three merge commits, no content of its own) and `worker-crons-fix` (its tip is an ancestor of the head of PR #53, merged 2026-11-11).
+3. `higgs-film` and `handoff-2026-12-04` had real content and no PR. Pushed both and opened #98 and #99.
+4. #98 review, 5 findings. Fixed 4 (files above). Kept one: `--permission-mode bypassPermissions` in `spine/revise.py` `_edit()` stays, as the operator decided on 2026-11-10 that the revise agent never stops an edit note on a permission.
+5. Two tests failed on `higgs-film` that pass on `main`:
+   - `test_ig_song_searches_again_when_the_cached_link_expired`: commit 8d1a2d7 had dropped the retry from `ig_song()` and left its test. Restored the retry.
+   - `test_check_catches_bad_scripts`: the test still said 16. The user chose on 2026-12-09: 18 is right, update the test.
+6. Re-reviewed twice (clean), squash-merged #98 as `0ebb9ee`, deleted `higgs-film` on GitHub.
+7. Moved `~/Projects/tachyon` from `higgs-film` to `main` (local `main` fast-forwarded first, so the switch changed 29 code files and no client file), then deleted the local `higgs-film`.
+8. Replaced the 2026-12-04 handoff in #99 with this one.
 
 ## Failed Attempts
-- Gemini TTS `g38lite:Gacrux` read the script twice in 5/5 takes on 2026-12-02. A single take on 12-03 was clean. The cause is unknown.
-- A Claude subscription error at 09:12 on 12-04 ("can't use your Claude subscription … payment past due") failed w50-08..14 instantly. The runner only waits on the 5-hour-limit text. It was restarted by hand once the CLI answered again.
-- Syncing `brief.md` through D1 POST_FILES (for #93) was dropped: after Generate New, a stale brief would come back via pull and skip re-planning.
-- The `outboundService` option inside Miniflare `config` is invalid. It goes in `dev: { outboundService: { type: "fetcher", handler } }`, as a sibling of `config`.
-- `pkill -f` with a pattern also matched my own shell command and killed it. Use `pgrep -f "^node …"` and kill by pid.
+- `git branch --merged origin/main` and `git cherry` do not see squash merges. `combo-check` and `worker-crons-fix` both looked unmerged that way.
+- `git merge-tree --write-tree origin/main <branch>` equal to main's tree works as an "already in main" test only while the PR got no later commits. After the review fixes it said `higgs-film` was not in `main`. What proves it: the local tip is an ancestor of the merged PR head, and the squash tree equals `merge-tree <old main> <PR head>`.
+- `gh pr list --head <branch>` finds nothing for a branch that was renamed or squash-merged from another name (`worker-crons-fix` vs `worker-crons`). Compare against the merged PR's `headRefOid`.
 
 ## Next Step
-1. Watch `~/.tachyon/logs/w50-produce.log` until "ALL FINISHED". Then, for each new slot with a voice-over, run `~/.cache/tachyon-tts/venv/bin/python tools/vo_check.py clients/rosa/posts/<slot>/vo.wav "<script>"` (on vo.wav — the final mp4 has music, which vo_check reads as noise).
-2. If the runner stops on a non-limit Claude error, re-run: `cd ~/Projects/tachyon && PYTHONPATH=$PWD setsid nohup .venv/bin/python ~/.tachyon/w50-produce.py >> ~/.tachyon/logs/w50-produce.log 2>&1 < /dev/null &`
-3. Ask the user whether to bring merged main onto the PC checkout (`~/Projects/tachyon` is on higgs-film with uncommitted work). Until then the host lacks #92/#93/#95, and failed revises need the manual path: set state REJECTED + revise.json step, then `J.enqueue("revise", …, {"argv": […], "notes": …})`.
-4. Ask the user to reconnect Talou.
-5. Flagged but not acted on: w50-02 (Jaws) and w50-05 (Waimea) are big-wave spots, the kind the user's w50-01 note rejected for this audience.
+1. Restart the PC worker so it runs `main` `0ebb9ee`. Find how it is started first (`ps -o pid,lstart,cmd -p 20747`; it is not a systemd unit); do not kill it mid-job.
+2. Ask the user what to do with `login-board` and the five old `handoff-*` branches.
+3. Check on https://tachyon.os2.workers.dev/account whether Talou is connected, and whether the deployed Worker has #97.
+4. Open items nobody looked into: the 3 failing tests on `main`, w49-15 FAILED.
