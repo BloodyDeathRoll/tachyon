@@ -1,0 +1,13 @@
+{
+  "title": "The chef at Muizenberg",
+  "slug": "chef",
+  "joke": "Table for one, ocean view.",
+  "joke_lines": [
+    "Table for one,",
+    "ocean view."
+  ],
+  "lock": {
+    "9x16": 2.5,
+    "16x9": 2.5
+  }
+}

@@ -1,0 +1,268 @@
+<!doctype html>
+<!-- Rosa · J-Bay, count the seconds. Cut to the voice-over (vo.wav at 0.5 s). An oscilloscope of the
+     sea: a wave train ticks past a marker while a counter runs (the period), Rosa's Size/Period/Wind
+     bars, then a satellite map (map.jpg: NASA Blue Marble shaded relief + bathymetry, GIBS WMS EPSG:3857,
+     18.8-30.8 E, J-Bay -34.05, 24.93 at px 1194,1496 of 2340x2700, fetched 2026-11-26; world.jpg: same layer,
+     40 W-90 E, 30 N-85 S, 2000x3244, under map.jpg for the zoom out to Antarctica, coast ~70 S at 25 E) as a full-frame background from "At J-Bay" to the end of the
+     windswell beat, with a slow camera push: swell rings from the south cross the ocean to J-Bay,
+     then 6 s windswell against long-period groundswell drawn on the map as two traces running into
+     the J-Bay coast, and the live app's hour rows with their swell column. Particles behind the end card. Facts: Rosa /about ("Period is the
+     gap in seconds between waves... long-period swell carries far more energy and stands up taller"),
+     thesurfatlas.com J-Bay ("low-pressure storms around Antarctica"), surf-forecast.com/breaks/J-Bay
+     ("Clean groundswells prevail"). Pure function of t. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; }
+#bg { position: absolute; inset: 0; background: radial-gradient(70% 45% at 50% 48%, rgba(17,183,242,.16), rgba(17,183,242,0) 70%), #000; }
+#grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(17,183,242,.07) 2px, transparent 2px), linear-gradient(90deg, rgba(17,183,242,.07) 2px, transparent 2px); background-size: 90px 90px; background-position: 0 30px; }
+#world { position: absolute; left: 0; top: 0; width: 2000px; transform-origin: 0 0; visibility: hidden; }
+#map { position: absolute; left: 0; top: 0; width: 1170px; transform-origin: 0 0; visibility: hidden; }
+#scrim { position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.92) 0, rgba(0,0,0,.85) 500px, rgba(0,0,0,0) 820px); opacity: 0; }
+#cv { position: absolute; left: 0; top: 0; }
+#pt { position: absolute; left: 0; top: 646px; mix-blend-mode: screen; pointer-events: none; z-index: 45; }
+.ttl { position: absolute; left: 65px; width: 950px; text-align: center; font-size: 92px; font-weight: 850; letter-spacing: -.04em; line-height: 1.02; visibility: hidden; }
+#count { position: absolute; left: 65px; width: 950px; text-align: center; font-size: 250px; font-weight: 900; letter-spacing: -.05em; color: #11b7f2; text-shadow: 0 0 60px rgba(17,183,242,.55); visibility: hidden; font-variant-numeric: tabular-nums; }
+#count small { font-size: 120px; margin-left: 10px; }
+#why { position: absolute; left: 125px; width: 830px; padding: 46px 56px; border-radius: 44px; background: #1c2137; box-shadow: 0 40px 100px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.07) inset; visibility: hidden; }
+.bar { display: flex; align-items: center; gap: 34px; margin: 22px 0; font-size: 58px; font-weight: 700; }
+.bar span { width: 210px; color: rgba(245,240,232,.65); }
+.bar .tr { flex: 1; height: 30px; border-radius: 99px; background: rgba(245,240,232,.1); overflow: hidden; }
+.bar .tr i { display: block; height: 100%; border-radius: 99px; }
+#eq { position: absolute; font-size: 120px; font-weight: 900; color: #11b7f2; visibility: hidden; }
+.lane { position: absolute; left: 65px; font-size: 42px; font-weight: 800; letter-spacing: .02em; padding: 8px 24px 10px; border-radius: 14px; visibility: hidden; }
+#rows { position: absolute; left: 65px; width: 950px; border-radius: 40px; overflow: hidden; visibility: hidden; box-shadow: 0 40px 100px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.06); }
+#rows img { display: block; width: 950px; }
+#rows { left: 200px; width: 680px; }
+#rows img { width: 680px; }
+#colhl { position: absolute; top: 6px; left: 440px; width: 232px; bottom: 6px; border-radius: 26px; border: 6px solid #11b7f2; box-shadow: 0 0 50px rgba(17,183,242,.8), inset 0 0 40px rgba(17,183,242,.25); }
+#pin, .pin { position: absolute; font-size: 46px; font-weight: 800; padding: 8px 24px 10px; border-radius: 14px; background: #f5f0e8; color: #0d1225; z-index: 5; visibility: hidden; white-space: nowrap; }
+#dim { position: absolute; inset: 0; background: #000; opacity: 0; z-index: 40; }
+</style></head>
+<body>
+<div id="bg"></div><div id="grid"></div><img id="world" src="world.jpg"><img id="map" src="map.jpg"><div id="scrim"></div>
+<canvas id="cv" width="1080" height="1920"></canvas>
+<div id="count"></div>
+<div class="ttl" id="a1">Count the seconds<br>between two waves.</div>
+<div class="ttl" id="a2">That's the<br>period.</div>
+<div class="ttl" id="a3">At J-Bay, it matters<br>as much as height.</div>
+<div class="ttl" id="a4">From storms around<br>Antarctica.</div>
+<div class="ttl" id="a5">Clean<br>groundswell.</div>
+<div class="ttl" id="a6">Long period:<br>more energy.</div>
+<div class="ttl" id="a7">Short period:<br>weaker than it looks.</div>
+<div class="ttl" id="a8">Every hour,<br>on Rosa.</div>
+<div id="why"><div class="bar"><span>Size</span><div class="tr"><i id="bs" style="background:#24b161"></i></div></div>
+  <div class="bar"><span>Period</span><div class="tr"><i id="bp" style="background:#11b7f2"></i></div></div>
+  <div class="bar"><span>Wind</span><div class="tr"><i id="bw" style="background:#24b161"></i></div></div></div>
+<div class="lane" id="l1" style="background:#92b9e8;color:#0d1225">6 s · WINDSWELL</div>
+<div class="lane" id="l2" style="background:#11b7f2;color:#fff">14 s · GROUNDSWELL</div>
+<div id="pin">J-Bay</div><div id="pin2" class="pin">Antarctica</div>
+<div id="rows"><img src="hours.png"><div id="colhl"></div></div>
+<div id="dim"></div>
+<canvas id="pt" width="1080" height="1274"></canvas>
+<script src="kit.js"></script>
+<script>
+const { clamp, lerp, seg, ease, hash, $, SAFE, show, split, rise, pop } = K;
+const w = (s) => s + .5;
+const cv = $("cv"), c = cv.getContext("2d");
+const glow = (col, b = 24) => { c.shadowColor = col; c.shadowBlur = b; };
+
+// a wave train in side view: crest spacing (px) grows with the period squared, as in deep water
+function train(y0, A, lam, phase, x0 = 0, x1 = 1080, shoal = null) {
+  c.beginPath();
+  for (let x = x0; x <= x1; x += 4) {
+    let a = A, sk = 0;
+    if (shoal) { const k = seg(x, shoal[0], shoal[1]); a = A * (1 + k * shoal[2]); sk = k * .28; }
+    const th = 2 * Math.PI * (x - phase) / lam;
+    const y = y0 - a * (Math.sin(th) + sk * Math.sin(2 * th - .6));
+    x === x0 ? c.moveTo(x, y) : c.lineTo(x, y);
+  }
+}
+// the satellite map (map.jpg shown at 1170 x 1350 px); J-Bay sits at JB in those pixels
+const JB = [597, 748], MW = 1170, MH = 1350;
+// the ocean below the coast, traced off map.jpg's land mask (rings and traces are clipped to it)
+const COAST = [[0, 756], [30, 790], [60, 816], [90, 834], [120, 840], [150, 814], [180, 796], [210, 787], [240, 794], [270, 786], [300, 785], [330, 752], [360, 748], [390, 748], [420, 752], [450, 745], [480, 742], [510, 747], [540, 756], [570, 765], [600, 743], [630, 741], [660, 749], [690, 711], [720, 712], [750, 716], [780, 701], [810, 687], [840, 666], [870, 640], [900, 619], [930, 594], [960, 565], [990, 533], [1020, 495], [1050, 467], [1080, 442], [1110, 406], [1140, 359], [1170, 308]];
+// world.jpg in map.jpg's display px: top-left and px size (both EPSG:3857); Antarctica's coast at 25 E
+const WO = [-5733, -5855, 6.3375], ANT = [604, 6922];
+// camera keys: [t, scale, J-Bay's screen x, y]; zooms out to Antarctica for the storms, back in for the periods
+const CAM = [[w(4.3), 1.42, 540, 1064], [w(7.3), 1.55, 540, 1000], [w(8.9), .094, 540, 610], [w(12.2), .1, 540, 620],
+             [w(13.4), 2.0, 620, 810], [w(21.4), 2.2, 660, 780]];
+function cam(t) {
+  let i = 0; while (i < CAM.length - 2 && t > CAM[i + 1][0]) i++;
+  const [t0, s0, ...a] = CAM[i], [t1, s1, ...b] = CAM[i + 1], k = ease.inOutSine(seg(t, t0, t1));
+  const s = Math.exp(lerp(Math.log(s0), Math.log(s1), k)), q = (s - s0) / (s1 - s0 || 1);   // zoom in log scale, J-Bay's track follows it
+  const [jx, jy] = a.map((v, n) => lerp(v, b[n], s0 === s1 ? k : q));
+  const L = jx - JB[0] * s, T = jy - JB[1] * s;
+  return { s, L, T, P: (x, y) => [L + x * s, T + y * s] };
+}
+function oceanClip(P) {
+  c.beginPath(); COAST.forEach(([x, y], i) => { const [X, Y] = P(x, y); i ? c.lineTo(X, Y) : c.moveTo(X, Y); });
+  c.lineTo(...P(7000, 308)); c.lineTo(...P(7000, 6500)); c.lineTo(...P(-6000, 6500)); c.lineTo(...P(-6000, 756)); c.closePath(); c.clip();
+}
+// a wave trace in side view laid along a line on the map, from (x0, y0) to (x1, y1) in screen px
+function along(x0, y0, x1, y1, draw) {
+  c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0)); draw(Math.hypot(x1 - x0, y1 - y0)); c.restore();
+}
+
+// ── Rosa particles: the app's splash field (rosa/web particles.ts + splash: palette, density 1.4,
+// speed 1, alpha .3, 460 css px band) made a pure function of t (as in w47-06) ──
+const BW = 390, BH = 460;
+const NP = Math.round(BW * BH / 11000 * 1.4);
+const PAL = ["125, 185, 240", "94, 205, 205"];
+const SLOTS = Array.from({ length: NP }, (_, i) => ({ life: 4 * (0.8 + hash("l" + i) * 0.4), off: hash("o" + i) * 4 }));
+function particles(cv, t, o, { glow = true, gain = 1 } = {}) {
+  const c = cv.getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, cv.width, cv.height);
+  cv.style.opacity = o;
+  if (o <= 0) return;
+  const CSS = cv.width / BW;
+  c.setTransform(CSS, 0, 0, CSS, 0, 0);
+  if (glow) {
+    let g = c.createRadialGradient(BW * .18, BH * 1.3, 0, BW * .18, BH * 1.3, BH * 1.0);
+    g.addColorStop(0, "rgba(22,51,122,.55)"); g.addColorStop(.72, "rgba(22,51,122,0)");
+    c.fillStyle = g; c.fillRect(0, 0, BW, BH);
+    g = c.createRadialGradient(BW * .82, BH * 1.2, 0, BW * .82, BH * 1.2, BH * .9);
+    g.addColorStop(0, "rgba(13,148,136,.4)"); g.addColorStop(.7, "rgba(13,148,136,0)");
+    c.fillStyle = g; c.fillRect(0, 0, BW, BH);
+  }
+  const ps = [];
+  SLOTS.forEach(({ life, off }, i) => {
+    const k = Math.floor((t + off) / life), age = t + off - k * life, f = age * 60;
+    const r = (s) => hash(s + i + "-" + k);
+    const depth = Math.pow(r("d"), 0.85), rad = 0.5 + depth * (3.2 - 0.5), blur = (1 - depth) * 4.5;
+    const vy = -(0.24 + depth * 1.4), vx = (r("v") - 0.5) * (0.05 + depth * 0.28);
+    const ph = r("p") * 6.283, ws = 0.004 + r("w") * 0.012, wa = 0.05 + depth * 0.4;
+    const x = r("x") * BW + vx * f + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * f));
+    const y = BH + r("y") * 30 + vy * f;
+    const tw = r("t") * 6.283 + (0.008 + r("s") * 0.025) * f;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const a = clamp((0.22 + depth * 0.7) * 0.3 * gain * Math.min(1, (BH - y) / 80) * Math.min(1, y / (BH * .55)) * (0.75 + Math.sin(tw) * .25) * env);
+    if (a > 0.002 && y > -10) ps.push({ x, y, rad, depth, bucket: Math.round(blur), a, col: PAL[Math.floor(r("c") * PAL.length)] });
+  });
+  ps.sort((p, q) => p.depth - q.depth);
+  const dot = (p, rad, blur, a) => {
+    c.filter = blur ? `blur(${blur / 2 * CSS}px)` : "none";
+    c.globalAlpha = a; c.fillStyle = `rgb(${p.col})`;
+    c.beginPath(); c.arc(p.x, p.y, rad, 0, 6.283); c.fill();
+  };
+  for (const p of ps) if (p.bucket === 0 && p.rad > 1.4) dot(p, p.rad * 2.6, 8, p.a * .55);
+  for (const p of ps) dot(p, p.rad, p.bucket, p.a);
+  c.filter = "none"; c.globalAlpha = 1;
+}
+
+const TT = [["a1", w(0), w(2.6)], ["a2", w(2.7), w(4.2)], ["a3", w(4.3), w(7.4)], ["a4", w(7.5), w(9.9)], ["a5", w(10.0), w(12.3)],
+            ["a6", w(12.4), w(17.6)], ["a7", w(17.7), w(21.4)], ["a8", w(21.5), w(25.4)]];
+const parts = TT.map(([id, a, z]) => ({ e: $(id), a, z, ch: split($(id)) }));
+for (const [id, n] of [["a2", 7], ["a3", 7], ["a4", 11], ["a5", 12], ["a6", 11], ["a8", 7]]) parts.find((p) => p.e.id === id).ch.slice(-n).forEach((x) => (x.style.color = "#11b7f2"));
+parts.find((p) => p.e.id === "a7").ch.slice(-18).forEach((x) => (x.style.color = "#92b9e8"));
+const end = K.endCard({ line: "Count the seconds.<br>Rosa does." });
+
+K.film((t) => {
+  c.clearRect(0, 0, 1080, 1920);
+  for (const p of parts) { p.e.style.top = SAFE.top + "px"; if (pop(p.e, t, p.a, p.z, { dy: 0, blur: 0, dur: .01 }) > 0) rise(p.ch, t, p.a, { stagger: .016, dy: 50 }); }
+
+  // ── A · count the seconds (0 - 4.4): a long train ticks past the marker ──
+  const A = seg(t, 0, .4) * (1 - seg(t, w(3.9), w(4.3)));
+  if (A > 0) {
+    const lam = 760, Y = 1000, MX = 300;
+    const ph = lerp(-380, 760 + 300 - 380 + 120, ease.inOutSine(seg(t, w(0), w(3.0))));   // two crests pass the marker
+    c.globalAlpha = A;
+    c.setLineDash([10, 16]); c.strokeStyle = "rgba(245,240,232,.45)"; c.lineWidth = 4; c.beginPath(); c.moveTo(MX, 560); c.lineTo(MX, 1240); c.stroke(); c.setLineDash([]);
+    glow("#11b7f2", 30); c.strokeStyle = "#11b7f2"; c.lineWidth = 10; train(Y, 150, lam, ph + MX - lam / 4); c.stroke(); c.shadowBlur = 0;
+    // the period bracket between two crests
+    const br = seg(t, w(2.8), w(3.3));
+    if (br > 0) {
+      const cx1 = MX, cx2 = MX + lam * ease.outCubic(br);
+      c.strokeStyle = "#fff"; c.lineWidth = 6; c.beginPath(); c.moveTo(cx1, 800); c.lineTo(cx2, 800); c.moveTo(cx1, 770); c.lineTo(cx1, 830); c.moveTo(cx2, 770); c.lineTo(cx2, 830); c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+  const C = $("count"); C.style.top = 520 + "px";
+  const secs = 14 * ease.inOutSine(seg(t, w(.45), w(2.4)));
+  C.innerHTML = `${Math.floor(secs)}<small>s</small>`;
+  C.style.opacity = seg(t, w(.3), w(.6)) * (1 - seg(t, w(3.9), w(4.3))); show(C, C.style.opacity > 0);
+  C.style.transform = `scale(${1 + .06 * Math.max(0, 1 - ((secs % 1) * 4))})`;
+
+  // ── B · as much as height: Rosa's three bars (4.4 - 7.5) ──
+  const W = $("why"); W.style.top = 520 + "px";
+  const wk = pop(W, t, w(4.4), w(7.4), { dy: 120 });
+  $("bs").style.width = 82 * ease.outCubic(seg(t, w(4.6), w(5.4))) + "%";
+  $("bp").style.width = 82 * ease.outCubic(seg(t, w(5.0), w(5.9))) + "%";
+  $("bw").style.width = 55 * ease.outCubic(seg(t, w(5.3), w(6.0))) + "%";
+  $("bp").style.boxShadow = `0 0 ${30 * seg(t, w(5.8), w(6.2))}px #11b7f2`;
+  $("bs").style.boxShadow = `0 0 ${30 * seg(t, w(5.8), w(6.2))}px #24b161`;
+
+  // ── the satellite map, full frame from "At J-Bay" (4.3) through the windswell beat, the camera pushing in ──
+  const MP = seg(t, w(4.0), w(4.3)) * (1 - seg(t, w(21.0), w(21.5)));
+  const MI = $("map"), WI = $("world"), PN = $("pin"), PA = $("pin2"); show(MI, MP > 0); show(WI, MP > 0);
+  if (MP > 0) {
+    const { s, P } = cam(t), [jx, jy] = P(...JB), [wx, wy] = P(WO[0], WO[1]);
+    $("scrim").style.opacity = MP * (1 - .45 * (1 - seg(s, .1, .6)));   // lighter when zoomed out, so Africa shows
+    WI.style.opacity = MP; WI.style.transform = `translate(${wx}px,${wy}px) scale(${s * WO[2]})`;
+    MI.style.opacity = MP * seg(s, .3, .8); MI.style.transform = `translate(${P(0, 0)[0]}px,${P(0, 0)[1]}px) scale(${s})`;
+    const [ax, ay] = P(...ANT); PA.style.left = ax - PA.offsetWidth / 2 + "px"; PA.style.top = ay - 100 + "px"; pop(PA, t, w(8.4), w(12.1), { dy: 20, dur: .4 });
+
+    // C · storms around Antarctica (7.5 - 12.3): groundswell rings from the south cross the ocean to J-Bay
+    const M = seg(t, w(8.2), w(8.7)) * (1 - seg(t, w(12.0), w(12.4)));
+    if (M > 0) {
+      c.save(); oceanClip(P); c.globalAlpha = M;
+      const [sx, sy] = P(150, 4000), dir = Math.atan2(jy - sy, jx - sx), reach = Math.hypot(jx - sx, jy - sy);
+      for (let k = 0; k * 90 < reach + 150; k++) {
+        const r = ((t - w(8.2)) * 120) % 90 + k * 90;
+        if (r < 10 || r > reach + 100) continue;
+        c.strokeStyle = `rgba(17,183,242,${.9 * seg(r, 10, 80) * (1 - seg(r, reach - 40, reach + 100))})`; c.lineWidth = 8; glow("#11b7f2", 18);
+        c.beginPath(); c.arc(sx, sy, r, dir - .8, dir + .8); c.stroke(); c.shadowBlur = 0;
+      }
+      c.restore();
+    }
+    // J-Bay: a pulse on its spot, and its name
+    const pk = seg(t, w(4.5), w(4.9)) * (1 - seg(t, w(12.0), w(12.4)));
+    if (pk > 0) {
+      const R0 = Math.max(54 * s, 24), ph = (t * .8) % 1;
+      c.globalAlpha = pk; c.strokeStyle = "#11b7f2"; c.lineWidth = 7; glow("#11b7f2", 24);
+      c.beginPath(); c.arc(jx, jy, R0, 0, 7); c.stroke(); c.shadowBlur = 0;
+      c.strokeStyle = `rgba(17,183,242,${1 - ph})`; c.lineWidth = 5; c.beginPath(); c.arc(jx, jy, R0 + ph * 80, 0, 7); c.stroke();
+      c.globalAlpha = 1;
+    }
+    PN.style.left = jx - 85 + "px"; PN.style.top = jy + 54 * s + 26 + "px"; pop(PN, t, w(4.7), w(12.0), { dy: 20, dur: .4 });
+
+    // D · 6 s against 14 s (12.4 - 21.4): two traces run north across the ocean into the coast, the long one into J-Bay
+    const D = seg(t, w(12.9), w(13.4)) * (1 - seg(t, w(21.0), w(21.5)));
+    if (D > 0) {
+      c.save(); oceanClip(P); c.globalAlpha = D;
+      const weak = seg(t, w(18.2), w(19.0));
+      // windswell: short and messy, fades on the way in
+      const [a0, a1] = [P(450, 1650), P(450, 760)], p1 = t * 260;
+      along(...a0, ...a1, (len) => {
+        c.strokeStyle = `rgba(146,185,232,${1 - weak * .55})`; c.lineWidth = 7; glow("#92b9e8", 16);
+        c.beginPath();
+        for (let x = 0; x <= len; x += 4) { const fade = 1 - seg(x, len * .45, len) * (.45 + weak * .55); const y = -34 * fade * (Math.sin((x - p1) / 20) + .45 * Math.sin((x - p1 * 1.3) / 9 + 1) + .3 * Math.sin((x + p1) / 13)); x === 0 ? c.moveTo(x, y) : c.lineTo(x, y); }
+        c.stroke(); c.shadowBlur = 0;
+      });
+      // groundswell: long and clean, stands up taller as the coast shoals
+      const [g0, g1] = [P(597, 1650), P(597, 755)];
+      along(...g0, ...g1, (len) => {
+        c.strokeStyle = "#11b7f2"; c.lineWidth = 9; glow("#11b7f2", 26);
+        train(0, 40, 400, t * 300, 0, len, [len * .55, len, 1.6]); c.stroke(); c.shadowBlur = 0;
+      });
+      c.restore();
+    }
+  } else { show(PN, false); show(PA, false); }
+  const L1 = $("l1"), L2 = $("l2"); L1.style.top = 560 + "px"; L2.style.top = 560 + "px"; L2.style.left = 1015 - L2.offsetWidth + "px";
+  pop(L1, t, w(12.6), w(21.0), { dy: 20 }); pop(L2, t, w(13.0), w(21.0), { dy: 20 });
+
+  // ── E · every hour on Rosa: the live rows, the swell column lit (21.5 - 25.4) ──
+  const RW = $("rows"), rk = ease.outCubic(seg(t, w(21.4), w(22.2)));
+  show(RW, rk > 0 && t < w(25.6)); RW.style.top = 600 + "px";
+  RW.style.transform = `translateY(${(1 - rk) * 500}px)`; RW.style.opacity = clamp(rk * 2) * (1 - seg(t, w(25.0), w(25.5)));
+  $("colhl").style.opacity = seg(t, w(21.8), w(22.3)) * (.75 + .25 * Math.sin(t * 6));
+
+  $("dim").style.opacity = .9 * seg(t, w(25.0), w(25.6));
+  particles($("pt"), t, seg(t, w(25.2), w(25.9)), { gain: 3.4 });
+  end(t, w(25.4));
+});
+</script>
+</body></html>

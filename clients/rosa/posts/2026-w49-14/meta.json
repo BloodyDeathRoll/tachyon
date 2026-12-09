@@ -1,0 +1,49 @@
+{
+  "slot_id": "2026-w49-14",
+  "title": "J-Bay, count the seconds",
+  "pillar": "Spot spotlight",
+  "angle": "An oscilloscope of the sea: a wave train and a counter (the period), Rosa's size/period/wind bars, swell rings from a storm near Antarctica to J-Bay over Rosa's own spot dots, short against long period on a shoaling seabed, the live hour rows. Surfer voice-over.",
+  "hook_formula": "Count the seconds between two waves",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Someday (Instrumental) (Cy Curnin), instagram",
+  "engine": "html (hand-made motion film)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-14/film",
+    "source": "clients/rosa/posts/2026-w49-14/film/index.html",
+    "music": "clients/rosa/assets/music/old-steel-449645.mp3"
+  },
+  "track": "ig:976299230340697",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-14",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "scheduled_at": "2026-12-06T18:30:00+00:00",
+  "voiceover": {
+    "script": "Count the seconds between two waves. That's the period. At J-Bay, it matters as much as height. Swell from storms around Antarctica arrives here as clean groundswell. Long period means more energy, and waves that stand up taller in shallow water. Short-period windswell? Weaker than it looks. Rosa shows the period every hour, and puts it in the rating. I check it on Rosa. It's free.",
+    "voice": "gemini:Kore",
+    "speed": 1.0,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-3.8-flash-lite-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "duration_s": 30.6,
+  "audio_configuration": {
+    "audio_id": "976299230340697",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Someday (Instrumental)",
+    "artist": "Cy Curnin",
+    "cover": "https://scontent-lhr6-2.xx.fbcdn.net/v/t39.30808-1/778958262_10163553096957933_1879215018725074572_n.jpg?stp=c0.0.1542.1542a_dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=a7Ppum85ZHUQ7kNvwFQPbO7&_nc_oc=AdoOKUzmSfx7ooG_sqXUZmeb_kXVI8VxfNezlTk4Q_nuq6PhYHzo7oxpGQV1vGVf1CA&_nc_zt=24&_nc_ht=scontent-lhr6-2.xx&edm=AOP_XFkEAAAA&_nc_gid=F0ji5qmwAipmrcjs-SFuYw&oh=00_AQTz2Kv0h5bAPhEzZev1YBHoUgd4C-purSh5jVvpkC0aog&oe=6AFAFC9F",
+    "duration": 219,
+    "link": null,
+    "preview_of": "ig:976299230340697"
+  }
+}

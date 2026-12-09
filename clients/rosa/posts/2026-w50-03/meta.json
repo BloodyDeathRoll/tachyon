@@ -1,0 +1,40 @@
+{
+  "slot_id": "2026-w50-03",
+  "title": "Thurso swell curves",
+  "pillar": "Spot spotlight",
+  "angle": "A real map of Scotland's north coast fills the whole viewport; brand-blue swell lines arrive from the Atlantic and bend through the Pentland Firth as clean curves, each one drawing itself as it wraps onto the reef at Thurso East. A south wind arrow slides in over the land and turns green as it crosses the coast: offshore. The camera follows the last curve into the pin, which opens Thurso East's spot page full screen in the dark theme and settles on the wind bar. Closing title \"Cold water. Clean lines.\" above the app with particles in the blank areas.",
+  "hook_formula": "Thurso East, Scotland",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Northfield (Yann Falquet), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-03/film",
+    "source": "clients/rosa/posts/2026-w50-03/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-lounge-613342.mp3"
+  },
+  "track": "ig:3121193591351537",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-03",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "dark",
+  "audio_configuration": {
+    "audio_id": "3121193591351537",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Northfield",
+    "artist": "Yann Falquet",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/441544908_467345149194492_1908485469206386014_n.jpg?stp=c342.0.1364.1365a_dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=CG8OFfADz4EQ7kNvwH7mod_&_nc_oc=AdrmZZy4SwgWWK15liDiuLwBpwr_4B3Oz2xtM-x68FVkH1HgWKcfwEQvDAf61prKnuI&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=hYDsGXLmqKDyhmg6UAV_Yw&oh=00_AQWWwPG3XiKmILWZ6y2DSKhx7_esjfAEREmQ45p2D06MDw&oe=6B18684B",
+    "duration": 256.3,
+    "link": null,
+    "preview_of": "ig:3121193591351537"
+  },
+  "duration_s": 22.7
+}

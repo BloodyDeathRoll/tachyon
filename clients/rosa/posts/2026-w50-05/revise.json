@@ -1,0 +1,30 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "",
+ "rounds": [
+  {
+   "notes": "Voice over is not clear. Redo.\r\nAlso, use a sat map instead of a graphical one.\r\nAnd find a unique music track we havent used before, you have instagram connected",
+   "at": "2026-12-04T10:10:54+00:00"
+  },
+  {
+   "notes": "",
+   "at": "2026-12-04T15:27:22+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": null,
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-04T15:41:54+00:00",
+ "failed_at": "2026-12-04T14:39:37+00:00",
+ "vo_before": "Honestly, Waimea's flat all summer. Then winter swell shows up from the northwest. I just watch the period climb in Rosa and clear my morning.",
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 1.34x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 1.36x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

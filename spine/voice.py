@@ -40,7 +40,7 @@ A surfer in his or her late twenties, telling friends about a spot they love.
 Style: awake, bright and happy. A real smile in the voice, genuinely stoked on the good bits, warm and casual on the rest.
 Not sleepy, not drowsy, not dreamy. Not a news anchor, not an advert, not shouting.
 Pace: a natural, relaxed talking speed with a short breath between sentences. Never rushed, never speeding up at the end.
-Every word crisp and clear. "Roza" is said RO-za.
+Every word crisp and clear. The name "Rosa" is said ROH-zah: a long O as in "rose", then "zah".
 
 #### TRANSCRIPT
 """
@@ -73,11 +73,14 @@ def _kokoro():
 # How brand words are said. Spelled phonetically in the TTS input only; captions and meta keep
 # the real spelling. grants.yaml `pronounce: {word: spoken}` adds or overrides per client.
 PRONOUNCE = {"rosa": {"Rosa": "Roza", "rosa.surf": "Roza dot surf", "ROSA": "Roza"}}
+# Gemini reads the spelling "Roza" as RAH-za (w50-01, heard back: first vowel F1 ~950 Hz). It gets
+# the real name, which it says ROH-za, and GEMINI_NOTES spells the sound out.
+PRONOUNCE_GEMINI = {"rosa": {"rosa.surf": "Rosa dot surf"}}
 
 
-def spoken(client: str, text: str) -> str:
+def spoken(client: str, text: str, engine: str = "") -> str:
     import re
-    rules = {**PRONOUNCE.get(client, {}), **(C.load_grants(client).get("pronounce") or {})}
+    rules = {**(PRONOUNCE_GEMINI if engine in GEMINI else PRONOUNCE).get(client, {}), **(C.load_grants(client).get("pronounce") or {})}
     for word in sorted(rules, key=len, reverse=True):   # "rosa.surf" before "Rosa"
         text = re.sub(rf"(?<![\w.]){re.escape(word)}(?![\w])", rules[word], text, flags=re.I)
     return text
@@ -106,18 +109,31 @@ def parse(spec: str) -> tuple[str, str, float]:
     return engine, name, float(sp) if sp else SPEED
 
 
-def _dia(client: str, name: str, text: str, out: Path) -> None:
+def _dia(client: str, name: str, text: str, out: Path, take: int = 0) -> None:
     """Dia-1.6B (Nari Labs, Apache-2.0, no watermark) in its own venv. The voice is a reference
     clip + transcript in clients/<c>/assets/voices/dia-<name>.wav/.txt, so it stays the same voice."""
     import tempfile
     ref = C.client_dir(client) / "assets" / "voices" / f"dia-{name}"
-    job = {"text": "[S1] " + text, "out": str(out), "seed": int("".join(ch for ch in name if ch.isdigit()) or 7),
+    # A trailing speaker tag stops Dia ending the take early (it clipped the last word without it)
+    job = {"text": "[S1] " + text + " [S1]", "out": str(out), "seed": int("".join(ch for ch in name if ch.isdigit()) or 7) + 1000 * take,
            "max_tokens": 2800}
     if ref.with_suffix(".wav").exists():
         job |= {"prompt": str(ref.with_suffix(".wav")), "prompt_text": ref.with_suffix(".txt").read_text().strip()}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump([job], f)
     subprocess.run([str(DIA_PY), str(ROOT / "tools" / "dia_tts.py"), f.name], check=True, capture_output=True)
+
+
+def _pcm_only(data: bytes) -> bytes:
+    """Gemini ends the samples with its C2PA manifest (a "C2PA" chunk: 4-byte size, then a JUMBF
+    box). Played as audio that is 0.16 s of loud static after the last word (w50-01)."""
+    import re
+    m = re.search(rb"C2PA.{8}jumb", data, re.S)   # the first one: the manifest names "C2PA" again further in
+    return data[:m.start() - m.start() % 2] if m else data
+
+
+assert _pcm_only(b"\x01\x00\x02\x00C2PA\x1c\x1e\x00\x00\x00\x00\x1e\x1cjumb...") == b"\x01\x00\x02\x00"
+assert _pcm_only(b"\x01\x00C2PA") == b"\x01\x00C2PA"   # samples that only look like the tag stay
 
 
 def _gemini(model: str, name: str, text: str, out: Path) -> None:
@@ -137,7 +153,7 @@ def _gemini(model: str, name: str, text: str, out: Path) -> None:
                                  data=json.dumps(body).encode(), method="POST",
                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=180) as r:
-        pcm = base64.b64decode(json.load(r)["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+        pcm = _pcm_only(base64.b64decode(json.load(r)["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]))
     raw = out.with_name(f".gemini-raw-{out.stem}.wav")
     venv = ROOT / ".venv" / "bin" / "python"   # vo_clean needs numpy, which the repo venv has (not the Dia one)
     try:
@@ -151,8 +167,8 @@ def _gemini(model: str, name: str, text: str, out: Path) -> None:
         raw.unlink(missing_ok=True)
 
 
-def synth(spec: str, text: str, out: Path, client: str = "rosa") -> None:
-    """Raw speech for `text` in voice `spec` → out (wav, any rate)."""
+def synth(spec: str, text: str, out: Path, client: str = "rosa", take: int = 0) -> None:
+    """Raw speech for `text` in voice `spec` → out (wav, any rate). take > 0: a fresh Dia sample."""
     engine, name, speed = parse(spec)
     if engine in GEMINI:
         # the free tier is about 10 calls a day per model: out of quota, the same voice on the next model
@@ -166,7 +182,7 @@ def synth(spec: str, text: str, out: Path, client: str = "rosa") -> None:
                     raise
                 print(f"{name}: {model} is out of quota, recording on {models[i + 1]}", file=sys.stderr)
     elif engine == "dia":
-        _dia(client, name, text, out)
+        _dia(client, name, text, out, take)
     elif engine == "kokoro":
         import soundfile as sf   # Kokoro only: the dashboard's Python has no soundfile
         samples, sr = _kokoro().create(text, voice=name, speed=speed, lang="en-us")
@@ -175,15 +191,36 @@ def synth(spec: str, text: str, out: Path, client: str = "rosa") -> None:
         raise ValueError(f"unknown voice engine {engine}")
 
 
-def vo_file(client: str, text: str, voice: str, out: Path) -> Path:
-    """One take of `text` → out: trimmed, -16 LUFS, 48 kHz mono."""
-    raw = out.with_name(".vo-raw.wav")
-    synth(voice, spoken(client, text), raw, client)
-    trim = "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
-                    f"{trim}highpass=f=80,loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=7", "-ar", "48000", "-ac", "1", str(out)], check=True)
-    raw.unlink()
-    return out
+def vo_file(client: str, text: str, voice: str, out: Path, takes: int = 5) -> Path:
+    """One whole take of `text` → out: trimmed, -16 LUFS, 48 kHz mono. Every take is heard back
+    (tools/vo_check.py); a cut take is thrown away and a fresh one generated, never spliced."""
+    raw, new = out.with_name(".vo-raw.wav"), out.with_name(".vo-new.wav")
+    # the tail trim skips clicks under 50 ms after the last word and keeps 0.15 s of its decay
+    trim = ("silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
+            "silenceremove=start_periods=1:start_threshold=-45dB:start_duration=0.05:start_silence=0.15,areverse,")
+    errors = []
+    engine = parse(voice)[0]
+    # Dia and Kokoro are given the spelling "Roza": heard back that way is the name too ("Rosa/Roza")
+    names = [k if engine in GEMINI else f"{k}/{v}" for k, v in PRONOUNCE.get(client, {}).items()]
+    for take in range(takes):
+        synth(voice, spoken(client, text, engine), raw, client, take)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
+                        f"{trim}highpass=f=80,loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=7", "-ar", "48000", "-ac", "1", str(new)], check=True)
+        raw.unlink()
+        try:
+            heard = subprocess.run([str(DIA_PY), str(ROOT / "tools" / "vo_check.py"), str(new), text, *names],
+                                   capture_output=True, text=True)
+        except OSError as e:   # no Dia venv
+            new.unlink(missing_ok=True)
+            raise RuntimeError(f"vo_check could not run: {e}") from e
+        if heard.returncode == 0:
+            return new.replace(out)
+        if "VO CUT" not in heard.stderr:   # the check itself broke (no faster-whisper in the venv): not a cut take
+            new.unlink(missing_ok=True)
+            raise RuntimeError(f"vo_check could not run: {heard.stderr.strip()[-300:]}")
+        errors.append(heard.stderr.strip()[-200:] or "vo_check failed")
+    new.unlink(missing_ok=True)   # never hand on a cut take; the previous vo.wav stays
+    raise RuntimeError(f"{takes} takes cut off: " + " | ".join(errors))
 
 
 def make_vo(client: str, slot: str, script: str, voice: str | None = None, start: float = START) -> Path:

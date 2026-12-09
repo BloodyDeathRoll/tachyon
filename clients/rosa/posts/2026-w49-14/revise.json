@@ -1,0 +1,37 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "Brilliant.\r\nOnly note: when speaking about Antarctica, zoom out and show Both it and the edge of Africa (J-Bay).\r\nZoom back in when you start talking about the periods",
+ "rounds": [
+  {
+   "notes": "Concept and V.O - brilliant.\r\nWhen you start demoing the swells from storms around Antarctica, we need a map view - either an image or a graphic representation of a map, and use the whole viewport.\r\nAlso, stay on our brand palette",
+   "at": "2026-11-26T15:52:04+00:00"
+  },
+  {
+   "notes": "As soon as \"at J-bay\" starts, we should see a map img. Swapp the graphics view to a map as well, and keep it as a background for the \"log periopds: more energy\" section, while keeping the camera movement. Demonstrate the graphs on the actual map img, and STAY WITH OUR BRANDING. NO ORANGES.\r\nShow the particles on the closing slide, and cut the hiss out from the voiceover ending!",
+   "at": "2026-11-26T16:32:18+00:00"
+  },
+  {
+   "notes": "Much better. Only issue is when moving into map view, we cant tell whats lad and whats sea. Can we use an actual map image throughout? Like in 09, 07, 05 etc?",
+   "at": "2026-11-26T17:27:02+00:00"
+  },
+  {
+   "notes": "Brilliant.\r\nOnly note: when speaking about Antarctica, zoom out and show Both it and the edge of Africa (J-Bay).\r\nZoom back in when you start talking about the periods",
+   "at": "2026-11-26T18:29:13+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "I made the change in the film's `index.html`. I didn't render the video, and the voice-over script is unchanged.\n\n- Added a wide NASA Blue Marble map (`film/world.jpg`, southern Africa down to Antarctica) underneath the close J-Bay map.\n- On \"storms around Antarctica\" the camera now zooms out to show J-Bay on the edge of Africa and the Antarctic coast together, with an \"Antarctica\" label inside the safe box.\n- The swell rings now start at a storm in the Southern Ocean and travel north to J-Bay while zoomed out.\n- The camera zooms back in on \"Long period\", and the 6 s / 14 s wave lines only appear once the zoom-in is done.\n- The dark band at the top is lighter while zoomed out, so Africa stays visible behind the title.",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-11-26T18:53:45+00:00",
+ "vo_before": "Count the seconds between two waves. That's the period. At J-Bay, it matters as much as height. Swell from storms around Antarctica arrives here as clean groundswell. Long period means more energy, and waves that stand up taller in shallow water. Short-period windswell? Weaker than it looks. Rosa shows the period every hour, and puts it in the rating. I check it on Rosa. It's free.",
+ "verdicts": {
+  "reel": "VERDICT: PASS (worst band 0.16x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: PASS (worst band 0.16x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

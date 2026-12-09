@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Steamer Lane, four times a day</title>
+<!-- Rosa 2026-w50-08. Pull-to-refresh as the whole film: Santa Cruz point-break footage runs in the gap,
+     a split-flap clock rolls to each run (02:20, 08:20, 14:20, 20:20 UTC, product.md), the app snaps back up
+     under a scan line that refreshes what it passes, and the camera steps down Steamer Lane's real light page
+     (spot-steamer-lane-full.png, captured 2026-12-04): the week, the rating, the bars, the hours.
+     Everything is a pure function of t; the <video> seeks per frame. -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1225; }
+body { font-family: Inter, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; }
+#bg { width: 1080px; height: 1920px; overflow: hidden; }
+#bg video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; transform-origin: 50% 45%; filter: saturate(1.1) contrast(1.06); }
+#shade { width: 1080px; height: 1920px; }
+#cardShadow { border-radius: 44px; box-shadow: 0 40px 110px rgba(0, 6, 40, .55); }
+#wrap { width: 1080px; height: 1920px; overflow: hidden; background: #f4f3f3; will-change: transform; }
+#app { width: 1170px; height: 5688px; transform-origin: 0 0; }
+#app > img { position: absolute; left: 0; top: 0; width: 1170px; height: 5688px; }
+.pc { position: absolute; overflow: hidden; }
+.pc .in { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+.pc img, .sl img { position: absolute; width: 1170px; height: 5688px; max-width: none; }
+.sl { position: absolute; overflow: hidden; }
+#fx, #specks { width: 1080px; height: 1920px; }
+/* the clock: four digit reels, a colon, UTC, four run dots */
+#pill { background: #1c2137; }
+#clock { left: 540px; top: 640px; width: 0; height: 0; }
+#digits { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; white-space: nowrap;
+          font-size: 300px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+.reel { position: relative; height: 360px; overflow: hidden; display: inline-block;
+        -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 13%, #000 87%, transparent 100%);
+        mask-image: linear-gradient(180deg, transparent 0, #000 13%, #000 87%, transparent 100%); }
+.reel .col { position: relative; }
+.reel .col div { height: 300px; line-height: 300px; text-align: center; }
+.colon { position: relative; top: -.04em; padding: 0 .02em; }
+#meta { position: absolute; left: -400px; top: 205px; width: 800px; text-align: center; }
+#utc { font-size: 56px; font-weight: 600; letter-spacing: .06em; color: rgba(255, 255, 255, .92); line-height: 1.2; }
+#dots { margin-top: 26px; display: flex; justify-content: center; gap: 22px; }
+#dots i { width: 22px; height: 22px; border-radius: 50%; background: rgba(255, 255, 255, .3); display: block; }
+#toast { left: 305px; top: 1140px; width: 470px; height: 100px; border-radius: 50px; background: #1c2137;
+         box-shadow: 0 18px 50px rgba(13, 18, 37, .35); }
+#toast svg { position: absolute; left: 34px; top: 24px; width: 52px; height: 52px; }
+#toast .d { position: absolute; left: 0; width: 470px; top: 0; text-align: center; font-size: 52px; font-weight: 800; letter-spacing: -.02em;
+            font-variant-numeric: tabular-nums; line-height: 100px; }
+#toast .u { position: absolute; right: 38px; top: 0; font-size: 44px; font-weight: 600; letter-spacing: .06em; line-height: 100px; color: rgba(255, 255, 255, .75); }
+.line { overflow: hidden; padding: .06em .04em .26em; margin-bottom: -.2em; white-space: nowrap; }
+.w { display: inline-block; }
+#hook { left: 65px; top: 470px; width: 950px; text-align: center; }
+#hook .l1 { font-size: 116px; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; text-shadow: 0 6px 40px rgba(3, 20, 80, .45); }
+#hook .l2 { font-size: 86px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; text-shadow: 0 4px 30px rgba(3, 20, 80, .45); }
+#end { left: 65px; top: 292px; width: 950px; text-align: center; }
+#end .t { font-size: 110px; font-weight: 800; letter-spacing: -.035em; line-height: 1.08; text-shadow: 0 6px 36px rgba(0, 8, 40, .5); }
+#end .b { color: #11b7f2; }
+#brand { left: 65px; top: 578px; width: 950px; display: flex; justify-content: center; align-items: center; gap: 20px; }
+#brand img { width: 64px; height: 64px; }
+#brand span { font-size: 50px; font-weight: 700; letter-spacing: -.01em; }
+</style>
+</head>
+<body>
+<div id="bg" class="abs"><video id="vid" src="218670_large.mp4" muted preload="auto" playsinline></video></div>
+<div id="shade" class="abs"></div>
+<div id="cardShadow" class="abs"></div>
+<div id="wrap" class="abs"><div id="app" class="abs"><img id="shot" src="spot-steamer-lane-full.png" alt=""></div></div>
+<canvas id="specks" class="abs" width="1080" height="1920"></canvas>
+<canvas id="fx" class="abs" width="1080" height="1920"></canvas>
+<div id="toast" class="abs">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#11b7f2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
+  <div class="d" id="toastD">02:20</div><div class="u">UTC</div>
+</div>
+<div id="pill" class="abs"></div>
+<div id="clock" class="abs">
+  <div id="digits"></div>
+  <div id="meta"><div id="utc">UTC</div><div id="dots"><i></i><i></i><i></i><i></i></div></div>
+</div>
+<div id="hook" class="abs">
+  <div class="line l1"><span class="w">Steamer</span> <span class="w">Lane,</span></div>
+  <div class="line l2"><span class="w">four</span> <span class="w">times</span> <span class="w">a</span> <span class="w">day</span></div>
+</div>
+<div id="end" class="abs">
+  <div class="line t"><span class="w b">Fresh</span> <span class="w">four</span></div>
+  <div class="line t"><span class="w">times</span> <span class="w">a</span> <span class="w">day</span></div>
+</div>
+<div id="brand" class="abs"><img src="rosa-icon.svg" alt=""><span>rosa.surf</span></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, e) => a + (b - a) * e;
+const ramp = (t, a, b) => clamp((t - a) / (b - a));
+const io = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const out = (x) => 1 - Math.pow(1 - x, 3);
+const out5 = (x) => 1 - Math.pow(1 - x, 5);
+const back = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+document.body.dataset.variant = variant;
+const SHOT = "spot-steamer-lane-full.png";
+
+// ---- timeline: four runs (product.md: 02:20 / 08:20 / 14:20 / 20:20 UTC)
+const TIMES = ["02:20", "08:20", "14:20", "20:20"];
+const B = [2.4, 6.2, 10.0, 13.8];          // beat k: the app pulls down, the clock rolls
+const R = B.map((b) => b + 1.65);           // release: the app snaps up, the scan line refreshes it
+const E0 = 17.4, END = 22;                  // end card
+const PULL = 1350;                          // pulled app top (gap above = footage + clock)
+
+// ---- camera on the capture (1170 wide @3x): screen = o + X * s
+const CAM = [
+  { s: 1080 / 1170, ox: 0, oy: 235 },                 // header + the week
+  { s: 1, ox: -45, oy: 640 - 930 },                   // the rating card
+  { s: 1, ox: -45, oy: -680 },                        // the bars, full width (a close zoom cut the page off); top edge in the gap above the card
+  { s: 1, ox: -45, oy: 320 - 1240 },                  // today, hour by hour
+];
+const CARD = { x: 270, y: 690, w: 540, h: Math.round(2532 * 540 / 1170) };   // the whole phone screen, uncut
+const CE = { s: 540 / 1170, ox: CARD.x, oy: CARD.y };
+const mixCam = (a, b, e) => ({ s: lerp(a.s, b.s, e), ox: lerp(a.ox, b.ox, e), oy: lerp(a.oy, b.oy, e) });
+function cam(t) {
+  let c = CAM[0];
+  for (let k = 1; k < 4; k++) c = mixCam(c, CAM[k], io(ramp(t, R[k] - .35, R[k] + .75)));
+  return mixCam(c, CE, io(ramp(t, E0, E0 + 1.3)));
+}
+function pullD(t) {
+  if (t < R[0]) return lerp(1920, PULL, out(ramp(t, 2.7, 3.5)));
+  let d = 0;
+  for (let k = 0; k < 4; k++) {
+    if (t >= B[k] && k > 0 && t < R[k]) d = PULL * io(ramp(t, B[k], B[k] + .55));
+    if (t >= R[k]) d = PULL * (1 - out5(ramp(t, R[k], R[k] + .75)));
+  }
+  return d;
+}
+// the scan line: linear, so we can tell when it crosses any y
+const SW = [.15, .95];
+const sweepY = (t, k) => -100 + 2120 * ramp(t, R[k] + SW[0], R[k] + SW[1]);
+const passT = (k, y) => R[k] + SW[0] + (SW[1] - SW[0]) * (y + 100) / 2120;
+
+// ---- pieces of the real capture that re-draw when the scan line passes them
+function sliceImg(parent, sx, sy) {
+  const im = document.createElement("img"); im.src = SHOT;
+  im.style.left = -sx + "px"; im.style.top = -sy + "px"; parent.appendChild(im); return im;
+}
+// a box of the capture over itself; what shows behind it while it moves is an empty strip of the same
+// rows (source columns cx0..cx1) stretched across, so the cover is the app's own background, never a guess
+function piece(x, y, w, h, cx0, cx1) {
+  const o = document.createElement("div"); o.className = "pc";
+  Object.assign(o.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+  const cv = sliceImg(o, 0, y); cv.style.transformOrigin = "0 0"; cv.style.transform = `scaleX(${w / (cx1 - cx0)}) translateX(${-cx0}px)`;
+  const i = document.createElement("div"); i.className = "in"; o.appendChild(i);
+  sliceImg(i, x, y); $("app").appendChild(o);
+  return { o, i, x, y, w, h };
+}
+const PIECES = [];
+const add = (p, kind, dur, extra = {}) => PIECES.push(Object.assign(p, { kind, dur }, extra));
+// the week: seven day columns of swell bars, growing from their baseline (cover: the page margin x 5..35)
+for (let d = 0; d < 7; d++) {
+  const c = 120 + 168 * d, x = c - 70, w = Math.min(140, 1170 - x);
+  add(piece(x, 438, w, 140, 5, 35), "grow", .55, { lag: d * .05 });
+}
+add(piece(94, 760, 151, 69, 58, 90), "pop", .6);                                   // Epic (cover: card padding)
+[[90, 860, 70], [90, 945, 70], [90, 1025, 80]].forEach(([x, y, h], i) => add(piece(x, y, 360, h, 452, 480), "slide", .5, { lag: i * .06 }));
+// Size / Period / Wind: track sampled from Size's empty end (x 925..940), fill wipes in from the left
+[[777, 917.5], [849, 948], [920, 797.5]].forEach(([y, end], i) => {
+  const p = piece(736, y - 5, 218, 28, 965, 1000);
+  p.i.innerHTML = "";
+  const tr = document.createElement("div"); tr.className = "sl";
+  Object.assign(tr.style, { left: "5px", top: "5px", width: "207px", height: "18px", borderRadius: "9px" });
+  const ti = sliceImg(tr, 0, 777); ti.style.transformOrigin = "0 0"; ti.style.transform = `scaleX(${207 / 15}) translateX(-925px)`;
+  const f = document.createElement("div"); f.className = "sl";
+  Object.assign(f.style, { left: "5px", top: "5px", width: end - 741 + "px", height: "18px" });
+  sliceImg(f, 741, y);
+  p.i.appendChild(tr); p.i.appendChild(f);
+  add(p, "fill", .7, { lag: i * .12, fill: f });
+});
+// today's hours: rows slide in from the right, one after another (cover: the rows' own left margin)
+[[1502, 1716], [1716, 1929], [1929, 2112], [2112, 2290]].forEach(([y0, y1], i) => add(piece(0, y0, 1170, y1 - y0, 3, 20), "row", .6, { lag: i * .07 }));
+// when each piece re-draws: every release whose scan line crosses it on screen
+for (const p of PIECES) {
+  p.trig = [];
+  for (let k = 0; k < 4; k++) {
+    const c = CAM[k], sy = c.oy + c.s * (p.y + p.h / 2), sx = c.ox + c.s * (p.x + p.w / 2);
+    if (sy > -50 && sy < 1970 && sx > -50 && sx < 1130) p.trig.push(passT(k, sy) - .04 + (p.lag || 0));
+  }
+}
+function drawPiece(p, t) {
+  let a = 1;
+  for (const g of p.trig) if (t >= g) a = ramp(t, g, g + p.dur);
+  const st = p.i.style;
+  if (p.kind === "grow") { st.transformOrigin = "50% 100%"; st.transform = `scaleY(${Math.max(0, back(a))})`; }
+  if (p.kind === "pop") { const s = a <= 0 ? 0 : back(a); st.transformOrigin = "50% 50%"; st.transform = `scale(${.2 + .8 * s})`; st.opacity = clamp(a * 3); }
+  if (p.kind === "slide") { const e = out5(a); st.transform = `translateX(${(1 - e) * -70}px)`; st.opacity = clamp(a * 2.2); }
+  if (p.kind === "fill") { const e = out5(a); p.fill.style.clipPath = `inset(0 ${(1 - e) * 100}% 0 0 round 9px)`; }
+  if (p.kind === "row") { const e = out5(a); st.transform = `translateX(${(1 - e) * 260}px)`; st.opacity = clamp(a * 2); }
+}
+
+// ---- the clock
+const REEL_N = 40, CELL = 300, WIN = 360;
+const digitsEl = $("digits"), reels = [];
+for (let i = 0; i < 5; i++) {
+  if (i === 2) { const c = document.createElement("span"); c.className = "colon"; c.textContent = ":"; digitsEl.appendChild(c); continue; }
+  const r = document.createElement("span"); r.className = "reel";
+  const col = document.createElement("div"); col.className = "col";
+  for (let n = 0; n < REEL_N; n++) { const d = document.createElement("div"); d.textContent = n % 10; col.appendChild(d); }
+  r.appendChild(col); digitsEl.appendChild(r); reels.push(col);
+}
+const DIG = TIMES.map((s) => [s[0], s[1], s[3], s[4]].map(Number));
+function rollWindow(k) { return k === 0 ? [2.45, 3.75] : [B[k] + .45, B[k] + 1.4]; }
+// reel position (in digits) for reel j at t: rolls from the last run's digit to this run's, with extra turns
+function reelPos(j, t) {
+  let pos = DIG[0][j];
+  for (let k = 0; k < 4; k++) {
+    const [a, b] = rollWindow(k), st = a + j * .09, en = b + j * .09;
+    if (t < st) break;
+    const prev = k ? DIG[k - 1][j] : DIG[0][j], changed = k === 0 || DIG[k][j] !== prev;
+    pos = changed ? lerp(prev, DIG[k][j] + (k === 0 ? 30 : 20), out5(ramp(t, st, en))) : DIG[k][j];   // unchanged digits only nudge
+  }
+  return pos;
+}
+function nudge(j, t) {   // unchanged digits bounce a little as their neighbours land
+  let y = 0;
+  for (let k = 1; k < 4; k++) {
+    if (DIG[k][j] !== DIG[k - 1][j]) continue;
+    const [, b] = rollWindow(k), u = ramp(t, b - .35, b + .15);
+    y += Math.sin(u * Math.PI) * 18;
+  }
+  return y;
+}
+function drawClock(t) {
+  reels.forEach((col, j) => {
+    const p = reelPos(j, t), v = Math.abs(reelPos(j, t) - reelPos(j, t - 1 / 30)) * CELL;   // px per frame
+    col.style.transform = `translateY(${(WIN - CELL) / 2 - p * CELL - nudge(j, t)}px)`;
+    col.style.filter = v > 4 ? `blur(${Math.min(9, v / 40)}px)` : "none";
+  });
+  // morph: big over the footage <-> the toast on the app
+  let m = 1;   // 0 = big, 1 = toast
+  if (t < R[0]) m = 0;
+  for (let k = 0; k < 4; k++) {
+    if (k > 0 && t >= B[k]) m = 1 - io(ramp(t, B[k], B[k] + .5));
+    if (t >= R[k]) m = io(ramp(t, R[k] + .05, R[k] + .7));
+  }
+  const sc = lerp(1, 52 / 300, m), cy = lerp(640, 1190, m);
+  const appear = t < R[0] ? ramp(t, 2.4, 2.75) : 1, gone = 1 - ramp(t, E0, E0 + .35);
+  const toastOn = m >= .999;
+  $("clock").style.transform = `translate(0, ${cy - 640}px) scale(${sc})`;
+  $("clock").style.opacity = toastOn ? 0 : appear;
+  $("meta").style.opacity = 1 - ramp(m, 0, .3);
+  const pw = lerp(980, 470, m), ph = lerp(420, 100, m);
+  Object.assign($("pill").style, { left: 540 - pw / 2 + "px", top: cy - ph / 2 + "px", width: pw + "px", height: ph + "px", borderRadius: ph / 2 + "px",
+    opacity: toastOn ? 0 : clamp(m * 2.2) });
+  const tk = Math.max(0, R.filter((r) => t >= r).length - 1);
+  $("toastD").textContent = TIMES[tk];
+  $("toast").style.opacity = toastOn ? gone : 0;
+  $("toast").querySelector("svg").style.transform = `rotate(${360 * out(ramp(t, R[tk], R[tk] + 1.1))}deg)`;
+  const lit = B.filter((b) => t >= b + .2).length;
+  [...$("dots").children].forEach((d, i) => (d.style.background = i < lit ? "#11b7f2" : "rgba(255,255,255,.3)"));
+}
+
+// ---- scan line
+const fx = $("fx").getContext("2d");
+function drawSweep(t) {
+  fx.clearRect(0, 0, 1080, 1920);
+  for (let k = 0; k < 4; k++) {
+    const u = ramp(t, R[k] + SW[0], R[k] + SW[1]);
+    if (u <= 0 || u >= 1) continue;
+    const y = sweepY(t, k), fade = Math.min(1, u * 6, (1 - u) * 6);
+    const g = fx.createLinearGradient(0, y - 340, 0, y);
+    g.addColorStop(0, "rgba(17,183,242,0)"); g.addColorStop(.75, `rgba(17,183,242,${.10 * fade})`); g.addColorStop(1, `rgba(17,183,242,${.32 * fade})`);
+    fx.fillStyle = g; fx.fillRect(0, y - 340, 1080, 340);
+    fx.save(); fx.globalAlpha = fade; fx.shadowColor = "#11b7f2"; fx.shadowBlur = 40;
+    fx.fillStyle = "#11b7f2"; fx.fillRect(0, y - 4, 1080, 8);
+    fx.shadowBlur = 0; fx.fillStyle = "#e9f8ff"; fx.fillRect(0, y - 1.5, 1080, 3); fx.restore();
+  }
+}
+
+// ---- Rosa's loading-screen specks (rosa web/src/components/particles.ts, as in engines/remotion/src/higgs/Particles.tsx),
+// rising in the gaps around the end card, never across it
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const PS = 2.5, BAND = 1300, SPAL = ["125, 185, 240", "94, 205, 205"];
+const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return rng(h)(); };
+const SPECKS = Array.from({ length: Math.round((1080 / PS) * (BAND / PS) / 11000 * 12) }, (_, i) => ({ i, life: 4 * (.8 + .4 * hash("sl" + i)), off: hash("so" + i) * 4 }));
+const DOT = {};
+function dot(color, bucket) {
+  const k = color + bucket; if (DOT[k]) return DOT[k];
+  const c = document.createElement("canvas"); c.width = c.height = 96;
+  const x = c.getContext("2d"); x.filter = `blur(${bucket * 2.4}px)`; x.fillStyle = `rgb(${color})`;
+  x.beginPath(); x.arc(48, 48, 20, 0, Math.PI * 2); x.fill(); return (DOT[k] = c);
+}
+const sp = $("specks").getContext("2d");
+function drawSpecks(t, o, hole) {
+  sp.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  sp.save();
+  sp.beginPath(); sp.rect(0, 0, 1080, 1920);
+  sp.roundRect(hole.x - 14, hole.y - 14, hole.w + 28, hole.h + 28, 56); sp.clip("evenodd");
+  const list = [];
+  for (const { i, life, off } of SPECKS) {
+    const k = Math.floor((t + off) / life), age = t + off - k * life, r = (s) => hash(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PS, bucket = Math.round((1 - depth) * 4.5);
+    const vy = (.24 + depth * 1.4) * 60 * PS, vx = (r("v") - .5) * (.05 + depth * .28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PS;
+    const x = r("x") * 1080 + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = BAND + r("y") * 30 * PS - vy * age * 1.6;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fadeIn = Math.min(1, (BAND - y) / (80 * PS)), fadeOut = clamp(y / (BAND * .35));
+    const a = clamp((.22 + depth * .7) * 1.15 * fadeIn * fadeOut * tw * env) * o;
+    if (a > .002) list.push({ x, y: 1920 - BAND + y, depth, rad, bucket, a, color: SPAL[Math.floor(r("c") * SPAL.length)] });
+  }
+  list.sort((a, b) => a.depth - b.depth);
+  for (const p of list) {
+    if (p.bucket === 0 && p.rad > 1.4 * PS) { const h = p.rad * 2.6 * 2.4; sp.globalAlpha = p.a * .55; sp.drawImage(dot(p.color, 4), p.x - h, p.y - h, 2 * h, 2 * h); }
+    const h = p.rad * 2.4; sp.globalAlpha = p.a; sp.drawImage(dot(p.color, p.bucket), p.x - h, p.y - h, 2 * h, 2 * h);
+  }
+  sp.restore(); sp.globalAlpha = 1;
+}
+
+// ---- words
+const words = (id) => [...$(id).querySelectorAll(".w")];
+function rise(ws, t, t0, step, dur, tOut) {
+  ws.forEach((w, i) => {
+    const a = out5(ramp(t, t0 + i * step, t0 + i * step + dur));
+    const b = tOut ? io(ramp(t, tOut + i * .04, tOut + i * .04 + .4)) : 0;
+    w.style.transform = `translate3d(0, ${(1 - a) * 118 - b * 125}%, 0)`;
+  });
+}
+const HOOK = words("hook"), ENDW = words("end");
+
+// ---- footage: 218670 is 7.9 s, so each window where it shows (the opening, the four pull gaps, the end card)
+// plays its own unbroken stretch at .65x; the cuts land while the app covers the screen. The end card
+// replays the opening stretch mirrored, under the card and the shade.
+const FOOT = [
+  { a: 0, b: 4.5, src: .15, v: .65 }, { a: 6.15, b: 8.5, src: 3.075, v: .65 }, { a: 9.95, b: 12.3, src: 4.6025, v: .65 },
+  { a: 13.75, b: 16.1, src: 6.13, v: .65 }, { a: E0 - .05, b: END, src: .3, v: .55, flip: true },
+];
+function footage(t) {
+  const f = FOOT.find((s) => t < s.b) || FOOT[FOOT.length - 1];
+  return { vt: f.src + clamp(t - f.a, 0, f.b - f.a) * f.v, flip: !!f.flip };
+}
+const vid = $("vid");
+const vReady = new Promise((r) => (vid.readyState >= 2 ? r() : vid.addEventListener("loadeddata", r, { once: true })));
+async function seekVideo(time) {
+  await vReady;
+  if (Math.abs(vid.currentTime - time) < .004) return;
+  await new Promise((r) => { vid.addEventListener("seeked", r, { once: true }); vid.currentTime = time; setTimeout(r, 2000); });
+}
+const imgsReady = Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r)))));
+
+async function seek(t) {
+  t = clamp(t, 0, END);
+  await Promise.all([document.fonts.ready, imgsReady]);
+  const c = cam(t), endE = io(ramp(t, E0, E0 + 1.3));
+
+  // footage: running, a slow push, pulled with the app a touch (parallax)
+  const { vt, flip } = footage(t);
+  const D = pullD(t);
+  vid.style.transform = `scale(${1.08 + .06 * ramp(t, 0, END)}) translateY(${(D - 1350) * .03}px) scaleX(${flip ? -1 : 1})`;
+  const dim = .2 + .35 * endE;
+  $("shade").style.background = `linear-gradient(180deg, rgba(4,14,60,${.42 + dim * .5}) 0%, rgba(4,14,60,${.18 + dim}) 50%, rgba(4,14,60,${.35 + dim * .4}) 100%)`;
+
+  // the app sheet: pulled down / snapped up, then folded into the end card
+  const wrap = $("wrap");
+  wrap.style.visibility = D >= 1919 ? "hidden" : "visible";
+  const ins = [CARD.y * endE, (1080 - CARD.x - CARD.w) * endE, (1920 - CARD.y - CARD.h) * endE, CARD.x * endE];
+  const rad = lerp(D > 0 ? 56 : 0, 44, endE);
+  wrap.style.transform = `translateY(${D}px)`;
+  wrap.style.clipPath = `inset(${ins[0]}px ${ins[1]}px ${ins[2]}px ${ins[3]}px round ${rad}px)`;
+  Object.assign($("cardShadow").style, { left: ins[3] + "px", top: ins[0] + D + "px", width: 1080 - ins[1] - ins[3] + "px", height: 1920 - ins[0] - ins[2] + "px",
+    borderRadius: rad + "px", opacity: D > 0 ? 1 : endE });
+  $("app").style.transform = `translate(${c.ox}px, ${c.oy}px) scale(${c.s})`;
+  PIECES.forEach((p) => drawPiece(p, t));
+
+  drawClock(t);
+  drawSweep(t);
+
+  rise(HOOK, t, .08, .09, .85, 2.0);
+  $("hook").style.visibility = t < 2.6 ? "visible" : "hidden";
+  rise(ENDW, t, E0 + .55, .09, .9, 0);
+  $("end").style.visibility = t > E0 + .5 ? "visible" : "hidden";
+  const br = out5(ramp(t, E0 + 1.2, E0 + 2.0));
+  $("brand").style.opacity = br; $("brand").style.transform = `translateY(${(1 - br) * 36}px)`;
+  drawSpecks(t, ramp(t, E0 + .4, E0 + 1.6), CARD);
+
+  await seekVideo(vt);
+}
+window.__film = { seek, duration: END };
+seek(0);
+</script>
+</body>
+</html>

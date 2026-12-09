@@ -1,0 +1,41 @@
+{
+  "slot_id": "2026-w49-12",
+  "title": "Flat? Swim.",
+  "pillar": "Product feature",
+  "angle": "A flat day in Rosa's own words, a dip under a glassy waterline into caustic light, the Surf/Swim switch slides to Swim and Mondello's swim rows float up like bubbles.",
+  "hook_formula": "Flat. Rest day? Not for swimmers",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Sunny Day (Jonny Houlihan), instagram",
+  "engine": "html (hand-made motion film)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-12/film",
+    "source": "clients/rosa/posts/2026-w49-12/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-lounge-613342.mp3"
+  },
+  "track": "ig:811408122543043",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-12",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "scheduled_at": "2026-12-05T18:30:00+00:00",
+  "duration_s": 17.6,
+  "audio_configuration": {
+    "audio_id": "811408122543043",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Sunny Day",
+    "artist": "Jonny Houlihan",
+    "cover": "https://scontent-lhr6-2.xx.fbcdn.net/v/t39.30808-1/382236069_2611597922332338_200217319725417651_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=GPluMG0qISEQ7kNvwEWKN3y&_nc_oc=AdovpvGXN7-NF9-iGeZ3O7qsOVB2WkE78wwpT6f2e6yW-x4NO3nSVDCKJ7Z-Y5C0770&_nc_zt=24&_nc_ht=scontent-lhr6-2.xx&edm=AOP_XFkEAAAA&_nc_gid=fq3ML-3snj5cfUBs2dNPvw&oh=00_AQQGd1VlJ_HLiP0o_rZof1ctpGmySiLWhv2BDdEid4qf4g&oe=6AFB0CFF",
+    "duration": 199,
+    "link": null,
+    "preview_of": "ig:811408122543043"
+  }
+}

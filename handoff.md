@@ -1,93 +1,53 @@
-# Session Handoff — 2026-11-13
+# Session Handoff — 2026-11-11
 
 ## Goal
-Rosa videos were publishing and showing at 02:00 Israel time instead of 08:30. Find the real cause
-(the user had been told before that it was fixed), fix it, merge and deploy.
+Update the Rosa higgs-hook "diver" film's on-screen text, then tidy `clients/rosa/higgs-hook/`
+into one folder per script named by its slug (samurai, diver, …).
 
 ## Current State
-- Fixed, merged and live. PR #75 squashed to `7baf268` on `main`, remote branch
-  `time-error-476fdac3` deleted. Worker deployed from `7baf268`: version
-  `64d4628d-4594-4bd0-8d32-f5d59672666c` on https://tachyon.os2.workers.dev.
-- Worker tests 95/95 on the deployed commit. The site answers (`/` 302, `/static/*` 200).
-- Read through the Worker API after the deploy: all 7 QUEUED Rosa videos are on `06:30` or `18:30` UTC
-  (08:30 / 20:30 Israel). The user moved the two that were on 00:01 UTC themselves.
-- Rosa's grants: `slots ['06:30', '18:30']`, `timezone Asia/Jerusalem`, `publisher worker`.
-- NOT tested in a browser (Firefox first is the user's rule). Only the automated tests ran.
-- NOT known: why `2026-w47-01` (slot 2026-11-11T18:30 UTC) published at 2026-11-12T00:01:21 UTC,
-  5.5 h late. That late publish is what triggered the bug.
-- NOT known: who or what made the moves to 00:01 UTC (journal not read; the Worker API has no
-  journal read op).
-- Three Python tests fail on `main` without this change and were left alone:
-  `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`,
-  `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`,
-  `tests/test_remote_db.py::test_local_journal_outcome_is_write_once`.
-- This worktree is on a detached HEAD at `origin/main` (`7baf268`); `deploy/worker/node_modules` here
-  is a symlink to the main checkout's.
+- All work is in the MAIN checkout `~/Projects/tachyon`, branch `higgs-film`.
+  branch has no higgs code). Nothing pushed. Commits: `6eefb33`, `6449bd4`, `7ced2fe`, `4910e3d`.
+- Diver renders done and frame-checked (before the folder move):
+  `clients/rosa/higgs-hook/diver/out/video.mp4`, `video-story.mp4`, `video-16x9.mp4`.
+  Joke "Check the swell." / "Then commit." (bottom of the safe area); app line "Check in depth."
+  at 130px, left-aligned.
+- Not re-rendered after the move to slug folders (render path now `public/higgs/<slug>`).
+- `tests/test_higgs.py`: 20 pass. `npx tsc --noEmit` in `engines/remotion` clean.
+- Notion "higgs-hook scripts": diver row joke/sections updated; "Repo path" set to
+  `clients/rosa/higgs-hook/<slug>` on all 10 script rows.
+- Uncommitted in main, not mine: `clients/rosa/grants.yaml`, `clients/rosa/posts/2026-w47-06/meta.json`.
 
-## Active Files
-- `deploy/worker/src/pages/calendar.ts` — Worker calendar: `week()` rows and open cells, `firstFreeOn()`
-  (a drop on a day).
-- `spine/review/app.py` — local dashboard, same logic: `render_calendar()`, `_first_free_on()`.
-- `deploy/worker/test/calendar.test.mjs` — new test "a late publish's time is not a slot…".
-- `tests/test_dashboard_v3.py` — new test `test_a_late_publish_is_not_a_slot`.
-- `~/.claude/projects/-home-shahar-Projects-tachyon/memory/worker-deploy-credentials.md` — new memory:
-  how to deploy.
+## Active Files (main checkout)
+- `spine/higgs.py` — CLI now `check|screens|render <client> <slug> [fmt]`; props pass `app` (from
+  `app_line`) and `jokeLow` (from `joke_low`) only when set.
+- `engines/remotion/src/higgs/HiggsFilm.tsx` — `app?`, `jokeLow?` props; custom app line set like
+  "16 days forecast." (130px, two lines, left); `FILM_DEFAULTS.clips` = `higgs/samurai`.
+- `tests/test_higgs.py` — two new props tests; fixture path + call signature changed for slug layout.
+- `clients/rosa/higgs-hook/<slug>/` — script.json, script.md (old `nn-name.md`), clips, out/.
+- `.claude/skills/higgs-hook/SKILL.md`, `docs/HIGGS-HOOK.md` — slug folders, `render <slug>`.
+- `engines/remotion/public/higgs/` (gitignored) — renamed `example-01`→`samurai`, `2026-10-30-02`→`diver`.
 
 ## Changes Made This Session
-1. Read the live rows through `spine.db.RemoteDB("rosa")` from `~/Projects/tachyon` (PC token in
-   `~/.tachyon/worker.json`). Found `w47-04`, `w47-06`, `w47-09` scheduled at exactly `00:01:00` UTC,
-   off-slot; `w47-04` published 2026-11-13T00:02 UTC (02:02 Israel).
-2. Cause, from code plus that data: the calendar made a row for every video time in the week,
-   published ones included. The late publish of `w47-01` (00:01:21 UTC = 02:01 Israel) made a 02:01
-   row; every other day got an "Open slot" there, and a drop on a day (`firstFreeOn`) took it first
-   because it is the earliest time of the day. `00:01:00` is that publish time cut to the minute; the
-   custom-time picker steps 5 minutes and "publish now" keeps seconds, so neither produces it.
-   No time-zone conversion was wrong: slots stayed `06:30`/`18:30` UTC.
-3. Fix (both implementations): a drop on a day counts only daily slots and the times of videos not yet
-   published; a row only a published video made renders `cell open past` with no `data-at`. Kept the
-   tested behaviour that a custom-timed, unpublished video's row is a drop target.
-4. One regression test per implementation; each fails with the source change reverted and passes with it.
-5. PR #75, `@claude review` on the final commit: "No issues found". The user asked for merge and
-   deploy on 2026-11-13; merged with `--squash --delete-branch`, then deployed.
-6. Deploy: `CLOUDFLARE_API_TOKEN` from `~/Projects/tachyon/.env.local` plus `CLOUDFLARE_ACCOUNT_ID`
-   read from `GET /client/v4/accounts`, `npx wrangler deploy` in `deploy/worker`.
+1. Diver joke → "No excuses. / Check the swell!"; added optional `app_line` (per-script
+   replacement of "Location is everything.") → "Check in depth.".
+2. Joke → "Check the swell / before you commit" (17 chars > `JOKE_MAX` 16); custom app line
+   enlarged to 16-days style. Temporarily raised JOKE_MAX to 17 (reverted, never committed).
+3. Joke → "Check the swell." / "Then commit." (fits 16); added `joke_low` (joke anchored at
+   bottom of safe area, gradient flipped) so it clears the diver's helmet; app line left-aligned.
+4. Folder tidy: batch/nn folders → slug folders (slug from script.json), batch `index.md`
+   files deleted, Notion Repo paths updated. Why: user demanded videos live under the script
+   name (script1 samurai, script2 diver), no dates/numbers.
 
 ## Failed Attempts
-- `npx wrangler d1 execute tachyon --remote` with the host `wrangler login`: `database … could not be
-  found [code: 7404]`. That login is the personal einhanamer account, not Tachyon's.
-- Wrangler with only `CLOUDFLARE_API_TOKEN` set: `Authentication error [code: 10000]`. Wrangler used the
-  account id cached from the OAuth login. I wrongly told the user the token had no permission and the
-  deploy was blocked. The token is fine (direct API calls listed the `tachyon` Worker, D1 and
-  `tachyon-media`); setting `CLOUDFLARE_ACCOUNT_ID` fixed it.
-- A wait loop `until ! pgrep -f "pytest tests -q"` never ended: `pgrep -f` matched the loop's own
-  command line. The full Python suite takes about 2.5 minutes; run it in the background and read its
-  output file.
-- First version of the new Worker test went `NEEDS_APPROVAL -> PUBLISHED` directly: 409 "transition".
-  It needs `APPROVED`, `QUEUED`, `PUBLISHING` first.
+- Raising `JOKE_MAX` to 17 broke `test_check_catches_bad_scripts` (hardcodes "over 16
+  characters"); reverted instead of editing the test.
+- A template-literal quote mismatch in HiggsFilm.tsx gradient broke the first render of step 3; fixed.
 
 ## Next Step
-1. Open https://tachyon.os2.workers.dev/rosa/calendar in Firefox (then Chrome): the 02:01 row of the
-   week of 9 Nov shows no "Open slot" cells, and a video dropped on a day header lands on 08:30 or 20:30.
-2. Find why `2026-w47-01` published 5.5 h late. Read the journal with the deploy credentials:
-   ```
-   cd deploy/worker
-   export $(grep -E "^CLOUDFLARE_API_TOKEN=" ~/Projects/tachyon/.env.local | xargs)
-   export CLOUDFLARE_ACCOUNT_ID=<id from GET https://api.cloudflare.com/client/v4/accounts>
-   npx wrangler d1 execute tachyon --remote --command "SELECT ts, action, intent, outcome, by FROM journal WHERE client='rosa' AND target='2026-w47-01' ORDER BY ts"
-   ```
-   Column names are from `deploy/worker/src/db.ts` (`journalStmt`); check `schema.sql` first. The publish
-   loop is `publishClient()` in `deploy/worker/src/publish.ts`.
-3. The same query with `action IN ('post.move','post.scheduled_now')` and `ts >= '2026-11-12'` shows who
-   moved `w47-04/06/09`. Both actions write `scheduled_at` (`deploy/worker/src/db.ts`).
-4. Ask the user before touching anything remote: no approval from this session carries over.
-5. The three failing Python tests on `main` are unexamined.
-6. The main checkout `~/Projects/tachyon` is on `higgs-film` at `c745ef5` (main up to #74): the local
-   dashboard there does not have the #75 fix. Ask the user, then merge `main` into it.
-
-## Carried over from the 2026-10-29 handoff (checked 2026-11-13)
-- Still open: the review page (`spine/review/app.py`) does not show the post `note`. A NEEDS_APPROVAL slot
-  sent back by publish shows its reason only when Approve returns the 409.
-- Still not checked: whether editing a video after approval re-runs the approval check.
-- Still there, ask before removing: worktree `~/.superset/worktrees/tachyon/upload-color-range`.
-- Closed: the 2 timezone failures (`test_schedule_times_are_editable`,
-  `test_posts_per_day_add_and_remove`) pass on `7baf268`.
+1. Re-render diver from the new path to confirm the slug layout:
+   `cd ~/Projects/tachyon && .venv/bin/python -m spine.higgs render rosa diver both`
+2. Open questions for the user (ask, don't assume):
+   - Diver caption still says "He checks the swell in depth." — change it?
+   - Delete old `clients/rosa/higgs-hook/samurai/out/v7, v8, v9, v9-nomusic, v10-nomusic`?
+   - Diver is Notion status "Posted": the live IG post has the old text.
+3. Push `higgs-film` / open PR only if the user asks.

@@ -1,0 +1,422 @@
+<!doctype html>
+<!-- Rosa · Thurso swell curves (2026-w50-03). No voice in the page.
+     Satellite pictures, all web mercator, north up, placed in the map px of the app's Map capture
+     (map-thurso-east.png: rosa.surf/map, dark, MapLibre zoom 10 at 3x, centred on Thurso East 58.6011,-3.5085,
+     25.479 mercator m per px; the pin is the app's own pill, cut from it, on top):
+       country.jpg  NASA Blue Marble Next Generation, GIBS WMS EPSG:3857, 18 W-10 E, 46-63 N, 2800x2982 (2026-12-04)
+       wide.jpg     Sentinel-2 L2A, 300 km wide on the spot (tools/spotfilm/sat.py; wide.json)
+       mid.jpg      Sentinel-2 L2A, 80 km (mid.json)
+       near.jpg     Sentinel-2 L2A, 36 km, 2025-05-16 (near.json); near-sea.png (its water, near infrared) cuts the
+                    swell lines and crests to the sea.
+     "Contains modified Copernicus Sentinel data" is in meta.json imagery_notice.
+     Beats: the British Isles from space, the camera falls onto Scotland's north coast (operator, 2026-12-04:
+     always start zoomed out on the country) -> swell lines draw themselves in from the Atlantic and wrap onto
+     the reef (schematic, not a wave model; rosa data/spots/north-scotland.yaml: "Thurso's reefs face N into
+     Atlantic swell wrapping through the Pentland Firth; offshore on a S wind") -> a south wind arrow crosses the
+     land and turns green at the coast, the crests go from choppy to clean -> the camera rides the last line into
+     the pin -> the pin opens the live spot page (spot-thurso-east-full.png, dark, 2026-12-03) and lands on the
+     hours Rosa marks OFFSHORE in green -> "Cold water. Clean lines." above the app, Rosa particles, rosa.surf.
+     Every frame is a pure function of t: window.__film.seek(t). -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: #000; }
+#sat { position: absolute; inset: 0; overflow: hidden; background: #020611; }
+#sat img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#pinL { transform-origin: 0 0; width: 0; height: 0; }
+#pill { position: absolute; left: -91px; top: -33px; width: 182px; height: 66px; border-radius: 33px; overflow: hidden; box-shadow: 0 6px 22px rgba(0,0,0,.5); }
+#pill img { position: absolute; left: -494px; top: -1233px; width: 1170px; }
+#vig { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,4,20,.55) 0, rgba(0,4,20,0) 520px), radial-gradient(90% 70% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,2,14,.55) 100%); pointer-events: none; }
+#endBg { position: absolute; inset: 0; background: radial-gradient(90% 40% at 50% 24%, rgba(3,42,250,.34), rgba(3,42,250,0) 70%), #000; }
+#app { position: absolute; overflow: hidden; background: #000; }
+.pg { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.pg img { position: absolute; left: 0; top: 0; width: 1170px; transform-origin: 0 0; }
+#hl { position: absolute; border: 7px solid #24b161; border-radius: 30px; box-shadow: 0 0 44px rgba(36,177,97,.9), inset 0 0 30px rgba(36,177,97,.25), 0 0 0 3000px rgba(0,0,0,.45); }
+.ttl { position: absolute; left: 65px; width: 950px; text-align: center; font-weight: 820; letter-spacing: -.04em; line-height: 1.16; padding-bottom: .14em; text-shadow: 0 6px 44px rgba(0,6,40,.7); }
+.ttl .w { display: inline-block; white-space: nowrap; }
+.chip { position: absolute; white-space: nowrap; background: #032afa; color: #fff; font-size: 46px; font-weight: 720; letter-spacing: -.01em; line-height: 1.2; padding: 14px 40px 16px; border-radius: 999px; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+#wind { padding: 0; height: 86px; }
+#wind span { position: absolute; left: 40px; top: 14px; }
+#cta { position: absolute; display: flex; align-items: center; gap: 22px; background: #032afa; color: #fff; font-size: 58px; font-weight: 800; letter-spacing: -.01em; padding: 20px 56px 22px 30px; border-radius: 999px; }
+#cta img { width: 84px; height: 84px; }
+</style></head><body>
+<div id="stage">
+  <div id="sat"><img id="country" src="country.jpg" style="width:2800px"><img id="wide" src="wide.jpg" style="width:3000px"><img id="mid" src="mid.jpg" style="width:2700px"><img id="near" src="near.jpg" style="width:3600px"></div>
+  <img id="seaM" src="near-sea.png" style="display:none">
+  <canvas id="fx" class="abs" width="1080" height="1920"></canvas>
+  <canvas id="fx2" class="abs" width="1080" height="1920"></canvas>
+  <div id="pinL" class="abs"><div id="pill"><img src="map-thurso-east.png"></div></div>
+  <div id="vig"></div>
+  <div id="endBg"></div>
+  <canvas id="pt" class="abs" width="1080" height="1920"></canvas>
+  <div id="app">
+    <div id="pgB" class="pg"><img src="spot-thurso-east-full.png"><div id="hl"></div></div>
+    <div id="pgA" class="pg"><img src="spot-thurso-east-full.png"></div>
+  </div>
+  <div id="hook" class="ttl" style="font-size:118px">Thurso East,<br>Scotland</div>
+  <div id="sLab" class="chip">Atlantic swell</div>
+  <div id="wind" class="chip"><span id="w0">South wind</span><span id="w1">Offshore</span></div>
+  <div id="pLab" class="chip">Thurso East</div>
+  <div id="oLab" class="chip">Offshore, in green</div>
+  <div id="end" class="ttl" style="font-size:112px">Cold water.<br>Clean lines.</div>
+  <div id="cta"><img src="rosa-icon.svg">rosa.surf</div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  inOut: (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+  sine: (k) => -(Math.cos(Math.PI * k) - 1) / 2,
+  out3: (k) => 1 - Math.pow(1 - k, 3),
+  outExpo: (k) => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k)),
+  in3: (k) => k * k * k,
+  outBack: (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2),
+};
+function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+const mix = (a, b, k) => a.map((v, i) => Math.round(lerp(v, b[i], k)));
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const BLUE = [17, 183, 242], SAND = [245, 240, 232], GREEN = [36, 177, 97];
+
+/* ---- timeline (seconds) ---- */
+const T = { push: [2.8, 6.2], wind: [6.9, 8.5], green: 7.74, groom: [7.9, 8.7], last: [8.8, 10.5], open: [10.7, 11.4], jump: [12.5, 13.05], close: [15.3, 16.5] };
+
+/* ---- titles: word reveal by opacity and position only (nothing clips, descenders stay whole) ---- */
+function words(e) {
+  e.innerHTML = e.innerHTML.split(/<br\s*\/?>/i).map((l) => l.trim().split(" ").map((w) => `<span class="w">${w}</span>`).join(" ")).join("<br>");
+  return [...e.querySelectorAll(".w")];
+}
+const hookW = words($("hook")), endW = words($("end"));
+function reveal(ws, t, t0, t1 = 1e9, st = .1) {
+  ws.forEach((w, i) => {
+    const k = E.outExpo(seg(t, t0 + i * st, t0 + i * st + .7)) * (1 - E.in3(seg(t, t1 - .3, t1)));
+    w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 60}px) scale(${lerp(.92, 1, k)})`;
+  });
+}
+function pop(e, t, a, z = 1e9, dy = 30) {
+  const k = E.outExpo(seg(t, a, a + .6)) * (1 - E.in3(seg(t, z - .3, z)));
+  vis(e, k > .002); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * dy}px) scale(${lerp(.85, 1, E.outBack(clamp(k)))})`;
+  return k;
+}
+
+/* ---- curves in map px (the capture's own pixels) ---- */
+function spline(pts, n) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let j = 0; j < n; j++) {
+      const u = j / n, u2 = u * u, u3 = u2 * u;
+      out.push([0, 1].map((d) => .5 * (2 * p1[d] + (-p0[d] + p2[d]) * u + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * u2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * u3)));
+    }
+  }
+  out.push(pts.at(-1));
+  return out;
+}
+function ray(pts) {
+  const P = spline(pts, 40), L = [0];
+  for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const tot = L.at(-1);
+  const idx = (f) => { const d = clamp(f) * tot; let i = 1; while (i < P.length - 1 && L[i] < d) i++; return [i, (d - L[i - 1]) / (L[i] - L[i - 1] || 1)]; };
+  const at = (f) => { const [i, k] = idx(f); return [lerp(P[i - 1][0], P[i][0], k), lerp(P[i - 1][1], P[i][1], k)]; };
+  const upTo = (f) => { const [i, k] = idx(f); return [...P.slice(0, i), [lerp(P[i - 1][0], P[i][0], k), lerp(P[i - 1][1], P[i][1], k)]]; };
+  // the point d map px before the line's end; past its start it runs straight back out to sea
+  const d0 = [P[0][0] - P[1][0], P[0][1] - P[1][1]], n0 = Math.hypot(...d0);
+  const fromEnd = (d) => (d <= tot ? at(1 - d / tot) : [P[0][0] + d0[0] / n0 * (d - tot), P[0][1] + d0[1] / n0 * (d - tot)]);
+  return { at, upTo, fromEnd };
+}
+const PIN = { x: 585, y: 1266 };                  // Thurso East: the capture's centre
+// ten swell lines, west to east. The outer four meet the coast either side; the middle six wrap onto the reef.
+const RAYS = [
+  [[-80, 860], [120, 960], [230, 1060], [270, 1125]],
+  [[-80, 700], [200, 860], [400, 1000], [440, 1092]],
+  [[-80, 540], [300, 760], [520, 1010], [556, 1262]],
+  [[-80, 360], [330, 620], [560, 960], [572, 1262]],
+  [[-80, 170], [380, 480], [590, 920], [585, 1262]],
+  [[120, -80], [450, 380], [615, 900], [598, 1262]],
+  [[330, -80], [540, 330], [640, 890], [612, 1262]],
+  [[460, -80], [700, 330], [700, 860], [628, 1262]],
+  [[640, -80], [860, 300], [840, 880], [790, 1190]],
+  [[840, -80], [1010, 330], [975, 900], [950, 1262]],
+].map(ray);
+const HERO = (k) => k >= 2 && k <= 7, LAST = 4;
+// when each line draws itself: outside in, the one onto the pin last
+const DRAW = { 0: .3, 9: .5, 1: .8, 8: 1.1, 2: 1.4, 7: 1.8, 3: 2.3, 6: 2.8, 5: 3.4 };
+const prog = (k, t) => (k === LAST ? E.inOut(seg(t, ...T.last)) : E.inOut(seg(t, DRAW[k], DRAW[k] + 1.9)));
+
+/* ---- the camera: s = screen px per map px, (x, y) = the map point at the frame's centre ---- */
+const WIDE = { s: .93, x: 585, y: 1055 }, BAY = { s: 1.35, x: 600, y: 1250 }, DIVE = 2.4;
+function cam(t) {
+  const k = E.inOut(seg(t, ...T.push));
+  const drift = 1 + .012 * Math.min(t, 9.4) * (1 - k * .5);
+  let s = Math.exp(lerp(Math.log(WIDE.s), Math.log(BAY.s), k)) * drift, x = lerp(WIDE.x, BAY.x, k), y = lerp(WIDE.y, BAY.y, k) + 14 * seg(t, 0, 2.8);
+  // the dive: ride the head of the last line down to the pin
+  const f = E.inOut(seg(t, 9.3, 10.2));
+  if (f > 0) {
+    const s1 = Math.exp(lerp(Math.log(s), Math.log(DIVE), E.inOut(seg(t, 9.4, 10.7))));
+    const [hx, hy] = RAYS[LAST].at(prog(LAST, t));
+    x = lerp(x, hx, f); y = lerp(y, hy + 70 / s1, f); s = s1;
+  }
+  s *= 1 + .05 * seg(t, 10.7, 11.5);
+  return { s, x, y };
+}
+/* ---- the intro (t < 0 here): the British Isles from space, then the fall onto the north coast ---- */
+const Z = 3.2;                                     // the intro's length: every beat after it runs on t - Z
+const RE = 6378137, KM = 2 * Math.PI * RE / 1572864, LAT = 58.6011, LON = -3.5085;   // KM: mercator m per map px
+const merc = (lat, lon) => [RE * lon * Math.PI / 180, RE * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+const [MX, MY] = merc(LAT, LON);
+const ll = (lat, lon) => { const [x, y] = merc(lat, lon); return [PIN.x + (x - MX) / KM, PIN.y - (y - MY) / KM]; };
+// each picture's box in map px: sat.py's are square, width_km of ground, centred on the spot
+const satBox = (km) => { const w = km * 1000 / Math.cos(LAT * Math.PI / 180) / KM; return { x: PIN.x - w / 2, y: PIN.y - w / 2, w, h: w }; };
+const [cx0, cy0] = ll(63, -18), [cx1, cy1] = ll(46, 10);
+const LAYERS = [["country", { x: cx0, y: cy0, w: cx1 - cx0, h: cy1 - cy0 }, 2800], ["wide", satBox(300), 3000], ["mid", satBox(80), 2700], ["near", satBox(36), 3600]];
+const NEAR = LAYERS[3][1];
+const [ukx, uky] = ll(57.3, -4.6), ISLES = { s: .0185, x: ukx, y: uky };
+function camIntro(t) {                             // t in [-Z, 0)
+  const c1 = cam(0), k = E.inOut(seg(t, -Z + .7, 0)), push = 1 + .05 * seg(t, -Z, -Z + .7);
+  const s = Math.exp(lerp(Math.log(ISLES.s * push), Math.log(c1.s), k));
+  // the pin's place on screen moves evenly while the scale falls by a factor of 50
+  const [p0x, p0y] = toS({ ...ISLES, s: ISLES.s * push }, PIN.x, PIN.y), [p1x, p1y] = toS(c1, PIN.x, PIN.y);
+  return { s, x: PIN.x - (lerp(p0x, p1x, k) - 540) / s, y: PIN.y - (lerp(p0y, p1y, k) - 960) / s };
+}
+// a picture shows only once it covers the whole frame (fading in over its first 70 px of margin), so no edge shows
+function placeSat(c) {
+  LAYERS.forEach(([id, b, px], i) => {
+    const e = $(id), m = c.s * Math.min(c.x - 540 / c.s - b.x, b.x + b.w - c.x - 540 / c.s, c.y - 960 / c.s - b.y, b.y + b.h - c.y - 960 / c.s);
+    const o = i === 0 ? 1 : clamp(m / 70);
+    vis(e, o > 0); e.style.opacity = o;
+    if (o > 0) e.style.transform = `translate(${540 + (b.x - c.x) * c.s}px, ${960 + (b.y - c.y) * c.s}px) scale(${b.w / px * c.s})`;
+  });
+}
+const toS = (c, x, y) => [540 + (x - c.x) * c.s, 960 + (y - c.y) * c.s];
+
+/* ---- the sea layer: crests and the swell lines (cut to the water by near-sea.png) ---- */
+const fx = $("fx").getContext("2d"), fx2 = $("fx2").getContext("2d");
+function path(g, pts) { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); }
+function drawSea(t, c) {
+  fx.clearRect(0, 0, 1080, 1920);
+  fx.lineCap = "round"; fx.lineJoin = "round";
+  const groom = E.inOut(seg(t, ...T.groom));
+  // an even tint over the water (cut to it below): hides the colour step where two Sentinel tiles meet
+  fx.fillStyle = "rgba(2,10,30,.6)"; fx.fillRect(0, 0, 1080, 1920);
+  // crests: the same distance from the coast on every line, joined across them, so they bend to the shore
+  // as they come in. Choppy until the wind turns offshore.
+  const NC = 9, PER = 8, FAR = 1500;
+  for (let i = 0; i < NC; i++) {
+    const p = ((t / PER + i / NC) % 1 + 1) % 1;
+    const a = clamp(p / .12) * clamp((1 - p) / .1) * lerp(.3, .6, groom);
+    if (a <= .01) continue;
+    const pts = spline([0, 1, 4, 8, 9].map((k) => RAYS[k].fromEnd((1 - p) * FAR)), 14).map(([x, y], j) => {
+      const [sx, sy] = toS(c, x, y), chop = (1 - groom) * 5 * c.s;
+      return [sx + chop * Math.sin(j * .55 + t * 4 + i), sy + chop * Math.cos(j * .47 - t * 3.3 + i * 2)];
+    });
+    path(fx, pts); fx.lineWidth = lerp(3, 3.6, groom) * Math.sqrt(c.s); fx.strokeStyle = `rgba(150,220,250,${a})`; fx.stroke();
+  }
+  // the lines: each draws itself from the open sea to the coast, then light keeps running down it
+  const sw = Math.sqrt(c.s);
+  RAYS.forEach((r, k) => {
+    const f = prog(k, t);
+    if (f <= 0) return;
+    const pts = r.upTo(f).map(([x, y]) => toS(c, x, y)), hero = HERO(k), a = hero ? 1 : .55;
+    path(fx, pts);
+    fx.shadowColor = `rgba(17,183,242,${.95 * a})`; fx.shadowBlur = lerp(26, 40, groom);
+    fx.lineWidth = (hero ? 8 : 5) * sw; fx.strokeStyle = rgba(BLUE, a); fx.stroke();
+    fx.shadowBlur = 0; fx.lineWidth = (hero ? 2.8 : 1.8) * sw; fx.strokeStyle = `rgba(214,243,255,${a})`; fx.stroke();
+    if (f >= 1) {
+      fx.setLineDash([46 * sw, 560]); fx.lineDashOffset = -(t * 260 + k * 173);
+      fx.lineWidth = (hero ? 4.5 : 3) * sw; fx.strokeStyle = `rgba(255,255,255,${.75 * a})`; fx.shadowColor = "rgba(255,255,255,.9)"; fx.shadowBlur = 14; fx.stroke();
+      fx.setLineDash([]); fx.shadowBlur = 0;
+    } else {
+      const [hx, hy] = pts.at(-1), R = (hero ? 54 : 38) * sw;
+      const g = fx.createRadialGradient(hx, hy, 0, hx, hy, R);
+      g.addColorStop(0, "rgba(255,255,255,.98)"); g.addColorStop(.28, "rgba(17,183,242,.8)"); g.addColorStop(1, "rgba(17,183,242,0)");
+      fx.fillStyle = g; fx.fillRect(hx - R, hy - R, 2 * R, 2 * R);
+    }
+  });
+  // cut to the water: no crest, no line on land
+  fx.save(); fx.globalCompositeOperation = "destination-in";
+  fx.drawImage($("seaM"), 540 + (NEAR.x - c.x) * c.s, 960 + (NEAR.y - c.y) * c.s, NEAR.w * c.s, NEAR.h * c.s);
+  fx.restore();
+}
+
+/* ---- above the land: the pin's rings, the wind ---- */
+// the coastline's map y at map x, read off the capture (only to colour the wind)
+const COAST = [[0, 1140], [380, 1080], [462, 1090], [470, 1200], [500, 1250], [585, 1262], [675, 1247], [709, 1190], [835, 1171], [912, 1188], [1013, 1254], [1170, 1290]];
+function coastY(x) { for (let i = 1; i < COAST.length; i++) if (x <= COAST[i][0]) { const [x0, y0] = COAST[i - 1], [x1, y1] = COAST[i]; return lerp(y0, y1, (x - x0) / (x1 - x0)); } return COAST.at(-1)[1]; }
+const ARROW = { x: 760, y0: 2010, y1: 1085 };
+const pinScale = (c) => Math.max(c.s, 1.3);
+function drawTop(t, c) {
+  fx2.clearRect(0, 0, 1080, 1920);
+  fx2.lineCap = "round"; fx2.lineJoin = "round";
+  // rings around the app's pin; from far out (before the pill shows) a glowing dot and round rings
+  const po = +$("near").style.opacity || 0, [px, py] = toS(c, PIN.x, PIN.y), ps = pinScale(c);
+  const hw = lerp(12, 91 * ps, po), hh = lerp(12, 33 * ps, po), hot = Math.max(seg(t, 9.9, 10.5), 1 - po);
+  for (let r = 0; r < 3; r++) {
+    const q = ((t / 2.2 + r / 3) % 1 + 1) % 1, g = 6 + q * lerp(70, 130, hot);
+    fx2.beginPath(); fx2.roundRect(px - hw - g, py - hh - g, 2 * (hw + g), 2 * (hh + g), hh + g);
+    fx2.lineWidth = 4 + hot * 2; fx2.strokeStyle = `rgba(17,183,242,${(1 - q) * lerp(.5, .9, hot)})`; fx2.stroke();
+  }
+  if (po < 1) {
+    fx2.beginPath(); fx2.arc(px, py, 13, 0, 7); fx2.fillStyle = `rgba(255,255,255,${1 - po})`;
+    fx2.shadowColor = "#11b7f2"; fx2.shadowBlur = 30; fx2.fill(); fx2.shadowBlur = 0;
+    fx2.lineWidth = 6; fx2.strokeStyle = `rgba(17,183,242,${1 - po})`; fx2.stroke();
+  }
+  // the south wind
+  const on = seg(t, 6.7, 7.2) * (1 - seg(t, 9.0, 9.5));
+  if (on <= 0) return;
+  const tipY = lerp(ARROW.y0, ARROW.y1, E.out3(seg(t, ...T.wind))) - 12 * seg(t, 8.5, 9.5);
+  // streaks: they run north with the arrow, sand over the land, green once they are past the coast
+  for (let i = 0; i < 80; i++) {
+    const x = 215 + hash(`wx${i}`) * 780, yc = coastY(x), span = 2020 - (yc - 150);
+    const y = 2020 - ((t * (250 + hash(`wv${i}`) * 200) + hash(`wo${i}`) * span) % span), len = 70 + hash(`wl${i}`) * 110;
+    if (Math.abs(x - ARROW.x) < 55) continue;
+    const off = clamp((yc + 20 - y) / 50), a = on * clamp((2020 - y) / 160) * clamp((y - (yc - 150)) / 110) * clamp((y - (tipY - 110)) / 90) * (.28 + .3 * hash(`wa${i}`));
+    if (a <= .01) continue;
+    const [x0, y0] = toS(c, x, y), [, y1] = toS(c, x, y + len), col = mix(SAND, GREEN, off);
+    const g = fx2.createLinearGradient(x0, y0, x0, y1); g.addColorStop(0, rgba(col, a * (1 + off * .6))); g.addColorStop(1, rgba(col, 0));
+    fx2.beginPath(); fx2.moveTo(x0, y0); fx2.lineTo(x0, y1); fx2.lineWidth = 3.2 * c.s; fx2.strokeStyle = g; fx2.stroke();
+  }
+  // the arrow: sand over the land, green from the coast on
+  const k = E.inOut(seg(tipY, coastY(ARROW.x) + 45, coastY(ARROW.x) - 35)), col = mix(SAND, GREEN, k);
+  const [ax, ay] = toS(c, ARROW.x, tipY), u = c.s, pulse = 1 + .06 * Math.sin(Math.PI * seg(t, T.green, T.green + .5));
+  fx2.save(); fx2.translate(ax, ay); fx2.scale(pulse, pulse);
+  fx2.beginPath();
+  fx2.moveTo(0, 0); fx2.lineTo(64 * u, 104 * u); fx2.lineTo(23 * u, 92 * u); fx2.lineTo(9 * u, 470 * u); fx2.lineTo(-9 * u, 470 * u); fx2.lineTo(-23 * u, 92 * u); fx2.lineTo(-64 * u, 104 * u); fx2.closePath();
+  const g = fx2.createLinearGradient(0, 0, 0, 470 * u); g.addColorStop(0, rgba(col, on)); g.addColorStop(.35, rgba(col, on * .95)); g.addColorStop(1, rgba(col, 0));
+  fx2.fillStyle = g; fx2.shadowColor = rgba(col, .85 * on); fx2.shadowBlur = 30 + 30 * k; fx2.fill();
+  fx2.restore();
+}
+
+/* ---- Rosa particles (rosa/web particles.ts via engines/remotion/src/higgs/Particles.tsx), on a canvas ---- */
+const pt = $("pt").getContext("2d");
+const PS = 2.5, PAL = ["125,185,240", "94,205,205"];
+function particles(t, o, band = 1920, alpha = .5, dens = 1.8) {
+  pt.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  const w = 1080, n = Math.round(((w / PS) * (band / PS)) / 11000 * dens);
+  pt.save(); pt.globalCompositeOperation = "screen";
+  for (let i = 0; i < n; i++) {
+    const life = 4 * (.8 + .4 * hash(`sl${i}`)), off = hash(`so${i}`) * 4, k = Math.floor((t + off) / life), age = t + off - k * life;
+    const r = (s) => hash(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PS;
+    const vy = (.24 + depth * 1.4) * 60 * PS, vx = (r("v") - .5) * (.05 + depth * .28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PS;
+    const x = r("x") * w + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = 1920 + 75 - r("y") * band * .75 - vy * age;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fin = Math.min(1, (1920 - y) / (80 * PS)), fout = Math.min(1, Math.max(0, y - (1920 - band)) / 420);
+    const a = clamp((.22 + depth * .7) * alpha * fin * fout * tw * env) * o;
+    if (a < .003) continue;
+    const c = PAL[Math.floor(r("c") * PAL.length)], R = rad * (depth < .45 ? 2.2 : 1.3);
+    const g = pt.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(.45, `rgba(${c},${a * .8})`); g.addColorStop(1, `rgba(${c},0)`);
+    pt.fillStyle = g; pt.fillRect(x - R, y - R, 2 * R, 2 * R);
+  }
+  pt.restore();
+}
+
+/* ---- the app page: a 1170 px wide capture of the whole page. A = its top, B = the evening hours ---- */
+const PW = 1170, K0 = 1080 / PW, BY = 2505;      // BY: the page y at the top of view B (below the capture's floating tab bar)
+const HL = { x0: 672, y0: 2842, x1: 944, y1: 3246 };   // the wind cells of 18:00 and 21:00, both OFFSHORE (capture px)
+const box = (e, x, y, w, h, r = 0) => Object.assign(e.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+const wW = [0, 0];
+
+function seek(t0) {
+  const t = t0 - Z, c = t < 0 ? camIntro(t) : cam(t);
+  const mapOn = t < T.open[1] + .05;
+  ["sat", "fx", "pinL", "fx2", "vig"].forEach((id) => vis($(id), mapOn));
+  const [px, py] = toS(c, PIN.x, PIN.y);
+  if (mapOn) {
+    placeSat(c);
+    $("pinL").style.transform = `translate(${px}px, ${py}px) scale(${pinScale(c)})`;
+    $("pinL").style.opacity = $("near").style.opacity;
+    $("fx").style.opacity = $("near").style.opacity;
+    if ($("near").style.opacity > 0) drawSea(t, c); else fx.clearRect(0, 0, 1080, 1920);
+    drawTop(t, c);
+  }
+
+  // hook: over the country, gone once the lines start
+  vis($("hook"), t0 < Z + 1.5);
+  $("hook").style.top = TOP + 50 + "px";
+  reveal(hookW, t0, .12, Z + 1.4, .1);
+
+  // chips on the map
+  const ks = pop($("sLab"), t, 1.7, 4.4);
+  if (ks > 0) { const [x, y] = toS(c, 330, 835); Object.assign($("sLab").style, { left: clamp(x - 170, 65, 1015 - $("sLab").offsetWidth) + "px", top: Math.max(TOP, y) + "px" }); }
+  const kw = pop($("wind"), t, 7.05, 9.3);
+  if (kw > 0) {
+    const w = $("wind"), g = E.inOut(seg(t, T.green, T.green + .35));
+    if (!wW[0]) { wW[0] = $("w0").offsetWidth + 80; wW[1] = $("w1").offsetWidth + 80; }
+    const ww = lerp(wW[0], wW[1], g), [ax] = toS(c, ARROW.x, 0), [, cy] = toS(c, 0, coastY(ARROW.x));
+    Object.assign(w.style, { width: ww + "px", left: ax - 62 * c.s - ww + "px", top: Math.min(1248 - 96, cy + 235) + "px", background: `rgb(${mix([3, 42, 250], [20, 150, 78], g)})` });
+    $("w0").style.opacity = 1 - g; $("w0").style.transform = `translateY(${-g * 26}px)`;
+    $("w1").style.opacity = g; $("w1").style.transform = `translateY(${(1 - g) * 26}px)`;
+  }
+  const kp = pop($("pLab"), t, 10.0, 10.85);
+  if (kp > 0) Object.assign($("pLab").style, { left: px - $("pLab").offsetWidth / 2 + "px", top: py - 33 * pinScale(c) - 150 + "px" });
+
+  // the app: the pin opens the spot page; a fast scroll to the evening; then it steps back into the closing card
+  const app = $("app"), A = $("pgA"), B = $("pgB"), imA = A.querySelector("img"), imB = B.querySelector("img");
+  vis(app, t >= T.open[0]);
+  if (t >= T.open[0]) {
+    const open = E.inOut(seg(t, ...T.open)), j = E.inOut(seg(t, ...T.jump)), cl = E.inOut(seg(t, ...T.close));
+    const W = lerp(1080, 780, cl), L = (1080 - W) / 2, Tp = lerp(0, 850, cl), R = lerp(0, 56, cl), k = W / PW;
+    box(app, L, Tp, W, 1920 - Tp + 60, R);
+    // the whole page grows out of the pin: never a circle crop, never half a screen (operator, w49-10 / w49-02)
+    app.style.transformOrigin = `${px}px ${py}px`;
+    app.style.transform = open < 1 ? `scale(${lerp(.1, 1, open)})` : "none";
+    app.style.opacity = clamp(open / .25);
+    if (open < 1) app.style.borderRadius = lerp(60, 0, open) + "px";
+    app.style.boxShadow = cl > 0 ? `0 0 0 3px rgba(245,240,232,${.14 * cl}), 0 50px 140px rgba(3,42,250,${.45 * cl})` : "none";
+    // A: the top of the page
+    const zA = 1, back = t >= T.close[0];
+    imA.style.transform = `scale(${k * zA}) translate(${-585 * (1 - 1 / zA)}px, ${back ? 0 : (1 - open) * 30}px)`;
+    A.style.transform = back ? "none" : `translateY(${-j * 1920}px)`;
+    A.style.opacity = back ? seg(t, T.close[0], T.close[0] + .55) : 1;
+    vis(A, back || j < 1);
+    // B: the evening hours, a slow push on the two OFFSHORE cells
+    const zB = lerp(1 + .035 * seg(t, T.jump[1], T.close[0]), 1, cl), bx = (HL.x0 + HL.x1) / 2, by = (HL.y0 + HL.y1) / 2 - BY;
+    const ox = bx - bx / zB, oy = BY + by - by / zB;
+    imB.style.transform = `scale(${k * zB}) translate(${-ox}px, ${-oy}px)`;
+    B.style.transform = `translateY(${(1 - j) * 1920}px)`;
+    vis(B, j > 0);
+    const blur = Math.sin(Math.PI * j) * 12;
+    A.style.filter = B.style.filter = blur > .3 ? `blur(${blur}px)` : "none";
+    const hk = seg(t, 13.3, 13.7) * (1 - seg(t, 15.0, 15.3));
+    vis($("hl"), hk > 0);
+    if (hk > 0) {
+      const gr = lerp(1.1, 1, E.outExpo(hk)) + .012 * Math.sin(t * 5), w = (HL.x1 - HL.x0) * gr, h = (HL.y1 - HL.y0) * gr;
+      Object.assign($("hl").style, { opacity: hk, left: (bx - w / 2 - ox) * k * zB + "px", top: ((HL.y0 + HL.y1) / 2 - h / 2 - oy) * k * zB + "px", width: w * k * zB + "px", height: h * k * zB + "px" });
+    }
+    const ko = pop($("oLab"), t, 13.6, 15.2);
+    if (ko > 0) Object.assign($("oLab").style, { left: 1015 - $("oLab").offsetWidth + "px", top: (HL.y1 - oy) * k * zB + 16 + "px", background: "#149650" });
+  } else vis($("oLab"), false);
+
+  // closing: particles in the blank space, the title, rosa.surf
+  const endOn = t >= T.close[0];
+  vis($("endBg"), endOn); $("endBg").style.opacity = seg(t, T.close[0], T.close[0] + .5);
+  vis($("pt"), endOn);
+  particles(t, seg(t, 15.6, 16.6), 1920, .95, 3.2);
+  vis($("end"), t >= 16.1);
+  $("end").style.top = TOP + 36 + "px";
+  reveal(endW, t, 16.15, 1e9, .12);
+  const kk = pop($("cta"), t, 17.0);
+  Object.assign($("cta").style, { left: (1080 - $("cta").offsetWidth) / 2 + "px", top: TOP + 345 + "px" });
+  if (kk > 0) { const g = 30 + 10 * Math.sin(t * 2.6); $("cta").style.boxShadow = `0 0 ${g}px #032afaaa, 0 0 ${g * 2.4}px #032afa55`; }
+}
+
+let ready = null;
+window.__film = { seek: async (t) => {
+  ready = ready || Promise.all([document.fonts.load("800 100px Inter"), document.fonts.load("720 46px Inter"), document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+  await ready; seek(t);
+} };
+</script>
+</body></html>

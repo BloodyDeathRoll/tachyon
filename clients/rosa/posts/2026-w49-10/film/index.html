@@ -1,0 +1,213 @@
+<!doctype html>
+<!-- Rosa · Mundaka, one wind. Cut to the voice-over (vo.wav, mixed in at 0.5 s; word times below).
+     A full-frame map of the Oka river mouth (map.jpg: Esri World Imagery z16, the app's own spot-map source,
+     graded to Rosa's palette; sea.png is its water mask): the left peels along the sandbar, the sandbar is lost
+     (2005, dredging) and rebuilt (2006), a north-west swell arrives, and the wind sweeps the compass
+     while Rosa's wind chip turns green (offshore, from the land) and red (onshore, from the sea).
+     Rosa's own rule for Mundaka (offshore_direction 204: within 45 deg offshore, past 135 onshore).
+     Facts: en.wikipedia.org/wiki/Mundaka_wave, surf-forecast.com/breaks/Mundaka. Pure function of t. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; }
+#bg { position: absolute; inset: 0; background: #000; }
+#shade { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: linear-gradient(180deg, rgba(0,0,0,.92) 0, rgba(0,0,0,.75) 420px, rgba(0,0,0,0) 760px, rgba(0,0,0,0) 1500px, rgba(0,0,0,.7) 1920px); pointer-events: none; }
+.src { display: none; }
+#cv { position: absolute; left: 0; top: 0; }
+.ttl { position: absolute; left: 65px; width: 950px; text-align: center; font-weight: 850; letter-spacing: -.04em; line-height: 1.02; visibility: hidden; text-wrap: balance; }
+.t1 { font-size: 92px; }
+.ttl em { font-style: normal; color: #11b7f2; }
+.ttl .g { color: #24b161; } .ttl .r { color: #d0574a; }
+#year { position: absolute; left: 65px; width: 950px; text-align: center; font-size: 230px; font-weight: 900; letter-spacing: -.06em; line-height: 1; visibility: hidden; }
+.lab { position: absolute; font-size: 42px; font-weight: 800; letter-spacing: .02em; padding: 8px 22px 10px; border-radius: 14px; visibility: hidden; white-space: nowrap; }
+#chip { position: absolute; left: 260px; width: 560px; height: 250px; border-radius: 40px; background: #0d1225; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.06) inset;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; visibility: hidden; z-index: 6; }
+#chip .r1 { display: flex; align-items: center; gap: 26px; }
+#chip svg { width: 92px; height: 92px; }
+#chip .sp { font-size: 108px; font-weight: 800; letter-spacing: -.03em; }
+#chip .dr { font-size: 62px; font-weight: 600; color: rgba(245,240,232,.6); }
+#chip .cl { font-size: 66px; font-weight: 850; letter-spacing: .05em; margin-top: 6px; }
+#rows { position: absolute; left: 65px; width: 950px; border-radius: 40px; overflow: hidden; visibility: hidden; box-shadow: 0 40px 100px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.06); z-index: 7; }
+#rows img { display: block; width: 950px; }
+#dim { position: absolute; inset: 0; background: #000; opacity: 0; z-index: 40; }
+</style></head>
+<body>
+<div id="bg"></div>
+<img class="src" id="map" src="map.jpg"><img class="src" id="sea" src="sea.png">
+<canvas id="cv" width="1080" height="1920"></canvas>
+<div id="shade"></div>
+<div id="year"></div>
+<div class="ttl t1" id="a1">The wave at Mundaka<br><em>disappeared.</em></div>
+<div class="ttl t1" id="a2">Dredging moved<br>the sand.</div>
+<div class="ttl t1" id="a3">By 2006,<br><em>it was back.</em></div>
+<div class="ttl t1" id="a4">A left on a<br>river-mouth sandbar.</div>
+<div class="ttl t1" id="a5">It needs<br><em>two things.</em></div>
+<div class="ttl t1" id="a6">South wind, off the land:<br><span class="g">offshore.</span></div>
+<div class="ttl t1" id="a7">Off the sea?<br><span class="r">Onshore.</span></div>
+<div class="ttl t1" id="a8">Every hour,<br><em>on Rosa.</em></div>
+<div class="lab" id="lsand" style="background:#f5f0e8;color:#0d1225">SANDBAR</div>
+<div class="lab" id="lleft" style="background:#032afa;color:#f5f0e8">THE LEFT</div>
+<div class="lab" id="lswell" style="background:#11b7f2;color:#0d1225">1 · NORTH-WEST SWELL</div>
+<div class="lab" id="lwind" style="background:#24b161;color:#0d1225">2 · SOUTH WIND</div>
+<div id="chip"><div class="r1"><svg viewBox="-50 -50 100 100"><path id="arr" d="M0,-44 L30,36 L0,20 L-30,36 Z"/></svg><span class="sp"></span><span class="dr"></span></div><div class="cl"></div></div>
+<div id="rows"><img src="hours.png"></div>
+<div id="dim"></div>
+<script src="kit.js"></script>
+<script>
+const { clamp, lerp, seg, ease, rng, $, el, SAFE, WIND, show, split, rise, pop } = K;
+const V = .5;   // the voice starts here; word times below are from the take (tools/spotfilm/align.py)
+const w = (s) => s + V;
+const cv = $("cv"), c = cv.getContext("2d");
+const CX = 540, CY = 1000, R = 360;   // the compass ring, centred on the river mouth
+const OFF = 204;   // Rosa's offshore direction for Mundaka (wind FROM this bearing blows off the land)
+const cls = (from) => { const d = Math.abs(((from - OFF + 540) % 360) - 180); return d <= 45 ? "offshore" : d <= 135 ? "cross-shore" : "onshore"; };
+const rgb = { offshore: [36, 177, 97], "cross-shore": [228, 128, 34], onshore: [208, 87, 74] };
+
+// ── the map, north up, full frame: map.jpg (1350×2400) drawn at .8 fills 1080×1920; a slow push-in on the wave.
+// Every overlay is drawn in base-frame px (1080×1920 at zoom 1) under the same transform.
+const MAP = $("map"), SEA = $("sea"), FX = 560, FY = 960;
+const zoom = (t) => lerp(1, 1.12, ease.inOut(seg(t, 0, 27)));
+const M = (t, x, y) => { const z = zoom(t); return [FX + (x - FX) * z, FY + (y - FY) * z]; };
+const SB = [[475, 925], [530, 962], [610, 982], [690, 975]];          // the left's line along the sandbar, as the foam sits on the map
+const bar = (k) => { const n = SB.length - 1, f = clamp(k) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i; return [lerp(SB[i][0], SB[i + 1][0], u), lerp(SB[i][1], SB[i + 1][1], u)]; };
+const sand = Array.from({ length: 420 }, (_, i) => { const r = rng("s" + i); const [x, y] = bar(r()); return { x: x + (r() - .5) * 30, y: y + 22 + (r() - .5) * 40, ox: 580 + r() * 160, oy: 1060 + r() * 200, r: 2 + r() * 3.2, d: r() }; });
+const wind = Array.from({ length: 900 }, (_, i) => { const r = rng("w" + i); return { u: r(), v: r(), s: .7 + r() * .6, l: 26 + r() * 40 }; });
+const sw = Object.assign(document.createElement("canvas"), { width: 1080, height: 1920 }), sc = sw.getContext("2d");
+
+function sandAmount(t) { return 1 - ease.inOut(seg(t, w(2.6), w(4.4))) + ease.inOut(seg(t, w(7.4), w(9.2))); }
+function windFrom(t) {   // the wind's bearing: none, south (offshore), sweeps round to ENE (onshore)
+  const a = lerp(190, 172, ease.inOut(seg(t, w(16.3), w(17.5))));
+  return lerp(a, 63, ease.inOut(seg(t, w(22.0), w(23.0))));
+}
+const windOn = (t) => seg(t, w(16.2), w(16.9));
+const base = (g, t) => { const z = zoom(t); g.setTransform(z, 0, 0, z, FX * (1 - z), FY * (1 - z)); };
+
+function draw(t) {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 1080, 1920);
+  const reveal = ease.outCubic(seg(t, 0, .9)) * (1 - seg(t, w(26.0), w(26.6)));
+  if (reveal <= 0) return;
+  c.save(); c.globalAlpha = reveal; base(c, t);
+  c.drawImage(MAP, 0, 0, 1080, 1920);
+  // swell lines from the north-west (crests run NE-SW, travel SE), on the water only; chop when the wind turns onshore
+  const chop = seg(t, w(22.4), w(23.4));
+  const dir = [Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];
+  const hl = seg(t, w(14.6), w(15.2)) * (1 - seg(t, w(16.2), w(16.8)));
+  sc.setTransform(1, 0, 0, 1, 0, 0); sc.clearRect(0, 0, 1080, 1920); sc.globalCompositeOperation = "source-over";
+  for (let k = -14; k < 14; k++) {
+    const off = ((k * 78 + t * 46) % (28 * 78) + 28 * 78) % (28 * 78) - 14 * 78;
+    sc.beginPath();
+    for (let s = -1200; s <= 1200; s += 12) {
+      const x = CX + dir[0] * off - dir[1] * s, y = 700 + dir[1] * off + dir[0] * s;
+      const j = chop * 14 * Math.sin(s * .09 + t * 9 + k) * Math.sin(s * .031 + k * 3);
+      s === -1200 ? sc.moveTo(x, y + j) : sc.lineTo(x, y + j);
+    }
+    sc.strokeStyle = hl > 0 ? `rgba(17,183,242,${.25 + .55 * hl})` : "rgba(245,240,232,.22)"; sc.lineWidth = 3 + 3 * hl; sc.stroke();
+  }
+  sc.globalCompositeOperation = "destination-in"; sc.drawImage(SEA, 0, 0, 1080, 1920);
+  const up = sc.createLinearGradient(0, 960, 0, 1100); up.addColorStop(0, "rgba(0,0,0,0)"); up.addColorStop(1, "#000");   // the swell stops at the bar, not up the estuary
+  sc.globalCompositeOperation = "destination-out"; sc.fillStyle = up; sc.fillRect(0, 960, 1080, 960);
+  c.drawImage(sw, 0, 0);
+  // the sandbar: lost and rebuilt
+  const sa = sandAmount(t);
+  for (const p of sand) {
+    const k = clamp(sa * 1.3 - p.d * .3);
+    c.fillStyle = `rgba(245,240,232,${.85 * k})`;   // dredged away: carried up the channel and gone c.beginPath(); c.arc(lerp(p.ox, p.x, k), lerp(p.oy, p.y, k), p.r, 0, 7); c.fill();
+  }
+  // the left peeling along the sandbar, away from the harbour
+  const peelOn = sa * (1 - chop * .8);
+  if (peelOn > .05) {
+    const cyc = ((t * .42) % 1);
+    for (let q = 0; q < 1; q += .02) {
+      if (q > cyc) break;
+      const [x, y] = bar(q), age = cyc - q;
+      c.fillStyle = `rgba(245,240,232,${peelOn * Math.max(0, .9 - age * 1.6)})`;
+      c.beginPath(); c.arc(x, y - 4, 7 + (1 - age) * 7, 0, 7); c.fill();
+    }
+    const [hx, hy] = bar(cyc);
+    c.fillStyle = `rgba(245,240,232,${peelOn})`; c.shadowColor = "#f5f0e8"; c.shadowBlur = 30; c.beginPath(); c.arc(hx, hy - 4, 14, 0, 7); c.fill(); c.shadowBlur = 0;
+  }
+  // the wind over the whole frame: streaks blowing the way it goes, coloured by Rosa's class for this bearing
+  const wo = windOn(t);
+  if (wo > 0) {
+    const from = windFrom(t), col = rgb[cls(from)];
+    const to = (from + 180) * Math.PI / 180, vx = Math.sin(to), vy = -Math.cos(to);
+    c.strokeStyle = `rgba(${col},${.55 * wo})`; c.lineWidth = 3; c.lineCap = "round";
+    for (const p of wind) {
+      const along = ((p.u + t * .12 * p.s) % 1) * 2 - 1, across = p.v * 2 - 1;
+      const x = CX + (vx * along - vy * across) * 1150, y = CY + (vy * along + vx * across) * 1150;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x - vx * p.l, y - vy * p.l); c.stroke();
+    }
+  }
+  c.restore();
+  // the compass ring: Rosa's colours for each bearing at Mundaka (screen-fixed, so its letters stay in the safe box)
+  const ring = seg(t, w(16.4), w(19.4));
+  c.save(); c.globalAlpha = reveal;
+  for (let b = 0; b < 360; b += 2) {
+    const k = cls(b), shown = ring > 0 && (k !== "offshore" ? seg(t, w(22.3), w(23.4)) > (b / 720) : ring > ((b + 180) % 360) / 1080);
+    const a = (b - 90) * Math.PI / 180;
+    c.strokeStyle = shown ? `rgb(${rgb[k]})` : "rgba(245,240,232,.4)"; c.lineWidth = b % 10 === 0 ? 10 : 5;
+    c.beginPath(); c.moveTo(CX + Math.cos(a) * (R + 22), CY + Math.sin(a) * (R + 22)); c.lineTo(CX + Math.cos(a) * (R + (b % 10 === 0 ? 52 : 38)), CY + Math.sin(a) * (R + (b % 10 === 0 ? 52 : 38))); c.stroke();
+  }
+  c.fillStyle = "#f5f0e8"; c.font = "800 44px Inter"; c.textAlign = "center"; c.textBaseline = "middle";
+  c.shadowColor = "rgba(0,0,0,.8)"; c.shadowBlur = 16;
+  [["N", 0], ["E", 90], ["W", 270]].forEach(([l, b]) => { const a = (b - 90) * Math.PI / 180; c.fillText(l, CX + Math.cos(a) * (R + 92), CY + Math.sin(a) * (R + 92)); });
+  c.shadowBlur = 0;
+  // the wind arrow on the ring, pointing where the wind goes
+  if (wo > 0) {
+    const from = windFrom(t), a = (from - 90) * Math.PI / 180, k = cls(from);
+    const x = CX + Math.cos(a) * (R + 40), y = CY + Math.sin(a) * (R + 40);
+    c.save(); c.translate(x, y); c.rotate((from + 180) * Math.PI / 180); c.globalAlpha = wo;
+    c.fillStyle = `rgb(${rgb[k]})`; c.shadowColor = `rgb(${rgb[k]})`; c.shadowBlur = 30;
+    c.beginPath(); c.moveTo(0, -46); c.lineTo(32, 34); c.lineTo(0, 18); c.lineTo(-32, 34); c.closePath(); c.fill(); c.restore();
+  }
+  c.restore();
+}
+
+// titles: which one shows when (video time)
+const TT = [["a1", w(0.0), w(4.4)], ["a2", w(4.6), w(7.2)], ["a3", w(7.3), w(10.1)], ["a4", w(10.2), w(13.2)], ["a5", w(13.3), w(16.0)],
+            ["a6", w(16.2), w(22.0)], ["a7", w(22.1), w(24.1)], ["a8", w(24.2), w(26.7)]];
+const parts = TT.map(([id, a, z]) => ({ e: $(id), a, z, ch: split($(id)) }));
+// keep the coloured words after the split flattened them
+for (const [id, words, col] of [["a1", "disappeared.", "#11b7f2"], ["a3", "it was back.", "#11b7f2"], ["a5", "two things.", "#11b7f2"], ["a6", "offshore.", "#24b161"], ["a7", "Onshore.", "#d0574a"], ["a8", "on Rosa.", "#11b7f2"]]) {
+  const ch = parts.find((p) => p.e.id === id).ch; ch.slice(-words.replace(/ /g, "").length).forEach((x) => (x.style.color = col));
+}
+const chip = $("chip"), arr = $("arr");
+const end = K.endCard({ line: "Know the wind<br>before you go." });
+
+K.film((t) => {
+  draw(t);
+  for (const p of parts) { p.e.style.top = SAFE.top + "px"; const k = pop(p.e, t, p.a, p.z, { dy: 0, blur: 0, dur: .01 }); if (k > 0) rise(p.ch, t, p.a, { stagger: .018, dy: 50 }); }
+  // the years, huge, behind the title
+  const Y = $("year");
+  const yr = t < w(7.0) ? "2005" : "2006";
+  Y.textContent = yr;
+  const ya = yr === "2005" ? seg(t, w(0.0), w(0.6)) * (1 - seg(t, w(4.0), w(4.4))) : seg(t, w(7.2), w(7.8)) * (1 - seg(t, w(9.7), w(10.1)));
+  Y.style.top = 590 + "px"; Y.style.opacity = ya * .9; show(Y, ya > 0);
+  Y.style.color = yr === "2005" ? "rgba(208,87,74,.9)" : "rgba(36,177,97,.95)";
+  Y.style.transform = `scale(${lerp(1.15, 1, ease.outExpo(ya))})`;
+  // labels on the diagram
+  const lab = (id, x, y, a, z) => { const e = $(id); pop(e, t, a, z, { dy: 20, blur: 4, dur: .4 }); const [mx, my] = M(t, x, y); e.style.left = mx + "px"; e.style.top = my + "px"; };
+  lab("lsand", 470, 1030, w(11.5), w(14.2)); lab("lleft", 600, 860, w(10.6), w(14.2));
+  lab("lswell", 130, 650, w(14.6), w(16.6)); lab("lwind", 590, 1180, w(16.3), w(19.0));
+  // Rosa's wind chip: green offshore, then red onshore (real Mundaka hours: 3 Dec 09:00, 1 Dec 15:00)
+  const on = seg(t, w(18.8), w(19.5)) * (1 - seg(t, w(23.9), w(24.3)));
+  show(chip, on > 0); chip.style.top = 996 + "px";
+  chip.style.transform = `translateY(${(1 - ease.outBack(on)) * 160}px) scale(${lerp(.7, 1, ease.outBack(on))})`; chip.style.opacity = clamp(on * 2);
+  const red = t > w(22.6);
+  const from = red ? 63 : 172, k = red ? "onshore" : "offshore", col = `rgb(${rgb[k]})`;
+  chip.querySelector(".sp").textContent = red ? "3" : "10";
+  chip.querySelector(".dr").textContent = red ? "ENE" : "S";
+  chip.querySelector(".cl").textContent = red ? "ONSHORE" : "OFFSHORE"; chip.querySelector(".cl").style.color = col;
+  arr.setAttribute("fill", col); arr.parentNode.style.transform = `rotate(${from + 180}deg)`;
+  const flipK = seg(t, w(22.5), w(22.8)); chip.style.transform += ` rotateX(${Math.sin(flipK * Math.PI) * 80}deg)`;
+  // the real hour rows from the live app, at the end
+  const rk = ease.outCubic(seg(t, w(24.2), w(25.0)));
+  const RW = $("rows"); show(RW, rk > 0 && t < w(27)); RW.style.top = 600 + "px";
+  RW.style.transform = `translateY(${(1 - rk) * 500}px)`; RW.style.opacity = clamp(rk * 2) * (1 - seg(t, w(26.4), w(26.8)));
+  $("dim").style.opacity = .9 * seg(t, w(26.3), w(26.8));
+  end(t, w(26.7));
+});
+</script>
+</body></html>

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mavericks swell path</title>
+<!-- Rosa 2026-w50-11 · Mavericks swell path. Silent; the soundtrack is mixed in afterwards.
+     Every frame is a pure function of t: window.__film.seek(t).
+     charts-mav-{n,s,t}{1,2,3}.png: the live Swell map (/charts, dark, 2026-12-05, spine.capture --at
+       50|30|12 N x 165|140|115 W), zoom 3, all at the same forecast hour; stitched in web mercator by
+       their --at centres into one North Pacific (chrome cut, overlaps feathered). n2 opens the film whole.
+     sat-mavericks.jpg: Sentinel-2 L2A true colour, 2025-01-11, 48 km wide at 20 m/px, north up, Mavericks in the centre
+       (tools/spotfilm/sat.py; "Contains modified Copernicus Sentinel data 2025" is in the caption).
+     spot-mavericks-1215.png: /spot/mavericks?ev=2026-12-15 (dark, 2026-12-04): Tue 15 Dec, Epic, "Peak of the swell -
+       go early"; the slot airs 2026-12-12, so the day it lands is still ahead.
+     Beats: swell map + hook -> chrome falls away, groundswell fronts and a brand-blue flow line ride from the
+     Gulf of Alaska to California -> scale by scale into the map -> pin -> the pin opens the spot page on the
+     day it lands -> "Track it to the reef" above the app, particles in the gaps, rosa.surf. -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; -webkit-font-smoothing: antialiased; }
+canvas { position: absolute; left: 0; top: 0; }
+#endbg { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 30%, #06124a 0%, #020617 55%, #000 100%); opacity: 0; }
+#shade { position: absolute; left: 0; right: 0; top: 0; height: 900px;
+         background: linear-gradient(180deg, rgba(0,0,0,.86) 0%, rgba(0,0,0,.62) 45%, rgba(0,0,0,0) 100%); }
+#vig { position: absolute; inset: 0; background: radial-gradient(110% 80% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); }
+#app { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; visibility: hidden; }
+#app img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+#appedge { position: absolute; pointer-events: none; border: 2px solid rgba(17,183,242,.55); visibility: hidden;
+           box-shadow: 0 0 60px rgba(17,183,242,.35), 0 0 0 1px rgba(255,255,255,.06) inset; }
+.blk { position: absolute; left: 65px; width: 950px; }
+.ln { white-space: nowrap; font-weight: 800; letter-spacing: -0.035em; line-height: 1.22; padding-bottom: 0.06em; }
+.w { display: inline-block; white-space: pre; }
+.blue { color: #11b7f2; }
+#hook { top: 300px; }
+#hook .ln { font-size: 104px; }
+.cap .ln { font-size: 84px; }
+.tag { display: inline-block; background: #032afa; color: #fff; font-size: 46px; font-weight: 700; line-height: 1.25;
+       padding: 10px 30px 14px; border-radius: 16px; letter-spacing: -0.01em; white-space: nowrap; }
+#cap1, #cap2 { top: 300px; }
+#cap1 .tag, #cap2 .tag { margin-top: 18px; }
+#pinlab { left: 0; width: 1080px; text-align: center; top: 640px; }
+#pinlab .ln { font-size: 92px; }
+#pinlab .tag { margin-top: 10px; font-size: 44px; }
+#call1 { position: absolute; }
+#call1 .tag { font-size: 40px; padding: 10px 24px 14px; }   /* ends inside x 1015 */
+#end { top: 300px; left: 0; width: 1080px; text-align: center; }
+#end .ln { font-size: 108px; }
+#cta { position: absolute; left: 0; width: 1080px; top: 610px; text-align: center; }
+#cta span { display: inline-flex; align-items: center; gap: 18px; background: #032afa; color: #fff; font-size: 48px;
+            font-weight: 700; line-height: 1; padding: 16px 40px 18px 18px; border-radius: 60px; letter-spacing: -0.01em; }
+#cta img { width: 64px; height: 64px; border-radius: 16px; background: #fff; }
+</style>
+</head>
+<body>
+<canvas id="map" width="1080" height="1920"></canvas>
+<div id="vig"></div>
+<div id="endbg"></div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="shade"></div>
+<div id="app"><img id="spot" src="spot-mavericks-1215.png" alt=""></div>
+<div id="appedge"></div>
+<canvas id="ov" width="1080" height="1920"></canvas>
+<div id="hook" class="blk"><div class="ln">Where Mavericks</div><div class="ln blue">swell starts</div></div>
+<div id="cap1" class="blk cap"><div class="ln">Winter groundswell</div><div><span class="tag">North Pacific</span></div></div>
+<div id="cap2" class="blk cap"><div class="ln">Rolling toward</div><div><span class="tag">California, USA</span></div></div>
+<div id="pinlab" class="blk"><div class="ln">Mavericks</div><div><span class="tag">Princeton-by-the-Sea, California, USA</span></div></div>
+<div id="call1"><span class="tag">&larr; The day it lands</span></div>
+<div id="end" class="blk"><div class="ln">Track it</div><div class="ln blue">to the reef</div></div>
+<div id="cta"><span><img src="rosa-icon.svg" alt="">rosa.surf</span></div>
+<script>
+"use strict";
+const W = 1080, H = 1920, DUR = 23;
+// reel and story share one layout: every line sits at y 300-1248, inside both safe boxes
+const VARIANT = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const p01 = (t, a, b) => clamp((t - a) / (b - a));
+const eio = (k) => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eout = (k) => 1 - Math.pow(1 - k, 3);
+const ein = (k) => k * k * k;
+const sine = (k) => -(Math.cos(Math.PI * k) - 1) / 2;
+const backOut = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---- web mercator, world px = device px of the Swell map at zoom 3 (512 * 2^3 css px * 3 dpr) ----
+const WORLD = 512 * 8 * 3, ZX = WORLD / 360, R = WORLD / (2 * Math.PI);
+const wx = (lon) => (lon + 180) * ZX;
+const wy = (lat) => -R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+const CW = 1170, CH = 2532, CX = 585, CY = 1266, CLEAN = 1640;
+const TILES = [["t1", 12, -165], ["t2", 12, -140], ["t3", 12, -115], ["s1", 30, -165], ["s2", 30, -140], ["s3", 30, -115],
+               ["n1", 50, -165], ["n2", 50, -140], ["n3", 50, -115]];
+const MAV = { lat: 37.4936, lon: -122.5009 }, MX = wx(MAV.lon), MY = wy(MAV.lat);
+const MAPDOT = [1200, 1200];                      // the spot in sat-mavericks.jpg (its centre)
+const PIN = [540, 1000];                          // where the spot sits on film from the approach on
+
+// ---- the swell's path: storm in the Gulf of Alaska -> Mavericks (cubic bezier in world px) ----
+const P = [[wx(-157), wy(50.5)], [wx(-146), wy(48.6)], [wx(-131), wy(41.5)], [MX, MY]];
+function bez(u) { const v = 1 - u;
+  return [v*v*v*P[0][0] + 3*v*v*u*P[1][0] + 3*v*u*u*P[2][0] + u*u*u*P[3][0],
+          v*v*v*P[0][1] + 3*v*v*u*P[1][1] + 3*v*u*u*P[2][1] + u*u*u*P[3][1]]; }
+const PATH = Array.from({ length: 241 }, (_, i) => bez(i / 240));
+const TAN = Math.atan2(P[3][1] - P[2][1], P[3][0] - P[2][0]);
+const HEAD0 = Math.atan2(MY - P[0][1], MX - P[0][0]);
+
+// ---- ocean test for the swell streaks (rough west coast of North America + Alaska) ----
+const COAST = [[30, -115.8], [32, -117.2], [34, -120.6], [36, -121.9], [38, -123.0], [40, -124.4], [43, -124.5], [46, -124.1],
+               [48, -124.8], [50, -128.0], [52, -131.3], [54, -133.2], [56, -135.0], [58, -136.8], [59.6, -140]];
+const ALASKA = [[-180, 51.4], [-170, 52.4], [-165, 53.9], [-160, 55.4], [-155, 57.2], [-152, 58.8], [-148, 59.8], [-140, 59.7]];
+function interp(tab, x) { if (x <= tab[0][0]) return tab[0][1]; for (let i = 1; i < tab.length; i++) if (x <= tab[i][0]) {
+  const [a, b] = [tab[i - 1], tab[i]]; return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])); } return tab[tab.length - 1][1]; }
+const ocean = (lat, lon) => lon < interp(COAST, lat) - 1.3 && lat < interp(ALASKA, lon) - 1.0;
+const latOf = (y) => (2 * Math.atan(Math.exp(-y / R)) - Math.PI / 2) * 180 / Math.PI;
+const lonOf = (x) => x / ZX - 180;
+
+const STREAKS = (() => { const r = rng(7), out = [];
+  while (out.length < 700) { const lon = -178 + r() * 60, lat = 18 + r() * 42; if (!ocean(lat, lon)) continue;
+    // the Swell map's own arrows: ENE in the north, E mid-ocean, ESE-SE toward California
+    const ang = (lat > 48 ? -12 : lat > 42 ? 4 : lat > 34 ? 22 : 32) * Math.PI / 180 + (r() - .5) * .14;
+    out.push({ x: wx(lon), y: wy(lat), ang, sp: 55 + r() * 45, life: 1.8 + r() * 1.4, off: r() * 4, len: 18 + r() * 22 }); }
+  return out; })();
+
+// ---- images ----
+const img = (src) => { const i = new Image(); i.src = src; return i; };
+const TIMG = Object.fromEntries(TILES.map(([k]) => [k, img(`charts-mav-${k}.png`)]));
+const MAPI = img("sat-mavericks.jpg");
+const SPOT = $("spot"), LOGO = document.querySelector("#cta img");
+const all = [...Object.values(TIMG), MAPI, SPOT, LOGO];
+let TC = {};                                       // chrome-free, edge-feathered tile canvases
+const MAPS = 2400;                                 // sat-mavericks.jpg, square; 20 m/px, the scale of the old /map frame
+const LENS = document.createElement("canvas");     // the closer scale, opening out of the pin
+const ready = Promise.all([document.fonts.ready, ...all.map((i) => i.decode().catch(() => {}))]).then(() => {
+  for (const [k] of TILES) { const c = document.createElement("canvas"); c.width = CW; c.height = CLEAN; const x = c.getContext("2d");
+    x.drawImage(TIMG[k], 0, 0, CW, CLEAN, 0, 0, CW, CLEAN);
+    x.globalCompositeOperation = "destination-in";
+    let g = x.createLinearGradient(0, 0, 110, 0); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "#000"); x.fillStyle = g; x.fillRect(0, 0, CW, CLEAN);
+    g = x.createLinearGradient(0, CLEAN - 150, 0, CLEAN); g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, CW, CLEAN);
+    TC[k] = c; }
+  TC.map = MAPI;                                   // the satellite picture as it is
+  LENS.width = W; LENS.height = H;
+});
+
+// ---- camera: world centre (cx, cy) on film centre, s film px per world px ----
+const camOpen = (t) => ({ cx: wx(-140), cy: wy(50) + 109, s: 1080 / CW + 0.06 * sine(p01(t, 0, 3.6)) });
+const ULINE = (t) => eio(p01(t, 4.0, 8.7));                       // flow-line head along the path
+function camPath(t) { const u = ULINE(t), [hx, hy] = bez(Math.max(0, u - 0.02 * (1 - u)));   // lag tapers to 0 on arrival
+  const s = 1.0 + 0.1 * sine(p01(t, 4.0, 8.7)); return { cx: hx, cy: hy - (PIN[1] - 960) / s, s }; }
+function camChart(t) {
+  if (t < 3.3) return camOpen(t);
+  if (t < 4.6) { const a = camOpen(t), b = camPath(t), k = eio(p01(t, 3.3, 4.6));
+    return { cx: lerp(a.cx, b.cx, k), cy: lerp(a.cy, b.cy, k), s: Math.exp(lerp(Math.log(a.s), Math.log(b.s), k)) }; }
+  if (t < 8.7) return camPath(t);
+  // scale 1 -> 2: onto the California coast; then zoom through toward the spot map
+  let s = 1.1 * Math.pow(2.2, eio(p01(t, 8.7, 9.5)));
+  if (t > 9.45) s *= Math.pow(2, 3.4 * ein(p01(t, 9.45, 10.2)));
+  return { cx: MX, cy: MY - (PIN[1] - 960) / s, s };
+}
+const mapM = (t) => t < 10.2 ? lerp(0.62, 1.0, eout(p01(t, 9.6, 10.2))) : lerp(1.0, 1.42, eio(p01(t, 10.2, 12.9)));
+const LENSR = (t) => t < 9.6 ? 0 : t > 10.25 ? 1500 : 1500 * eio(p01(t, 9.6, 10.25));   // radius of the closer scale
+const chromeA = (t) => 1 - sine(p01(t, 2.9, 4.0));          // the whole app screen, chrome and all, then the bare map
+const proj = (c, x, y) => [(x - c.cx) * c.s + W / 2, (y - c.cy) * c.s + H / 2];
+
+// ---- draw: map canvas ----
+const MC = $("map").getContext("2d"), FX = $("fx").getContext("2d"), OV = $("ov").getContext("2d");
+const MOS = document.createElement("canvas"); MOS.width = W; MOS.height = H;
+function drawTiles(c) {                              // the stitched Swell map, opaque, on MOS
+  const X = MOS.getContext("2d"); X.fillStyle = "#000"; X.fillRect(0, 0, W, H);
+  for (const [k, lat, lon] of TILES) { const x0 = wx(lon) - CX, y0 = wy(lat) - CY, [fx, fy] = proj(c, x0, y0), w = CW * c.s, h = CLEAN * c.s;
+    if (fx > W || fy > H || fx + w < 0 || fy + h < 0) continue; X.drawImage(TC[k], fx, fy, w, h); }
+}
+function drawMap(t) {
+  MC.fillStyle = "#000"; MC.fillRect(0, 0, W, H);
+  if (t > 13.6) return;                              // the spot page covers the frame from here on
+  const c = camChart(t), lens = LENSR(t);
+  if (lens < 1500) {
+    drawTiles(c); MC.drawImage(MOS, 0, 0);
+    const blur = p01(t, 9.45, 9.8) * (1 - p01(t, 10.0, 10.2));       // zoom blur of the plunge: streaked copies on top
+    for (let i = 1; i <= 5 && blur > 0; i++) { const k = 1 + i * 0.045 * blur; MC.globalAlpha = 0.16;
+      MC.drawImage(MOS, PIN[0] * (1 - k), PIN[1] * (1 - k), W * k, H * k); }
+    MC.globalAlpha = 1;
+    if (t < 4.2) { const a = chromeA(t); if (a > 0) {    // the whole app screen, chrome and all
+      const [fx, fy] = proj(c, wx(-140) - CX, wy(50) - CY); MC.globalAlpha = a; MC.drawImage(TIMG.n2, fx, fy, CW * c.s, CH * c.s); MC.globalAlpha = 1; } }
+  }
+  if (lens > 0) { const m = mapM(t), L = LENS.getContext("2d");
+    L.globalCompositeOperation = "source-over"; L.fillStyle = "#0b1620"; L.fillRect(0, 0, W, H);
+    const bl = 1 - p01(t, 9.9, 10.25);
+    L.drawImage(TC.map, PIN[0] - MAPDOT[0] * m, PIN[1] - MAPDOT[1] * m, MAPS * m, MAPS * m);
+    for (let i = 1; i <= 4 && bl > 0; i++) { const mm = m * (1 - i * 0.05 * bl); L.globalAlpha = 0.18 * bl;
+      L.drawImage(TC.map, PIN[0] - MAPDOT[0] * mm, PIN[1] - MAPDOT[1] * mm, MAPS * mm, MAPS * mm); }
+    L.globalAlpha = 1;
+    if (lens < 1500) { L.globalCompositeOperation = "destination-in";
+      const g = L.createRadialGradient(PIN[0], PIN[1], Math.max(0, lens - 90), PIN[0], PIN[1], Math.max(1, lens + 1));
+      g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); L.fillStyle = g; L.fillRect(0, 0, W, H); }
+    MC.drawImage(LENS, 0, 0);
+    if (lens < 1500) ring(MC, PIN[0], PIN[1], Math.max(0, lens - 30), 5, 0.85 * (1 - lens / 1500)); }
+}
+
+// ---- draw: overlay (swell streaks, swell fronts, flow line, pin, rings) ----
+function glowLine(ctx, pts, w, col, glow) {
+  if (pts.length < 2) return; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const p of pts) ctx.lineTo(p[0], p[1]);
+  ctx.strokeStyle = "rgba(17,183,242,.18)"; ctx.lineWidth = w * 5; ctx.stroke();
+  ctx.strokeStyle = "rgba(17,183,242,.45)"; ctx.lineWidth = w * 2.4; ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+  ctx.strokeStyle = "rgba(225,246,255,.95)"; ctx.lineWidth = w * 0.38; ctx.stroke();
+}
+function ring(ctx, x, y, r, w, a) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.strokeStyle = `rgba(17,183,242,${a})`; ctx.lineWidth = w; ctx.stroke(); }
+function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawOverlay(t) {
+  OV.clearRect(0, 0, W, H);
+  const c = camChart(t);
+  // groundswell streaks riding the Swell map's own field
+  const aS = 1 - p01(t, 8.6, 9.3);
+  if (aS > 0 && t < 9.4) { OV.save(); OV.lineCap = "round";
+    // while the app's own panels are on screen the streaks stay on the map above them
+    const ch = chromeA(t), bot = lerp(H, proj(c, 0, wy(50) - CY + 1630)[1], ch);
+    OV.beginPath(); OV.rect(0, 0, W, bot); OV.clip();
+    for (const p of STREAKS) { const k = ((t + p.off) % p.life) / p.life, d = p.sp * k * p.life;
+      const x = p.x + Math.cos(p.ang) * d, y = p.y + Math.sin(p.ang) * d;
+      const [fx, fy] = proj(c, x, y); if (fx < -40 || fx > W + 40 || fy < -40 || fy > H + 40) continue;
+      const env = Math.sin(Math.PI * k), L = p.len * c.s;
+      OV.strokeStyle = `rgba(235,248,255,${0.45 * env * aS})`; OV.lineWidth = 2.4;
+      OV.beginPath(); OV.moveTo(fx - Math.cos(p.ang) * L, fy - Math.sin(p.ang) * L); OV.lineTo(fx, fy); OV.stroke(); }
+    OV.restore(); }
+  // swell fronts radiating from the storm, on the path's bearing
+  const aF = sine(p01(t, 3.2, 4.4)) * (1 - p01(t, 8.8, 9.4));
+  if (aF > 0) { const [sx, sy] = proj(c, P[0][0], P[0][1]);
+    for (let i = 0; i < 9; i++) { const r = ((t - 3.2) * 150 + i * 150) % 1350; if (r < 10) continue;
+      const a = aF * Math.min(1, r / 120) * (1 - r / 1350) * 0.9;
+      OV.beginPath(); OV.arc(sx, sy, r * c.s, HEAD0 - 0.5, HEAD0 + 0.5);
+      OV.strokeStyle = `rgba(17,183,242,${a})`; OV.lineWidth = 5; OV.stroke();
+      OV.strokeStyle = `rgba(210,240,255,${a * 0.7})`; OV.lineWidth = 1.6; OV.stroke(); }
+    // the storm: a slow pulse at the source
+    const pr = 1 + 0.08 * Math.sin(t * 5);
+    ring(OV, sx, sy, 34 * pr, 4, 0.9 * aF); ring(OV, sx, sy, 70 * pr, 2, 0.4 * aF);
+    OV.beginPath(); OV.arc(sx, sy, 12, 0, Math.PI * 2); OV.fillStyle = `rgba(225,246,255,${aF})`; OV.fill(); }
+  // the flow line, picked up at the storm and drawn to Mavericks
+  const u = ULINE(t), aL = sine(p01(t, 3.8, 4.3)) * (1 - p01(t, 9.7, 10.05));
+  if (aL > 0 && u > 0 && t < 10.1) { const n = Math.max(2, Math.round(u * 240)), pts = PATH.slice(0, n + 1).map(([x, y]) => proj(c, x, y));
+    OV.globalAlpha = aL; glowLine(OV, pts, 9, "#11b7f2");
+    const [hx, hy] = pts[pts.length - 1];
+    if (u < 0.999) { const g = OV.createRadialGradient(hx, hy, 0, hx, hy, 60); g.addColorStop(0, "rgba(225,246,255,1)"); g.addColorStop(.25, "rgba(17,183,242,.8)"); g.addColorStop(1, "rgba(17,183,242,0)");
+      OV.fillStyle = g; OV.beginPath(); OV.arc(hx, hy, 60, 0, Math.PI * 2); OV.fill(); }
+    OV.globalAlpha = 1; }
+  // on the spot map: the line comes in on the same bearing, the pin drops
+  if (t > 9.9 && t < 13.6) { const aM = sine(p01(t, 9.9, 10.25)) * (1 - p01(t, 12.95, 13.4));
+    OV.globalAlpha = aM; glowLine(OV, [[PIN[0] - Math.cos(TAN) * 1600, PIN[1] - Math.sin(TAN) * 1600], PIN], 9, "#11b7f2"); OV.globalAlpha = 1;
+    const kd = p01(t, 10.2, 10.75), drop = (1 - backOut(kd)) * -160, pa = sine(p01(t, 10.2, 10.35)) * (1 - p01(t, 13.0, 13.4));
+    const grow = 1 + 0.5 * eio(p01(t, 12.55, 13.0));
+    for (let i = 0; i < 3; i++) { const k = ((t - 10.75 - i * 0.45) % 1.35) / 1.35; if (t > 10.75 + i * 0.45 && t < 12.9)
+      ring(OV, PIN[0], PIN[1], 26 + k * 150, 4 * (1 - k) + 1, (1 - k) * 0.85); }
+    if (pa > 0) { OV.save(); OV.globalAlpha = pa; OV.translate(PIN[0], PIN[1] + drop); OV.scale(grow, grow);
+      OV.beginPath(); OV.arc(0, 0, 30, 0, Math.PI * 2); OV.fillStyle = "rgba(17,183,242,.28)"; OV.fill();
+      OV.beginPath(); OV.arc(0, 0, 20, 0, Math.PI * 2); OV.fillStyle = "#11b7f2"; OV.fill();
+      OV.lineWidth = 5; OV.strokeStyle = "#fff"; OV.stroke();
+      OV.beginPath(); OV.arc(0, 0, 7, 0, Math.PI * 2); OV.fillStyle = "#fff"; OV.fill(); OV.restore(); } }
+}
+
+// ---- the spot page (#app): opens out of the pin, scrolls, becomes the end-card phone ----
+const K = W / CW;
+const OY = (t) => lerp(180, -240, eio(p01(t, 15.4, 16.4)));
+function appBox(t) {
+  const e = eio(p01(t, 17.2, 18.3));
+  const x = lerp(0, 189, e), y = lerp(0, 770, e), w = lerp(W, 702, e), h = lerp(H, H - 770 + 40, e), k = lerp(K, 702 / CW, e);
+  return { x, y, w, h, k, oy: lerp(OY(t), 0, eout(p01(t, 17.2, 17.9))), r: 46 * e };
+}
+function drawRings(t, b) {
+  const sx = (x) => b.x + x * b.k, sy = (y) => b.y + b.oy + y * b.k;
+  const rect = (x0, y0, x1, y1, a, sweep) => { if (a <= 0) return; OV.save(); OV.globalAlpha = a;
+    const x = sx(x0), y = sy(y0), w = (x1 - x0) * b.k, h = (y1 - y0) * b.k;
+    OV.shadowColor = "rgba(17,183,242,.9)"; OV.shadowBlur = 26; rrect(OV, x, y, w, h, 26); OV.lineWidth = 6; OV.strokeStyle = "#11b7f2";
+    OV.setLineDash([sweep * (2 * (w + h)) + 0.01, 1e5]); OV.stroke(); OV.restore(); };
+  // Tue 15: the day it lands
+  const a1 = 1 - p01(t, 15.35, 15.7), s1 = eout(p01(t, 13.9, 14.5));
+  if (t > 13.9 && t < 15.7) rect(478, 200, 616, 378, a1, s1);
+  // its card: peak of the swell, and the 20 s groundswell in the first rows
+  const a2 = 1 - p01(t, 17.15, 17.45);
+  if (t > 16.2 && t < 17.45) { rect(52, 1212, 640, 1350, a2, eout(p01(t, 16.2, 16.75))); rect(452, 1532, 648, 1912, a2, eout(p01(t, 16.45, 17.0))); }
+}
+
+// ---- end card particles: Rosa's loading-screen specks, rising in the gaps ----
+const SPECKS = (() => { const r = rng(31); return Array.from({ length: 230 }, () => ({ x: r() * W, y0: 900 + r() * 1100, life: 3 + r() * 2.5,
+  off: r() * 6, d: Math.pow(r(), .85), ph: r() * 6.28, ws: .4 + r() * .8, col: r() < .5 ? "125,185,240" : "94,205,205" })); })();
+function drawFX(t) {
+  FX.clearRect(0, 0, W, H); const a = sine(p01(t, 17.3, 18.4)); if (a <= 0) return;
+  FX.globalCompositeOperation = "lighter";
+  for (const p of SPECKS) { const k = Math.floor((t + p.off) / p.life), age = (t + p.off) - k * p.life, lf = age / p.life;
+    const r2 = rng(Math.floor(p.x * 7) + k * 131)(); const x = (p.x + r2 * 260) % W + Math.sin(p.ph + age * p.ws) * 22 * (1 + p.d);
+    const y = p.y0 - (40 + p.d * 120) * age; const env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const rad = 1.4 + p.d * 5, al = (0.25 + p.d * 0.7) * env * a * clamp(y / 500); if (al <= 0.01) continue;
+    if (p.d > 0.55) { FX.beginPath(); FX.arc(x, y, rad * 2.8, 0, 7); FX.fillStyle = `rgba(${p.col},${al * 0.18})`; FX.fill(); }
+    FX.beginPath(); FX.arc(x, y, rad, 0, 7); FX.fillStyle = `rgba(${p.col},${al})`; FX.fill(); }
+  FX.globalCompositeOperation = "source-over";
+}
+
+// ---- text: words rise in, one after another ----
+function words(root) { if (root._w) return root._w; const out = [];
+  root.querySelectorAll(".ln, .tag").forEach((el) => { if (el.classList.contains("tag")) { out.push(el); return; }
+    const parts = el.textContent.split(/(\s+)/); el.textContent = "";
+    for (const p of parts) { if (!p) continue; const s = document.createElement("span"); s.className = "w"; s.textContent = p; el.appendChild(s); if (p.trim()) out.push(s); } });
+  return (root._w = out); }
+function showWords(root, t, t0, step, t1) {
+  const ws = words(root), out = p01(t, t1, t1 + 0.35), vis = t >= t0 - 0.01 && t < t1 + 0.4;
+  root.style.visibility = vis ? "visible" : "hidden"; if (!vis) return;
+  ws.forEach((w, i) => { const k = eout(p01(t, t0 + i * step, t0 + i * step + 0.5));
+    w.style.opacity = (k * (1 - out)).toFixed(3); w.style.transform = `translate3d(0, ${((1 - k) * 46 - out * 30).toFixed(1)}px, 0)`; });
+}
+
+function seekSync(t) {
+  t = clamp(t, 0, DUR);
+  drawMap(t); drawOverlay(t); drawFX(t);
+  $("vig").style.opacity = (1 - p01(t, 12.6, 13.4)).toFixed(3);
+  // the shade keeps the top line readable on the map
+  const sh = Math.max(1 - p01(t, 9.3, 9.9), p01(t, 10.4, 10.8) * (1 - p01(t, 12.6, 13.0)));
+  $("shade").style.opacity = (t < 13 ? sh : 0).toFixed(3);
+  // the spot page out of the pin
+  const app = $("app"), edge = $("appedge"), b = appBox(t);
+  const rv = eio(p01(t, 12.7, 13.55));
+  if (t >= 12.7) { app.style.visibility = "visible";
+    app.style.left = b.x + "px"; app.style.top = b.y + "px"; app.style.width = b.w + "px"; app.style.height = b.h + "px"; app.style.borderRadius = b.r + "px";
+    app.style.clipPath = rv < 1 ? `circle(${(30 + rv * 2300).toFixed(1)}px at ${PIN[0]}px ${PIN[1]}px)` : "none";
+    SPOT.style.transform = `translate(0px, ${b.oy.toFixed(2)}px) scale(${b.k.toFixed(5)})`;
+  } else app.style.visibility = "hidden";
+  const ea = p01(t, 17.6, 18.3);
+  edge.style.visibility = ea > 0 ? "visible" : "hidden";
+  Object.assign(edge.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px", borderRadius: b.r + "px", opacity: ea.toFixed(3) });
+  $("endbg").style.opacity = sine(p01(t, 17.2, 18.2)).toFixed(3);
+  if (t > 13.85 && t < 17.5) drawRings(t, b);
+  // words
+  showWords($("hook"), t, 0.15, 0.12, 3.25);           // settled by 1.0 s: the cover frame is at 1.2 s
+  showWords($("cap1"), t, 4.55, 0.13, 6.75);
+  showWords($("cap2"), t, 7.05, 0.13, 9.25);
+  showWords($("pinlab"), t, 10.75, 0.14, 12.55);
+  showWords($("end"), t, 18.0, 0.16, 99);
+  // callout on the day it lands
+  const c1 = $("call1"), k1 = eout(p01(t, 14.15, 14.6)), o1 = p01(t, 15.25, 15.55), oy = OY(t);
+  c1.style.visibility = t > 14.1 && t < 15.6 ? "visible" : "hidden";
+  c1.style.left = (624 * K + 16) + "px"; c1.style.top = (oy + 289 * K - 38) + "px";
+  c1.style.opacity = (k1 * (1 - o1)).toFixed(3); c1.style.transform = `translate3d(${((1 - k1) * 40).toFixed(1)}px,0,0)`;
+  // CTA
+  const cta = $("cta"), kc = backOut(p01(t, 18.7, 19.25)), oc = p01(t, 18.7, 18.95);
+  cta.style.visibility = t > 18.7 ? "visible" : "hidden"; cta.style.opacity = oc.toFixed(3); cta.style.transform = `scale(${(0.86 + 0.14 * kc).toFixed(4)})`;
+}
+window.__film = { seek: async (t) => { await ready; seekSync(t); } };
+ready.then(() => seekSync(0));
+</script>
+</body>
+</html>

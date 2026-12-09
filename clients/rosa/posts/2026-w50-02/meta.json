@@ -1,0 +1,40 @@
+{
+  "slot_id": "2026-w50-02",
+  "title": "Jaws alert build",
+  "pillar": "Swell alert moment",
+  "angle": "Giant type builds the frame like architecture: SWELL lands as a heavy horizon line, INCOMING hangs from it, and the counters of the letters open onto running big-wave footage behind. The structure folds down into a swell alert notification that drops in full width. A tap opens Peahi (Jaws)'s spot page full screen in the light theme and the camera tracks down the week to the day the bars fill. Closing title \"Know before it lands\" above the app, particles in the gaps, words never broken mid-line.",
+  "hook_formula": "The ping before Peahi",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Beautiful Life (CALIDAD), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-02/film",
+    "source": "clients/rosa/posts/2026-w50-02/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-summer-background-music-368292.mp3"
+  },
+  "track": "ig:1256638451637432",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-02",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "light",
+  "duration_s": 18.0,
+  "audio_configuration": {
+    "audio_id": "1256638451637432",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Beautiful Life",
+    "artist": "CALIDAD",
+    "cover": "https://scontent-lhr6-1.xx.fbcdn.net/v/t39.30808-1/904417663_1108715111773076_8787233631317030507_n.avif?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=Ib6hQrcL7E4Q7kNvwGfVzlK&_nc_oc=AdpUeqRSfx5Tt0Kt65S1pjGEcQj5jDAPyJmql8gaJx1LYBWwhd3PQFnQgBCmWnDhdWQ&_nc_zt=24&_nc_ht=scontent-lhr6-1.xx&edm=AOP_XFkEAAAA&_nc_gid=ruoSmlYdwreuXKzaVUo6Iw&oh=00_AQUbc1U7zeUqQqB2GuS0zQ2WRtNkwzdNcAi5gEB_8MILMw&oe=6B171B6D",
+    "duration": 170.1,
+    "link": null,
+    "preview_of": "ig:1256638451637432"
+  }
+}

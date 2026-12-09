@@ -1,0 +1,280 @@
+<!doctype html>
+<!-- Rosa · Jaws alert build (2026-w50-02). Silent film, light theme.
+     Beats: big-wave footage (Pixabay 13773, Portugal drone: a surfer drops in under offshore spray; pre-cut 2.5-12.5 s,
+     9:16 crop at x 1000 -> surf.mp4) under the hook "The ping before Peahi, Hawaii" ->
+     the live Swell map (/charts, light, phone at Peahi, 2026-12-04; charts-peahi-000..034.png, the app's own timeline
+     stepped Fri 06:00 -> Tue 12:00) rises as the whole screen and plays: the pink field rolls down onto Maui and
+     Peahi pings (rings off the pin) as it lands -> the spot page opens out of the pin (peahi-1204-today.png,
+     /spot/peahi-jaws, light, 2026-12-04), whole page width in frame, a cursor tracks along the week to Tue 8, a tap
+     selects it (peahi-1204-tue.png, /spot/peahi-jaws?ev=2026-12-08: "Peak of the swell", Good) and a scan fills in
+     that day's card -> "Know before it lands" above the app, Rosa particles in the gaps, rosa.surf.
+     Every frame is a pure function of t: window.__film.seek(t). -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #f4f3f3; }
+body { font-family: Inter, sans-serif; color: #0d1225; position: relative; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; }
+#stage { position: absolute; inset: 0; overflow: hidden; background: #f4f3f3; }
+#foot { position: absolute; inset: 0; overflow: hidden; background: #cfd8dc; }
+#foot video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+#scrim { position: absolute; inset: 0; background: radial-gradient(70% 26% at 50% 39%, rgba(4,30,44,.42), rgba(4,30,44,0) 100%); }
+#veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(244,243,243,.93) 0%, rgba(244,243,243,.86) 42%, rgba(206,228,250,.72) 100%); }
+.ttl { position: absolute; left: 65px; width: 950px; text-align: center; font-weight: 830; letter-spacing: -.04em; line-height: 1.14; padding-bottom: .14em; }
+.ttl .w { display: inline-block; white-space: nowrap; }
+#end .l1 { color: #032afa; }
+#hook { color: #fff; text-shadow: 0 6px 44px rgba(2,24,40,.55), 0 2px 6px rgba(2,24,40,.25); }
+.ring { position: absolute; border-radius: 50%; border: 6px solid #032afa; pointer-events: none; }
+#map { position: absolute; overflow: hidden; background: #e9dbe6; box-shadow: 0 34px 90px rgba(4,20,60,.38), 0 4px 14px rgba(4,20,60,.18); }
+#map img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; visibility: hidden; }
+#pin { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #032afa; border: 7px solid #fff; box-shadow: 0 4px 16px rgba(3,42,250,.5); }
+#tag { position: absolute; background: #fff; color: #0d1225; font-size: 44px; font-weight: 760; letter-spacing: -.01em; line-height: 1.2; padding: 10px 26px 12px; border-radius: 999px; white-space: nowrap; box-shadow: 0 10px 30px rgba(4,20,60,.25); }
+#app { position: absolute; overflow: hidden; background: #f4f3f3; }
+#app img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+#day { position: absolute; border: 7px solid #11b7f2; box-shadow: 0 0 34px rgba(17,183,242,.6), inset 0 0 22px rgba(17,183,242,.22); pointer-events: none; }
+#scan { position: absolute; width: 150px; pointer-events: none; background: linear-gradient(90deg, rgba(17,183,242,0), rgba(17,183,242,.2) 80%, rgba(17,183,242,.0) 94%); }
+#scan::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 7px; border-radius: 4px; background: #11b7f2; box-shadow: 0 0 34px 8px rgba(17,183,242,.6); }
+#glow { position: absolute; border: 7px solid #11b7f2; box-shadow: 0 0 40px rgba(17,183,242,.7), inset 0 0 26px rgba(17,183,242,.2); pointer-events: none; }
+#touch { position: absolute; width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: rgba(3,42,250,.24); border: 6px solid rgba(3,42,250,.6); box-shadow: 0 10px 30px rgba(3,42,250,.3); }
+#rip { position: absolute; width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 6px solid rgba(3,42,250,.7); }
+#cta { position: absolute; display: flex; align-items: center; gap: 22px; background: #032afa; color: #fff; font-size: 58px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; padding: 20px 58px 22px 30px; border-radius: 999px; white-space: nowrap; }
+#cta img { width: 84px; height: 84px; }
+</style></head><body>
+<div id="stage">
+  <div id="foot"><video id="v" src="surf.mp4" muted preload="auto"></video></div>
+  <div id="scrim"></div>
+  <div id="veil"></div>
+  <canvas id="pt" class="abs" width="1080" height="1920"></canvas>
+  <div id="hook" class="ttl" style="font-size:128px">The ping<br>before Peahi,<br>Hawaii</div>
+  <div id="map"></div>
+  <div class="ring" id="r0"></div><div class="ring" id="r1"></div><div class="ring" id="r2"></div><div id="pin"></div><div id="tag">Peahi</div>
+  <div id="app"><img id="aT" src="peahi-1204-today.png"><img id="aS" src="peahi-1204-tue.png"><img id="aM" src="peahi-1204-tue.png">
+    <div id="day"></div><div id="scan"></div><div id="glow"></div></div>
+  <div id="end" class="ttl" style="font-size:138px">Know before<br>it lands</div>
+  <div id="cta"><img src="rosa-icon.svg">rosa.surf</div>
+  <div id="rip"></div><div id="touch"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  inOut: (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+  sine: (k) => -(Math.cos(Math.PI * k) - 1) / 2,
+  out3: (k) => 1 - Math.pow(1 - k, 3),
+  outExpo: (k) => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k)),
+  in2: (k) => k * k,
+  in3: (k) => k * k * k,
+  quint: (k) => (k < .5 ? 16 * k ** 5 : 1 - Math.pow(-2 * k + 2, 5) / 2),
+  outBack: (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2),
+};
+const spring = (x, d = 7.5, w = 13) => (x <= 0 ? 0 : 1 - Math.exp(-d * x) * Math.cos(w * x));   // 0 -> 1 with one soft overshoot
+function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+const show = (e, on) => { e.style.display = on ? "" : "none"; };   // for the groups: a hidden group must take its children with it, whatever frame was drawn before
+const box = (e, x, y, w, h, r = 0) => Object.assign(e.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+
+/* ---- the timeline (seconds) ---- */
+const T = {
+  slab: 1.9,                      // the hook clears
+  rise: 1.75, land: 2.3,          // the Swell map rises over the footage and lands
+  play: 2.5, played: 5.35,         // the map plays its own timeline, Fri 06:00 -> Tue 12:00
+  ping: 4.75,                     // the 5 m+ field reaches Maui: Peahi pings
+  open: 6.2, full: 7.05,          // the spot page opens out of the pin
+  pan: 8.55, mon: 10.05, tap: 10.25,
+  wipe: 11.35, wiped: 12.15,
+  close: 12.95, closed: 13.95, end: 13.65, cta: 14.6,
+};
+
+/* ---- footage: one shot, the surfer's drop then the lip exploding behind the map; a slow blurred pass under the closing ---- */
+const v = $("v");
+const src = (t) => (t < T.close ? .8 + t : 2.3 + (t - T.close) * .55);   // surf.mp4 starts at 2.5 s of the Pixabay clip
+const loaded = (el) => new Promise((r) => (el.readyState >= 2 ? r() : el.addEventListener("loadeddata", r, { once: true })));
+const seekV = async (el, time) => {
+  await loaded(el);
+  time = clamp(time, 0, el.duration - .05);
+  if (Math.abs(el.currentTime - time) < .002) return;
+  await new Promise((r) => { el.addEventListener("seeked", r, { once: true }); el.currentTime = time; setTimeout(r, 3000); });
+};
+const HITS = [[T.land, 9], [T.ping, 6]];
+const shake = (t) => HITS.reduce((s, [t0, a]) => s + (t >= t0 ? a * Math.exp(-10 * (t - t0)) * Math.sin(46 * (t - t0)) : 0), 0);
+
+/* ---- titles: word reveal, never clipped (descenders stay whole) ---- */
+function words(e) {
+  e.innerHTML = e.innerHTML.split(/<br\s*\/?>/i).map((l, li) => l.trim().split(" ").map((w) => `<span class="w l${li}">${w}</span>`).join(" ")).join("<br>");
+  return [...e.querySelectorAll(".w")];
+}
+function reveal(ws, t, t0, t1 = 1e9, st = .09, out = .22) {
+  ws.forEach((w, i) => {
+    const k = E.outExpo(seg(t, t0 + i * st, t0 + i * st + .7)), o = E.in3(seg(t, t1 - out, t1));
+    w.style.opacity = k * (1 - o); w.style.transform = `translateY(${(1 - k) * 70 + o * 90}px) scale(${lerp(.9, 1, k)})`;
+    w.style.filter = k < .999 || o > 0 ? `blur(${(1 - k) * 14 + o * 10}px)` : "none";
+  });
+}
+function pop(e, t, a, z = 1e9, dy = 30) {
+  const k = E.outExpo(seg(t, a, a + .6)) * (1 - E.in3(seg(t, z - .3, z)));
+  vis(e, k > .002); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * dy}px) scale(${lerp(.85, 1, E.outBack(clamp(k)))})`;
+  return k;
+}
+let hookW, endW;
+
+/* ---- the Swell map: the whole 1170x2532 screen in a card, its own frames played in order ---- */
+const FRAMES = Array.from({ length: 18 }, (_, i) => `charts-peahi-${String(i * 2).padStart(3, "0")}.png`);
+const MAP = { x: 124, y: 60, w: 832, h: 1800, r: 56 }, KM = MAP.w / 1170;
+const PIN = [MAP.x + 585 * KM, MAP.y + 1266 * KM];     // Peahi: the map opens centred on the phone's location
+const buildMap = () => Promise.all(FRAMES.map((f) => { const im = new Image(); im.src = f; im.style.transform = `scale(${KM})`; $("map").append(im); return im.decode().catch(() => {}); }));
+const mapFrame = (t) => Math.round((FRAMES.length - 1) * seg(t, T.play, T.played));
+function map(t) {
+  const on = t >= T.rise && t < T.full + .05;
+  show($("map"), on); ["pin", "tag", "r0", "r1", "r2"].forEach((id) => vis($(id), false));
+  if (!on) return;
+  const up = E.outExpo(seg(t, T.rise, T.land)), dy = (1 - up) * 1900 + shake(t), out = seg(t, T.open + .3, T.full);
+  box($("map"), MAP.x, MAP.y + dy, MAP.w, MAP.h, MAP.r);
+  $("map").style.transform = `rotate(${(1 - up) * 4}deg)`; $("map").style.opacity = 1 - out;
+  const f = mapFrame(t);
+  [...$("map").children].forEach((im, i) => vis(im, i === f));
+  // the pin and its name, then the ping as the swell lands on it
+  const pk = E.outBack(seg(t, T.land - .05, T.land + .3)) * (1 - seg(t, T.open, T.open + .25));
+  if (pk > 0) {
+    const [x, y] = [PIN[0], PIN[1] + dy];
+    vis($("pin"), true); Object.assign($("pin").style, { left: x + "px", top: y + "px", transform: `scale(${pk * (1 + .35 * Math.exp(-6 * Math.max(0, t - T.ping)) * (t >= T.ping ? 1 : 0))})` });
+    vis($("tag"), true); Object.assign($("tag").style, { left: x + 38 + "px", top: y - 92 + "px", opacity: clamp(pk), transform: `translateY(${(1 - clamp(pk)) * 20}px)` });
+  }
+  [0, 1, 2].forEach((i) => {
+    const q = seg(t, T.ping + i * .28, T.ping + i * .28 + 1.1), e = $("r" + i);
+    if (!(q > 0 && q < 1)) return;
+    const g = 20 + E.out3(q) * 300;
+    vis(e, true); box(e, PIN[0] - g, PIN[1] - g, 2 * g, 2 * g, g); e.style.borderRadius = "50%"; e.style.opacity = (1 - q) * .95;
+  });
+}
+
+/* ---- the app: 1170 px wide captures, always the whole page width in frame (house rule: never a cropped screen) ---- */
+const K0 = 1080 / 1170, DAY0 = 120, DAYW = 168;   // day columns: Today at x 120, one every 168 px
+const END = { x: 130, y: 850, w: 820, h: 1160, r: 64 }, DAYI = 4, DY = 45;   // Tue 8 is the fifth column; the 12-04 pages sit 45 px lower than the old ones
+function app(t) {
+  const on = t >= T.open;
+  show($("app"), on);
+  if (!on) return;
+  const a = $("app"), m = E.quint(seg(t, T.open, T.full)), cl = E.inOut(seg(t, T.close, T.closed));
+  let b = { x: lerp(MAP.x, 0, m), y: lerp(MAP.y, 0, m), w: lerp(MAP.w, 1080, m), h: lerp(MAP.h, 1920, m), r: lerp(MAP.r, 0, m) };
+  if (cl > 0) b = { x: lerp(0, END.x, cl), y: lerp(0, END.y, cl), w: lerp(1080, END.w, cl), h: lerp(1920, END.h, cl), r: lerp(0, END.r, cl) };
+  const c = { x: 0, y: 0 }, k = b.w / 1170;    // the page is pinned to the card's top edge and fills its width: no push-in, nothing sliced at the frame edges
+  box(a, b.x, b.y, b.w, b.h, b.r);
+  a.style.opacity = 1;
+  const R = 2400 * E.in2(seg(t, T.open, T.full));   // the page opens as a circle out of the pin
+  a.style.clipPath = cl > 0 || m >= 1 ? "none" : `circle(${R}px at ${PIN[0] - b.x}px ${PIN[1] - b.y}px)`;
+  a.style.boxShadow = cl > 0 ? `0 0 0 2px rgba(13,18,37,${.07 * cl}), 0 50px 130px rgba(3,42,250,${.3 * cl})` : m < 1 ? "0 34px 90px rgba(4,20,60,.38)" : "none";
+  const tf = `scale(${k}) translate(${-c.x}px, ${-c.y}px)`;
+  // Today's page; Mon's week strip fades in on the tap; the rest of Mon's page arrives with the scan
+  const sel = seg(t, T.tap + .02, T.tap + .22), wx = 1170 * E.sine(seg(t, T.wipe, T.wiped));
+  $("aT").style.transform = $("aS").style.transform = $("aM").style.transform = tf;
+  $("aS").style.opacity = sel; $("aS").style.clipPath = `inset(0 0 ${1912 - DY}px 0)`;   // the header names the selected day too
+  $("aM").style.clipPath = `inset(${620 + DY}px ${1170 - wx}px 0 0)`; vis($("aM"), wx > 0);
+  const F = (x, y) => [(x - c.x) * k, (y - c.y) * k];
+  // the day cursor: hops Today -> Tue along the week
+  const d = $("day"), dOn = seg(t, T.pan - .25, T.pan - .05) * (1 - seg(t, T.tap + .1, T.tap + .4));
+  vis(d, dOn > 0);
+  if (dOn > 0) {
+    const hop = (T.mon - T.pan) / DAYI;
+    let pos = 0; for (let i = 0; i < DAYI; i++) pos += E.outBack(seg(t, T.pan + i * hop, T.pan + i * hop + hop * .75));
+    const arrive = t >= T.mon - hop * .25 ? 1 + .06 * Math.exp(-6 * (t - T.mon + hop * .25)) * Math.cos(18 * (t - T.mon + hop * .25)) : 1;
+    const [x, y] = F(DAY0 + pos * DAYW, 378 + DY), w = 166 * k * arrive, h = 470 * k * arrive * lerp(1.08, 1, E.outExpo(dOn));
+    box(d, x - w / 2, y - h / 2, w, h, 36 * k); d.style.opacity = dOn;
+  }
+  // the scan line
+  const sOn = wx > 0 && wx < 1170;
+  vis($("scan"), sOn);
+  if (sOn) { const [x, y] = F(wx, 620 + DY); Object.assign($("scan").style, { left: x - 150 + "px", top: y + "px", height: 1920 - y + "px", opacity: Math.min(1, seg(wx, 0, 60), seg(wx, 1170, 1090)) }); }
+  // Size / Period / Wind, the day they fill
+  const g = seg(t, T.wiped - .2, T.wiped + .1) * (1 - seg(t, T.close - .25, T.close));
+  vis($("glow"), g > 0);
+  if (g > 0) { const gr = lerp(1.1, 1, E.outExpo(g)), [x, y] = F(764, 812 + DY), w = 500 * k * gr, h = 236 * k * gr; box($("glow"), x - w / 2, y - h / 2, w, h, 34 * k); $("glow").style.opacity = g; }
+}
+
+/* ---- the finger: on the alert, then on Mon ---- */
+function touch(t) {
+  const taps = [[T.tap, [960, 560], [(DAY0 + DAYI * DAYW) * K0, (247 + DY) * K0]]];   // Tue 8 on the full-width page
+  let on = false;
+  for (const [tp, from, to] of taps) {
+    const a = seg(t, tp - .42, tp - .22) * (1 - seg(t, tp + .12, tp + .3));
+    if (a <= 0) { continue; }
+    on = true;
+    const k = E.out3(seg(t, tp - .42, tp - .08)), dn = E.sine(seg(t, tp - .09, tp)) * (1 - seg(t, tp + .02, tp + .14));
+    Object.assign($("touch").style, { left: lerp(from[0], to[0], k) + "px", top: lerp(from[1], to[1], k) + "px", opacity: a, transform: `scale(${1 - .22 * dn})` });
+    const q = seg(t, tp, tp + .45);
+    vis($("rip"), q > 0 && q < 1);
+    Object.assign($("rip").style, { left: to[0] + "px", top: to[1] + "px", opacity: (1 - q) * .8, transform: `scale(${1 + 1.5 * E.out3(q)})` });
+  }
+  vis($("touch"), on); if (!on) vis($("rip"), false);
+}
+
+/* ---- Rosa particles (rosa/web particles.ts via engines/remotion/src/higgs/Particles.tsx), brand blues on the light stage ---- */
+const pt = $("pt").getContext("2d");
+const PS = 2.5, PAL = ["17,183,242", "3,42,250", "17,183,242"];
+function particles(t, o, alpha = .9, dens = 4) {
+  pt.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  const w = 1080, band = 1920, n = Math.round(((w / PS) * (band / PS)) / 11000 * dens);
+  for (let i = 0; i < n; i++) {
+    const life = 4 * (.8 + .4 * hash(`sl${i}`)), off = hash(`so${i}`) * 4, k = Math.floor((t + off) / life), age = t + off - k * life;
+    const r = (s) => hash(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PS;
+    const vy = (.24 + depth * 1.4) * 60 * PS, vx = (r("v") - .5) * (.05 + depth * .28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PS;
+    const x = r("x") * w + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = 1920 + 75 - r("y") * band * .8 - vy * age;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fin = Math.min(1, (1920 - y) / (80 * PS)), fout = Math.min(1, Math.max(0, y) / 420);
+    const a = clamp((.22 + depth * .7) * alpha * fin * fout * tw * env) * o;
+    if (a < .003) continue;
+    const c = PAL[Math.floor(r("c") * PAL.length)], R = rad * (depth < .45 ? 2.4 : 1.4);
+    const g = pt.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(.45, `rgba(${c},${a * .8})`); g.addColorStop(1, `rgba(${c},0)`);
+    pt.fillStyle = g; pt.fillRect(x - R, y - R, 2 * R, 2 * R);
+  }
+}
+
+async function seek(t) {
+  // footage: full bleed and running until the app covers it; blurred under a paper veil for the closing
+  const closing = t >= T.close;
+  vis($("foot"), t < T.full + .05 || closing);
+  const kick = t >= T.land ? .02 * Math.exp(-6 * (t - T.land)) : 0;
+  v.style.transform = `translateY(${shake(t)}px) scale(${(closing ? 1.25 : 1.04) + .008 * t + kick})`;
+  v.style.filter = closing ? "blur(46px) saturate(1.4) brightness(1.04)" : t > T.rise ? `contrast(1.12) saturate(1.2) brightness(${lerp(1, .8, seg(t, T.rise, T.land))})` : "contrast(1.12) saturate(1.2)";
+  vis($("veil"), closing);
+  vis($("scrim"), t < T.slab); $("scrim").style.opacity = 1 - seg(t, T.slab - .25, T.slab);
+
+  // the hook, until the slab lands on it
+  vis($("hook"), t < T.slab);
+  $("hook").style.top = "530px";
+  reveal(hookW, t, .1, T.slab - .03, .09, .2);
+
+  map(t); app(t); touch(t);
+
+  // closing: particles in the gaps, the title, rosa.surf
+  vis($("pt"), closing); particles(t, seg(t, T.close + .2, T.close + 1.2));
+  vis($("end"), t >= T.end - .05);
+  $("end").style.top = TOP + 22 + "px";
+  reveal(endW, t, T.end, 1e9, .1);
+  const kk = pop($("cta"), t, T.cta);
+  Object.assign($("cta").style, { left: (1080 - $("cta").offsetWidth) / 2 + "px", top: TOP + 380 + "px" });
+  if (kk > 0) { const g = 26 + 8 * Math.sin(t * 2.6); $("cta").style.boxShadow = `0 18px ${g * 1.6}px rgba(3,42,250,.35), 0 0 ${g * 2.4}px rgba(3,42,250,.22)`; }
+
+  await seekV(v, src(t));   // the footage frame last (the only async part)
+}
+
+let ready = null;
+window.__film = { seek: async (t) => {
+  ready = ready || (async () => {
+    await Promise.all([document.fonts.load("900 100px Inter"), document.fonts.load("830 100px Inter"), document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {})), loaded(v)]);
+    await buildMap(); hookW = words($("hook")); endW = words($("end"));
+  })();
+  await ready; await seek(t);
+} };
+</script>
+</body></html>

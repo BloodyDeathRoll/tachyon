@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coxos, Portugal, the best day ahead</title>
+<!-- Rosa 2026-w50-06. Every frame is a pure function of t: window.__film.seek(t).
+     Forecast read from the live app on 2026-12-04 (captures of /spot/coxos?ev=<day>, light):
+     daily top wave height (m) and the day's rating dot, Fri 4 to Fri 18 Dec (the app's day strip).
+     Best day: Thu 17, Epic, the biggest Epic day. App screen: spot-coxos-thu17.png (/spot/coxos?ev=2026-12-17). -->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #f4f3f3; }
+body { font-family: Inter, sans-serif; color: #0d1225; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; }
+#stage { position: absolute; inset: 0; overflow: hidden; perspective: 2600px; perspective-origin: 540px 960px; }
+#bg { position: absolute; inset: -200px; }
+#dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(13,18,37,.07) 1.6px, transparent 1.8px); background-size: 36px 36px; }
+canvas { position: absolute; left: 0; top: 0; }
+.line { position: absolute; left: 0; right: 0; white-space: nowrap; font-weight: 800; letter-spacing: -0.035em; line-height: 1.18; }
+.w { display: inline-block; will-change: transform, opacity; }
+#hook { left: 80px; width: 940px; }
+#hook .l1 { font-size: 150px; }
+#hook .lc { font-size: 70px; font-weight: 750; letter-spacing: -0.025em; }
+#hook .l2 { font-size: 70px; font-weight: 750; letter-spacing: -0.025em; color: #032afa; }
+#hero { left: 65px; width: 950px; text-align: center; }
+#hero .k { font-size: 46px; font-weight: 700; letter-spacing: -0.01em; color: #032afa; }
+#hero .big { font-size: 132px; }
+#pill { display: inline-block; background: #0c6733; color: #fff; font-size: 64px; font-weight: 750; line-height: 1;
+        padding: 18px 46px 22px; border-radius: 60px; letter-spacing: -0.02em; }
+#flip { position: absolute; transform-style: preserve-3d; }
+.face { position: absolute; inset: 0; overflow: hidden; }
+#front { background: #0c6733; }
+#tint { position: absolute; inset: 0; background: linear-gradient(180deg, #1f8f4f 0%, #0c6733 55%, #0a5a2c 100%); }
+#shine { position: absolute; left: -20%; width: 140%; height: 34%;
+         background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,.38), rgba(255,255,255,0)); }
+#back { transform: rotateY(180deg); background: #f4f3f3; }
+#screen { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; transform-origin: 0 0; }
+#screen img { position: absolute; left: 0; top: 0; width: 1170px; height: 2532px; }
+.cover { position: absolute; left: 724px; width: 234px; height: 30px; background-image: url(spot-coxos-thu17.png);
+         background-repeat: no-repeat; }
+#ring { position: absolute; left: 812px; top: 198px; width: 140px; height: 184px; border-radius: 34px;
+        border: 8px solid #032afa; }
+#end { left: 65px; width: 950px; text-align: center; }
+#end .t { font-size: 108px; }
+#end .t2 { color: #032afa; }
+#cta { position: absolute; left: 0; right: 0; text-align: center; }
+#cta span { display: inline-flex; align-items: center; gap: 18px; background: #032afa; color: #fff; font-size: 46px;
+            font-weight: 700; line-height: 1; padding: 16px 40px 16px 18px; border-radius: 60px; letter-spacing: -0.01em; }
+#cta img { width: 60px; height: 60px; border-radius: 16px; background: #fff; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"></div>
+  <div id="dots"></div>
+  <canvas id="cv" width="1080" height="1920"></canvas>
+
+  <div id="hook" class="abs">
+    <div class="line l1"><span class="w">Coxos,</span></div>
+    <div class="line lc"><span class="w">Portugal</span></div>
+    <div class="line l2"><span class="w">the</span> <span class="w">best</span> <span class="w">day</span> <span class="w">ahead</span></div>
+  </div>
+
+  <div id="hero" class="abs">
+    <div class="line k" style="position:relative"><span class="w">Best day at Coxos, Portugal</span></div>
+    <div class="line big" style="position:relative"><span class="w">Thursday</span> <span class="w">17</span></div>
+    <div style="position:relative; margin-top:14px"><span id="pill" class="w">Epic</span></div>
+  </div>
+
+  <div id="flip">
+    <div id="front" class="face"><div id="tint"></div><div id="shine"></div></div>
+    <div id="back" class="face">
+      <div id="screen">
+        <img id="shot" src="spot-coxos-thu17.png" alt="">
+        <div class="cover" id="c0"></div><div class="cover" id="c1"></div><div class="cover" id="c2"></div>
+        <div id="ring"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="end" class="abs">
+    <div class="line t"><span class="w">Your</span> <span class="w">best</span> <span class="w">day,</span></div>
+    <div class="line t t2"><span class="w">found</span></div>
+  </div>
+  <div id="cta"><span class="w"><img src="rosa-icon.svg" alt="">rosa.surf</span></div>
+</div>
+
+<script>
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+
+// ---- data (live app, 2026-12-04) ----
+const DAYS = [4,5,6,7,8,9,10,11,12,13,14,15,16,17,18];
+const HMAX = [1.4,1.6,1.8,1.1,0.7,1.7,2.1,1.6,1.0,0.9,1.3,1.5,2.2,3.4,3.5];
+const RATE = "EEEEGEEEEGEEEEG";
+const COL = { E: "#0c6733", G: "#24b161" };
+const HERO = 13;                         // Thu 17
+
+// ---- helpers ----
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = (k) => 1 - Math.pow(1 - k, 3);
+const eIn = (k) => k * k * k;
+const eIO = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const eBack = (k) => { const c = 1.5; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const $ = (id) => document.getElementById(id);
+
+// ---- chart geometry ----
+const L0 = 80, PITCH = 920 / 15, CW = 46, CELL = CW / 3, BASE = 1180, MAXR = 54, REFL = BASE + 78;
+const colX = (c) => L0 + c * PITCH + (PITCH - CW) / 2;
+const ROWS = HMAX.map((h) => Math.round((h / 3.5) * MAXR));
+const FILL0 = (c) => 5.0 + c * 0.05;
+const LIFT = 6.4, FLIP = 9.3, FLIP1 = 10.5, SHRINK = 14.6, SHRINK1 = 15.6;
+
+// grains: pour from above, land bottom row first, column by column
+const r1 = rng(17);
+const GRAINS = [];
+ROWS.forEach((rows, c) => {
+  for (let r = 0; r < rows; r++) for (let j = 0; j < 3; j++) {
+    const L = 0.55 + c * 0.1 + r * 0.055 + r1() * 0.12;
+    GRAINS.push({ c, r, L, D: 0.75 + r1() * 0.35, tx: colX(c) + CELL * (j + .5), ty: BASE - CELL * (r + .5),
+      y0: -30 - r1() * 520, dx: (r1() - .5) * 300, col: r1() < .62 ? "#11b7f2" : "#032afa", rad: 5.4 + r1() * 1.4 });
+  }
+});
+// rain streaks behind the pour
+const r2 = rng(5);
+const RAIN = Array.from({ length: 150 }, () => ({ x: r2() * 1080, ph: r2(), v: 1300 + r2() * 900, len: 30 + r2() * 70,
+  col: r2() < .6 ? "#11b7f2" : "#032afa" }));
+// drifting particles for the close
+const r3 = rng(99);
+const DRIFT = Array.from({ length: 80 }, () => {
+  const side = r3();
+  const x = side < .38 ? 20 + r3() * 220 : side < .76 ? 840 + r3() * 220 : 20 + r3() * 1040;
+  return { x, y: 280 + r3() * 1700, v: 18 + r3() * 40, sw: 8 + r3() * 18, ph: r3() * 6.28, rad: 3 + r3() * 7,
+    col: ["#11b7f2", "#032afa", "#24b161"][Math.floor(r3() * 3)], a: .35 + r3() * .45 };
+});
+
+const cv = $("cv");
+let cx = cv.getContext("2d");
+const mk = () => { const c = document.createElement("canvas"); c.width = 1080; c.height = 1920; return c; };
+const oc = mk(), ox = oc.getContext("2d"), rc = mk(), rx = rc.getContext("2d");
+
+function rrect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r);
+  cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath();
+}
+
+// hero column rects (film px)
+const heroH = ROWS[HERO] * CELL;
+const R_COL = { x: colX(HERO), y: BASE - heroH, w: CW, h: heroH, r: 10 };
+const R_HERO = { x: 540 - 85, y: 690, w: 170, h: 550, r: 22 };
+const R_FULL = { x: 0, y: 0, w: 1080, h: 1920, r: 0 };
+const R_END = { x: 260, y: 690, w: 560, h: 2532 * 560 / 1170, r: 46 };
+const mix = (A, B, k) => ({ x: lerp(A.x, B.x, k), y: lerp(A.y, B.y, k), w: lerp(A.w, B.w, k), h: lerp(A.h, B.h, k), r: lerp(A.r, B.r, k) });
+
+function draw(t) {
+  cx.clearRect(0, 0, 1080, 1920);
+  // rain
+  const rainA = prog(t, 0, .5) * (1 - prog(t, 4.6, 6.0));
+  if (rainA > 0) {
+    cx.lineWidth = 3; cx.lineCap = "round";
+    for (const d of RAIN) {
+      const y = ((d.ph * 2400 + t * d.v) % 2400) - 300;
+      cx.globalAlpha = .22 * rainA; cx.strokeStyle = d.col;
+      cx.beginPath(); cx.moveTo(d.x, y); cx.lineTo(d.x, y + d.len); cx.stroke();
+    }
+  }
+  // columns: others dim and sink once the hero lifts, then leave with the flip
+  const dim = eIO(prog(t, LIFT, LIFT + .8));
+  const gone = eIO(prog(t, FLIP, FLIP + .6));
+  const othA = (1 - .78 * dim) * (1 - gone);
+  const othDy = 36 * dim + 60 * gone;
+  if (othA > 0.001) {
+    const main = cx;
+    ox.clearRect(0, 0, 1080, 1920);
+    for (let c = 0; c < 15; c++) {
+      if (c === HERO && t >= LIFT) continue;
+      const f = eOut(prog(t, FILL0(c), FILL0(c) + .7));
+      const h = f * ROWS[c] * CELL;
+      if (h > 0.5) {
+        cx = ox; cx.globalAlpha = c === HERO ? 1 : othA; cx.fillStyle = COL[RATE[c]];
+        rrect(colX(c), BASE - h + (c === HERO ? 0 : othDy), CW, h, 10); cx.fill(); cx = main;
+      }
+    }
+    for (const g of GRAINS) {
+      if (g.c === HERO && t >= LIFT) continue;
+      const fRows = eOut(prog(t, FILL0(g.c), FILL0(g.c) + .7)) * ROWS[g.c];
+      if (g.r < fRows - .5) continue;
+      const s = g.L - g.D; if (t < s) continue;
+      let x, y, ctx = ox;
+      if (t < g.L) { const p = (t - s) / g.D; y = g.y0 + (g.ty - g.y0) * p * p; x = g.tx + g.dx * (1 - p) * (1 - p); ctx = main; }
+      else { const k = t - g.L; y = g.ty - 10 * Math.exp(-k * 8) * Math.abs(Math.sin(k * 16)); x = g.tx; }
+      ctx.globalAlpha = g.c === HERO ? 1 : othA; ctx.fillStyle = g.col;
+      ctx.beginPath(); ctx.arc(x, y + (g.c === HERO ? 0 : othDy), g.rad, 0, 6.2832); ctx.fill();
+    }
+    // the landed chart, then its reflection on a glassy floor below the day numbers
+    ox.globalAlpha = 1;
+    cx.globalAlpha = 1; cx.drawImage(oc, 0, 0);
+    rx.clearRect(0, 0, 1080, 1920); rx.globalCompositeOperation = "source-over";
+    rx.setTransform(1, 0, 0, -1, 0, REFL + BASE + 2 * othDy);   // y' = floor + (column foot - y)
+    rx.drawImage(oc, 0, 0); rx.setTransform(1, 0, 0, 1, 0, 0);
+    rx.globalCompositeOperation = "destination-in";
+    const gr = rx.createLinearGradient(0, REFL, 0, REFL + 640);
+    gr.addColorStop(0, "rgba(0,0,0,.30)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    rx.fillStyle = gr; rx.fillRect(0, REFL, 1080, 1920 - REFL);
+    rx.globalCompositeOperation = "source-over";
+    cx.drawImage(rc, 0, 0);
+    // day numbers
+    cx.font = "650 40px Inter"; cx.textAlign = "center"; cx.textBaseline = "alphabetic";
+    const labA = prog(t, .3, 1.1);
+    for (let c = 0; c < 15; c++) {
+      const a = labA * (c === HERO ? 1 - prog(t, LIFT, LIFT + .4) : othA);
+      if (a <= 0) continue;
+      cx.globalAlpha = .72 * a; cx.fillStyle = "#0d1225";
+      cx.fillText(String(DAYS[c]), colX(c) + CW / 2, BASE + 52 + (c === HERO ? 0 : othDy));
+    }
+  }
+  // rings off the hero
+  for (let i = 0; i < 3; i++) {
+    const k = prog(t, LIFT + .9 + i * .45, LIFT + 2.4 + i * .45);
+    if (k <= 0 || k >= 1) continue;
+    const e = eOut(k);
+    cx.globalAlpha = .5 * Math.pow(1 - k, 1.5); cx.strokeStyle = i === 1 ? "#11b7f2" : "#24b161"; cx.lineWidth = 5;
+    const g = 12 + 190 * e;   // rings stay below the title block
+    rrect(R_HERO.x - g, R_HERO.y + 40 - g * .4, R_HERO.w + 2 * g, R_HERO.h - 40 + g * 1.4, 22 + g);
+    cx.stroke();
+  }
+  // drifting particles in the gaps on the close
+  const dA = prog(t, SHRINK, SHRINK1);
+  if (dA > 0) {
+    for (const d of DRIFT) {
+      const tt = t - SHRINK;
+      let y = d.y - d.v * tt * 1.6; y = ((y - 260) % 1680 + 1680) % 1680 + 260;
+      const x = d.x + Math.sin(d.ph + tt * .9) * d.sw;
+      cx.globalAlpha = d.a * dA; cx.fillStyle = d.col;
+      cx.beginPath(); cx.arc(x, y, d.rad, 0, 6.2832); cx.fill();
+    }
+  }
+  cx.globalAlpha = 1;
+}
+
+// words rise in (and out) with a little overshoot; no clipping, so descenders always show
+function words(root, t, t0, step, dur, out0 = 1e9, outDur = .4) {
+  root.querySelectorAll(".w").forEach((w, i) => {
+    const k = prog(t, t0 + i * step, t0 + i * step + dur);
+    const o = prog(t, out0 + i * .05, out0 + i * .05 + outDur);
+    const y = (1 - eBack(k)) * 90 - eIn(o) * 70;
+    w.style.opacity = String(clamp(k * 1.6) * (1 - o));
+    w.style.transform = `translateY(${y}px)`;
+  });
+}
+
+function seekSync(t) {
+  // background blobs drift with t
+  const a = t * .25;
+  $("bg").style.background =
+    `radial-gradient(900px 900px at ${360 + 140 * Math.sin(a)}px ${600 + 120 * Math.cos(a * .8)}px, rgba(17,183,242,.16), rgba(17,183,242,0) 70%),` +
+    `radial-gradient(1000px 1000px at ${980 + 120 * Math.cos(a * .7)}px ${1500 + 160 * Math.sin(a)}px, rgba(3,42,250,.09), rgba(3,42,250,0) 70%),` +
+    `radial-gradient(800px 800px at ${700 + 100 * Math.sin(a * 1.3)}px ${1100}px, rgba(36,177,97,${.10 * prog(t, LIFT, LIFT + 1)}), rgba(36,177,97,0) 70%), #f4f3f3`;
+
+  draw(t);
+
+  // hook
+  const hook = $("hook"); hook.style.top = TOP + "px";
+  hook.querySelector(".lc").style.top = "182px";
+  hook.querySelector(".l2").style.top = "265px";
+  words(hook, t, .12, .1, .7, LIFT - .3, .45);
+
+  // hero text
+  const hero = $("hero"); hero.style.top = TOP + "px";
+  words(hero, t, LIFT + .55, .12, .7, FLIP - .3, .35);
+  const pk = prog(t, LIFT + .9, LIFT + 1.6);
+  $("pill").style.transform = `translateY(${(1 - eBack(pk)) * 90 - eIn(prog(t, FLIP - .2, FLIP + .15)) * 70}px) scale(${.7 + .3 * eBack(pk)})`;
+  $("pill").style.opacity = String(clamp(pk * 1.6) * (1 - prog(t, FLIP - .2, FLIP + .15)));
+
+  // the flip card: column -> hero -> full screen -> end card
+  const flip = $("flip");
+  let R, rot = 0;
+  if (t < LIFT) { flip.style.display = "none"; }
+  else {
+    flip.style.display = "block";
+    if (t < FLIP) R = mix(R_COL, R_HERO, eIO(prog(t, LIFT, LIFT + 1.0)));
+    else if (t < SHRINK) { const k = prog(t, FLIP, FLIP1); R = mix(R_HERO, R_FULL, eIO(k)); rot = 180 * eIO(k); }
+    else { R = mix(R_FULL, R_END, eIO(prog(t, SHRINK, SHRINK1))); rot = 180; }
+    const breathe = t < FLIP ? 1 + .015 * Math.sin((t - LIFT) * 3) * prog(t, LIFT + 1, LIFT + 1.4) : 1;
+    flip.style.left = R.x + "px"; flip.style.top = R.y + "px"; flip.style.width = R.w + "px"; flip.style.height = R.h + "px";
+    flip.style.transform = `rotateY(${rot}deg) scale(${breathe})`;
+    flip.style.webkitBoxReflect = t < FLIP
+      ? `below ${REFL - (R.y + R.h)}px linear-gradient(transparent 45%, rgba(255,255,255,.3))` : "none";
+    const glow = prog(t, LIFT + .3, LIFT + 1.2) * (1 - prog(t, FLIP, FLIP + .5));
+    const endSh = prog(t, SHRINK + .3, SHRINK1);
+    for (const f of [$("front"), $("back")]) f.style.borderRadius = R.r + "px";
+    // box-reflect flattens the 3D card, so backface-visibility can't pick the face: pick it by angle
+    $("front").style.visibility = rot < 90 ? "visible" : "hidden";
+    $("back").style.visibility = rot < 90 ? "hidden" : "visible";
+    $("front").style.boxShadow = `0 0 ${110 * glow}px ${18 * glow}px rgba(36,177,97,${.55 * glow}), 0 0 ${40 * glow}px rgba(17,183,242,${.35 * glow})`;
+    $("back").style.boxShadow = `0 40px 90px rgba(13,18,37,${.22 * endSh}), 0 0 0 ${2 * endSh}px rgba(13,18,37,.06)`;
+    $("tint").style.opacity = String(prog(t, LIFT, LIFT + .8));   // hand-off from the canvas column is seamless
+    $("shine").style.top = `${lerp(110, -40, prog(t, LIFT + 1.1, LIFT + 2.1))}%`;
+
+    // screen inside the back face: cover-fit, camera pans down the page while full screen
+    const s = Math.max(R.w / 1170, R.h / 2532);
+    const panK = eIO(prog(t, 12.3, 14.4)) * (1 - eIO(prog(t, SHRINK - .15, SHRINK + .45)));
+    const pan = panK * (1920 - 2532 * 1080 / 1170);          // film px at full width
+    const sc = $("screen");
+    sc.style.transform = `translate(${(R.w - 1170 * s) / 2}px, ${pan}px) scale(${s})`;
+    // the day card's bars fill (Size, Period, Wind), left to right
+    [[772, 0], [844, 1], [916, 2]].forEach(([y0, i]) => {
+      const c = $("c" + i), sx = 234 / 140;
+      c.style.top = y0 + "px";
+      c.style.backgroundSize = `${1170 * sx}px 2532px`;
+      c.style.backgroundPosition = `${-960 * sx}px ${-y0}px`;
+      const k = eOut(prog(t, 10.75 + i * .22, 11.65 + i * .22));
+      c.style.clipPath = `inset(0 0 0 ${234 * k}px)`;
+    });
+    // a ring finds Thu 17 on the day strip
+    const rk = prog(t, 10.55, 11.0), ro = prog(t, 12.0, 12.4);
+    $("ring").style.opacity = String(clamp(rk * 2) * (1 - ro));
+    $("ring").style.transform = `scale(${1.35 - .35 * eOut(rk)})`;
+  }
+
+  // close
+  const end = $("end"); end.style.top = TOP + "px";
+  end.querySelectorAll(".line")[1].style.top = "127px";
+  words(end, t, SHRINK + .5, .12, .7);
+  const cta = $("cta"); cta.style.top = (TOP + 282) + "px";
+  words(cta, t, SHRINK + 1.2, 0, .6);
+}
+
+const ready = Promise.all([
+  document.fonts.load("800 100px Inter"), document.fonts.load("650 40px Inter"),
+  ...[...document.images].map((im) => im.decode().catch(() => {})),
+]).then(() => document.fonts.ready);
+window.__film = { seek: async (t) => { await ready; seekSync(t); } };
+ready.then(() => seekSync(0));
+</script>
+</body>
+</html>

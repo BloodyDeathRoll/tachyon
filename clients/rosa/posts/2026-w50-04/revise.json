@@ -1,0 +1,29 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "On 0:06 when the particle ball breaks into two smaller balls - it should break to 3 balls. Right now the third comes out of nowhere on 0:10 - all 3 balls should sit together since 0:06 and each on his turn fill a bar.\r\nAlso, ALWAYS state the country and not just the spot's name",
+ "rounds": [
+  {
+   "notes": "First, choose a spot that is good. You chose a spot that's flat.\r\nSecond - use videos and sounds you haven't use before. You keep selecting the same ones and that's bad - you have tons of videos on Pixabay (or any other place you can think of), you are connected to Instagram sounds - make better choices. \r\nThird - The balls of particles do not look good on top of the app. Make the app screen smaller, place it in the center and leave room from the bottom. Place the particle balls on the bottom, along with our app's particle animation. Then reposition for the final message and screen",
+   "at": "2026-12-03T21:27:47+00:00"
+  },
+  {
+   "notes": "On 0:06 when the particle ball breaks into two smaller balls - it should break to 3 balls. Right now the third comes out of nowhere on 0:10 - all 3 balls should sit together since 0:06 and each on his turn fill a bar.\r\nAlso, ALWAYS state the country and not just the spot's name",
+   "at": "2026-12-04T09:34:28+00:00"
+  }
+ ],
+ "error": null,
+ "skip_edit": false,
+ "revoice": false,
+ "changes": "I made both changes and checked frames at 2s, 4.4s, 6s and 10.5s:\n\n- `film/index.html`: the wind orb no longer swings in from off screen; all three orbs sit together in the bottom band from the split, and each fills its bar in turn.\n- `film/index.html`: the hook now reads \"La Gravi\u00e8re, / France, in three bars\", and the page title includes France too.\n- `caption.txt`: the first line is now \"La Gravi\u00e8re, France, in three bars.\"\n- `meta.json`: I updated `hook_formula` to include France and rewrote the `angle` text to match the three orbs sitting together.",
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-12-04T10:10:42+00:00",
+ "vo_before": null,
+ "verdicts": {
+  "reel": "VERDICT: WARN (worst band 0.27x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: WARN (worst band 0.27x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

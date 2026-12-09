@@ -1,0 +1,27 @@
+{
+  "slot_id": "2026-w50-12",
+  "title": "Burleigh widget showreel",
+  "pillar": "For shops and schools",
+  "angle": "A fast, art-directed showreel: aerial footage of a busy summer lineup, a liquid brand-blue wipe, and Burleigh Heads's Rosa widget assembling itself piece by piece (rating, bars, the week), shown large and filling the screen. A second wipe flips it from light to dark theme mid-motion. It slides back to reveal Burleigh Heads's full spot page behind it, full screen. Closing title \"On your site, any spot\" above the app, particles in the gaps.",
+  "hook_formula": "Your shop's surf report, built in",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Tropical House Paradise (sunset-house-grooves), baked in",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-12/film",
+    "source": "clients/rosa/posts/2026-w50-12/film/index.html",
+    "music": "clients/rosa/assets/music/tropical-house-paradise-538758.mp3"
+  },
+  "track": "tropical-house-paradise",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-12",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "light",
+  "duration_s": 18.5
+}

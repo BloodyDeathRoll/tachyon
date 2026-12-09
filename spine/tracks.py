@@ -319,11 +319,12 @@ def ig_song(client: str, slot: str) -> Path:
     p, m = _meta(client, slot)
     tid = m.get("track") or ""
     t = _ig_known(client).get(tid)
-    if not (t and t.get("preview")):
-        title = (m.get("track_info") or {}).get("title")
+    if not (t and t.get("preview") and fetch_ig_preview(client, slot, t["preview"])):
+        # cached links expire (fbcdn signs them): search again for a fresh one
+        title = (m.get("track_info") or {}).get("title") or (t or {}).get("title")
         t = next((x for x in (ig_tracks(client, title) if title else []) if x["id"] == tid), None)
-    if not (t and t.get("preview")) or not fetch_ig_preview(client, slot, t["preview"]):
-        raise RuntimeError(f"could not download the Instagram song {tid} for {slot}")
+        if not (t and t.get("preview")) or not fetch_ig_preview(client, slot, t["preview"]):
+            raise RuntimeError(f"could not download the Instagram song {tid} for {slot}")
     m.setdefault("track_info", {})["preview_of"] = tid
     p.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n")
     return C.client_dir(client) / "posts" / slot / IG_PREVIEW
@@ -358,7 +359,19 @@ def ig_track(given: dict) -> dict:
             "link": ig_url(given.get("link"), "www.instagram.com"), "preview": pv}
 
 
-def set_track(client: str, slot: str, track_id: str, given: dict | None = None) -> None:
+def fresh_ig(client: str, graph=None) -> list[dict]:
+    """Instagram songs no post of the client has used, versions included (operator rule 2026-12-04:
+    new music for every video, from the Instagram connection)."""
+    used = set()
+    for p in (C.client_dir(client) / "posts").rglob("meta.json"):
+        try:
+            used.add(json.loads(p.read_text()).get("track"))
+        except ValueError:
+            pass
+    return [t for t in ig_picks(client, graph) if t["id"] not in used]
+
+
+def set_track(client: str, slot: str, track_id: str, given: dict | None = None, mix: bool = True) -> None:
     """Pick a track for the slot and re-mix its videos. `given`: an Instagram song found online
     (the Worker's music page), not in this PC's search cache."""
     # `given` first: its link is fresh, a cached one may have expired (Instagram's links last days)
@@ -381,7 +394,8 @@ def set_track(client: str, slot: str, track_id: str, given: dict | None = None) 
         m.setdefault("film", {})["music"] = _rel(C.client_dir(client) / "assets" / "music" / track["file"])
     m["audio_type"] = f"{track['title']} ({track.get('artist')}), {track.get('source', 'file')}"
     p.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n")
-    apply(client, slot)
+    if mix:
+        apply(client, slot)
 
 
 # ── catalog: loudness + where the track gets going ────────────────────────────

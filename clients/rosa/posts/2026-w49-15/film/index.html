@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recipe for Good</title>
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; padding: 0; background: #f4f3f3; }
+body { width: 1080px; height: 1920px; overflow: hidden; font-family: Inter, sans-serif; color: #0d1225; }
+#stage { position: absolute; inset: 0; width: 1080px; height: 1920px; overflow: hidden; }
+.layer { position: absolute; inset: 0; transform-origin: 540px 960px; }
+.t { position: absolute; white-space: nowrap; line-height: 1.22; padding-bottom: 6px; will-change: transform, opacity; }
+svg { position: absolute; left: 0; top: 0; overflow: visible; }
+
+/* recipe card */
+#recipe { background:
+  repeating-linear-gradient(to bottom, transparent 0 87px, rgba(17,183,242,.16) 87px 89px) 0 548px / 100% 100% no-repeat,
+  #f4f3f3; }
+#head { position: absolute; left: 0; top: -100px; width: 1080px; height: 646px; background: #f4f3f3; }
+#head > * { margin-top: 100px; }
+#rule { position: absolute; left: 65px; top: 540px; height: 6px; width: 950px; background: #032afa; border-radius: 3px; transform-origin: 0 50%; }
+#title { left: 65px; top: 278px; font-size: 104px; font-weight: 800; letter-spacing: -2px; line-height: 1.17; }
+#title .g { color: #24b161; }
+#title .w { display: inline-block; will-change: transform, opacity; }
+.name { font-size: 80px; font-weight: 800; letter-spacing: -1.5px; }
+.sub { font-size: 44px; font-weight: 500; color: rgba(13,18,37,.62); }
+#note { font-size: 40px; font-weight: 700; color: #fff; background: #e48022; border-radius: 30px; padding: 4px 22px 8px; }
+.pill { position: absolute; display: flex; align-items: center; justify-content: center; background: #24b161; color: #fff;
+  font-weight: 700; border-radius: 999px; will-change: transform; }
+#rpill { width: 280px; height: 104px; font-size: 64px; left: 0; top: 0; box-shadow: 0 10px 24px rgba(13,18,37,.22); }
+
+/* app */
+#app { background: #f4f3f3; }
+#shot { position: absolute; left: 96px; top: 0; width: 887px; height: 1920px; }
+#cover { position: absolute; left: 660px; top: 548px; width: 166px; height: 138px; background: #fff; }
+#spot { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+#still { left: 132px; top: 864px; font-size: 64px; font-weight: 800; color: #fff; background: #24b161; border-radius: 999px; padding: 14px 44px 20px; transform-origin: 0 50%; }
+
+/* close */
+#close { background: radial-gradient(130% 70% at 50% 100%, #032afa 0%, #0d1a7a 38%, #0d1225 72%); }
+#parts { position: absolute; left: 0; top: 0; mix-blend-mode: screen; }
+#logo { position: absolute; left: 450px; top: 330px; width: 180px; height: 180px; border-radius: 40px; box-shadow: 0 0 0 4px rgba(255,255,255,.9), 0 20px 50px rgba(0,0,0,.4); }
+.ct { width: 1080px; left: 0; text-align: center; color: #fff; }
+#c1 { top: 590px; font-size: 80px; font-weight: 700; letter-spacing: -1px; }
+#c2 { top: 700px; font-size: 168px; font-weight: 800; letter-spacing: -4px; }
+#c3 { top: 952px; font-size: 64px; font-weight: 600; color: #11b7f2; }
+#wipe { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <div class="layer" id="app">
+    <img id="shot" src="spot-carcavelos-w47.png" alt="">
+    <div id="cover"></div>
+    <svg id="bars" width="1080" height="1920"></svg>
+    <div id="spot"></div>
+    <svg id="ring" width="1080" height="1920"></svg>
+    <div class="t" id="still">Still Good.</div>
+  </div>
+
+  <div class="layer" id="recipe">
+    <svg id="glass" width="1080" height="1920"></svg>
+    <div id="head"><div id="rule"></div><div class="t" id="title"><span class="w">The</span> <span class="w">recipe</span> <span class="w">for</span><br><span class="w">a</span> <span class="w g">Good</span> <span class="w">day</span></div>
+      <svg width="1080" height="700" style="top:0"><path id="swoosh" d="M150,522 C230,508 330,506 410,514" fill="none" stroke="#24b161" stroke-width="11" stroke-linecap="round"/></svg></div>
+    <div class="t" id="lw" style="left:560px;top:562px"><div class="name" style="color:#e48022">Wind</div><div class="sub">a small splash</div></div>
+    <div class="t" id="note" style="left:560px;top:736px">wind can only polish</div>
+    <div class="t" id="lp" style="left:560px;top:824px"><div class="name" style="color:#11b7f2">Period</div><div class="sub">a long pour</div></div>
+    <div class="t" id="ls" style="left:560px;top:1080px"><div class="name" style="color:#032afa">Size</div><div class="sub">a big scoop</div></div>
+  </div>
+
+  <div class="pill" id="rpill">Good</div>
+
+  <svg id="wipe" width="1080" height="1920"></svg>
+
+  <div class="layer" id="close">
+    <canvas id="parts" width="1080" height="1920"></canvas>
+    <img id="logo" src="rosa-icon.svg" alt="">
+    <div class="t ct" id="c1">Size, period, wind.</div>
+    <div class="t ct" id="c2">Ask Rosa.</div>
+    <div class="t ct" id="c3">rosa.surf</div>
+  </div>
+
+</div>
+<script>
+(() => {
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+document.body.dataset.variant = variant; // layout sits inside the stricter reel box, so both variants share it
+
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const p = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eOut = (k) => 1 - Math.pow(1 - k, 3);
+const eIn = (k) => k * k * k;
+const eIO = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const eExpo = (k) => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k));
+const eBack = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const rnd = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const show = (node, o, x = 0, y = 0, s = 1) => { node.style.opacity = o; node.style.transform = `translate(${x}px,${y}px) scale(${s})`; };
+const rise = (node, t, at, dx = 0, dy = 36) => { const k = eOut(p(t, at, at + 0.5)); show(node, p(t, at, at + 0.35), dx * (1 - k), dy * (1 - k)); };
+
+/* ---------- glass ---------- */
+const G = $("glass");
+const RIM = 650, BOT = 1550, FLOOR = BOT + 40, GX = 290;
+const wallL = (y) => 80 + (y - RIM) / (BOT - RIM) * 50, wallR = (y) => 500 - (y - RIM) / (BOT - RIM) * 50;
+const defs = el("defs", {}, G);
+const cp = el("clipPath", { id: "inside" }, defs);
+el("path", { d: `M${wallL(RIM)},${RIM - 400} L${wallL(BOT)},${BOT} Q${wallL(BOT) + 2},${FLOOR} ${wallL(BOT) + 42},${FLOOR} L${wallR(BOT) - 42},${FLOOR} Q${wallR(BOT) - 2},${FLOOR} ${wallR(BOT)},${BOT} L${wallR(RIM)},${RIM - 400} Z` }, cp);
+const liquid = el("g", { "clip-path": "url(#inside)" }, G);
+const lw = el("path", { fill: "#e48022" }, liquid), lp = el("path", { fill: "#11b7f2" }, liquid), ls = el("path", { fill: "#032afa" }, liquid);
+const sheen = el("path", { d: `M${wallL(700) + 34},700 L${wallL(1490) + 30},1490`, stroke: "#fff", "stroke-width": 16, "stroke-linecap": "round", opacity: 0.55 }, G);
+const outline = el("path", { d: `M${wallL(RIM) - 4},${RIM} L${wallL(BOT) - 4},${BOT} Q${wallL(BOT) - 2},${BOT + 44} ${wallL(BOT) + 44},${BOT + 44} L${wallR(BOT) - 44},${BOT + 44} Q${wallR(BOT) + 2},${BOT + 44} ${wallR(BOT) + 4},${BOT} L${wallR(RIM) + 4},${RIM}`,
+  fill: "none", stroke: "#0d1225", "stroke-width": 9, "stroke-linecap": "round", "stroke-linejoin": "round" }, G);
+const OLEN = outline.getTotalLength();
+outline.style.strokeDasharray = OLEN;
+const shadow = el("ellipse", { cx: GX, cy: BOT + 70, rx: 230, ry: 18, fill: "rgba(13,18,37,.12)" }, G);
+G.insertBefore(shadow, G.firstChild);
+// leaders: glass dot -> elbow -> label
+const leaders = [[468, 1290, 530, 1132, 548], [466, 985, 526, 874, 548], [474, 812, 528, 614, 548]].map(([x0, y0, x1, y1, x2]) => {
+  const g = el("g", {}, G);
+  const d = el("path", { d: `M${x0},${y0} L${x1},${y1} L${x2},${y1}`, fill: "none", stroke: "#0d1225", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 0.45 }, g);
+  const c = el("circle", { cx: x0, cy: y0, r: 10, fill: "#fff", stroke: "#0d1225", "stroke-width": 4 }, g);
+  const len = d.getTotalLength(); d.style.strokeDasharray = len;
+  return { d, c, len };
+});
+const fx = el("g", {}, G); // scoop, stream, drops, sparkles (rebuilt per frame)
+
+const wave = (x, t, amp, ph) => amp * (Math.sin(x * 0.024 + t * 5.2 + ph) + 0.5 * Math.sin(x * 0.053 - t * 3.4 + ph * 2));
+const surf = (top, t, amp, ph) => {
+  let d = `M40,${FLOOR + 10}`;
+  for (let x = 40; x <= 540; x += 10) d += ` L${x},${(top + wave(x, t, amp, ph)).toFixed(1)}`;
+  return d + ` L540,${FLOOR + 10} Z`;
+};
+const levels = (t) => {
+  const S = 470 * eOut(p(t, 3.36, 4.05));
+  const P = 270 * eIO(p(t, 4.16, 5.4));
+  const W = 75 * eOut(p(t, 6.74, 7.2));
+  const sT = FLOOR - S, pT = sT - P, wT = pT - W;
+  return { sT, pT, wT };
+};
+const agitation = (t) => {
+  const hit = (a, dur) => (t >= a ? Math.exp(-(t - a) / dur) : 0);
+  const pouring = p(t, 4.16, 4.3) * (1 - p(t, 5.3, 5.6));
+  return 3 + 22 * hit(3.38, 0.5) + 9 * pouring + 10 * hit(6.74, 0.45) + 8 * hit(8.95, 0.4);
+};
+
+const drop = (x, y, r, fill) => el("circle", { cx: x, cy: y, r, fill }, fx);
+const splash = (t, t0, x0, y0, n, color, key, spread = 1) => {
+  for (let i = 0; i < n; i++) {
+    const dt = t - t0, life = 0.55 + 0.25 * rnd(key + "l" + i);
+    if (dt < 0 || dt > life) continue;
+    const vx = (rnd(key + "x" + i) - 0.5) * 900 * spread, vy = -(500 + 700 * rnd(key + "y" + i)) * spread;
+    const r = (6 + 12 * rnd(key + "r" + i)) * (1 - 0.6 * dt / life), y = y0 + vy * dt + 0.5 * 3600 * dt * dt;
+    if (y < y0 + 4) drop(x0 + vx * dt * 0.6, y, r, color); // back under the surface: gone
+  }
+};
+const sparkle = (x, y, s, rot, fill = "#fff") => {
+  const g = el("g", { transform: `translate(${x},${y}) rotate(${rot}) scale(${s})` }, fx);
+  el("path", { d: "M0,-30 C3,-6 6,-3 30,0 C6,3 3,6 0,30 C-3,6 -6,3 -30,0 C-6,-3 -3,-6 0,-30Z", fill }, g);
+};
+
+function drawGlass(t) {
+  const { sT, pT, wT } = levels(t), A = agitation(t);
+  ls.setAttribute("d", surf(sT, t, A * (pT < sT - 2 ? 0.35 : 1), 0));
+  lp.setAttribute("d", surf(pT, t, A * (wT < pT - 2 ? 0.45 : 1), 0.7));
+  lw.setAttribute("d", surf(wT, t, A, 1.3));
+  ls.setAttribute("opacity", sT < FLOOR - 1 ? 1 : 0); lp.setAttribute("opacity", pT < sT - 1 ? 1 : 0); lw.setAttribute("opacity", wT < pT - 1 ? 1 : 0);
+  outline.style.strokeDashoffset = 0;
+  [[3.3], [4.05], [6.35]].forEach(([at], i) => {
+    const { d, c, len } = leaders[i], k = eOut(p(t, at, at + 0.45));
+    d.style.strokeDashoffset = len * (1 - k); c.setAttribute("opacity", p(t, at, at + 0.12));
+  });
+  fx.replaceChildren();
+  // the empty glass glints, ready
+  [[478, 700, 1.9], [110, 760, 2.15]].forEach(([x, y, a]) => { const k = p(t, a, a + 0.55); if (k > 0 && k < 1) sparkle(x, y, 1.2 * Math.sin(Math.PI * k), 90 * k, "#11b7f2"); });
+  // 1. a big scoop of Size falls in
+  if (t > 2.8 && t < 3.8) {
+    const k = p(t, 2.8, 3.38), y = lerp(-180, 1400, k * k), r = 132 * (1 - eIn(p(t, 3.38, 3.75)));
+    const sq = 1 + 0.25 * Math.sin(Math.PI * p(t, 3.3, 3.5));
+    const g = el("g", { transform: `translate(${GX},${y}) scale(${1 / sq},${sq})` }, fx);
+    el("circle", { r, fill: "#032afa" }, g);
+    el("circle", { cx: -r * 0.38, cy: -r * 0.38, r: r * 0.22, fill: "#fff", opacity: 0.35 }, g);
+  }
+  splash(t, 3.38, GX, 1480, 12, "#032afa", "s", 1.05);
+  // 2. a long pour of Period
+  if (t > 3.95 && t < 5.7) {
+    const head = lerp(-60, pT, eIn(p(t, 3.95, 4.18))), tail = lerp(-60, pT, eIn(p(t, 5.2, 5.5)));
+    if (head - tail > 2) el("rect", { x: GX - 19, y: tail, width: 38, height: head - tail, rx: 19, fill: "#11b7f2" }, fx);
+    for (let k = 0; k < 15; k++) splash(t, 4.18 + k * 0.075, GX, pT, 2, "#11b7f2", "p" + k, 0.55);
+  }
+  // 3. just a small splash of Wind
+  [[6.3, -40], [6.38, 30], [6.46, -6]].forEach(([at, dx], i) => {
+    const k = p(t, at, at + 0.38);
+    if (k > 0 && k < 1) {
+      const y = lerp(480, wT, k * k);
+      el("path", { d: `M0,-34 C10,-14 18,-2 18,10 A18,18 0 0 1 -18,10 C-18,-2 -10,-14 0,-34Z`, fill: "#e48022", transform: `translate(${GX + dx},${y})` }, fx);
+    }
+    splash(t, at + 0.38, GX + dx, wT, 4, "#e48022", "w" + i, 0.4);
+  });
+  // polish: sparkles on the thin wind layer
+  [[180, 0], [300, 0.25], [410, 0.5], [240, 0.8], [370, 1.05]].forEach(([x, d], i) => {
+    const k = p(t, 7.25 + d, 7.85 + d);
+    if (k > 0 && k < 1) sparkle(x, wT + 18 + wave(x, t, A, 1.3), Math.sin(Math.PI * k) * (0.7 + 0.4 * rnd("k" + i)), 45 * k);
+  });
+}
+
+/* ---------- Good pill: recipe topping -> lands on the app ---------- */
+const RP = $("rpill");
+const PILL_W = 280, PILL_H = 104;
+const APP = { x: 233, y: 570, s: 130 / 280 }; // the real pill on the capture, in stage px
+function drawPill(t) {
+  if (t < 8.55 || t > 10.75) { RP.style.opacity = 0; return; }
+  const { wT } = levels(t);
+  let x = GX, y, s = 1, sx = 1, sy = 1, o = 1;
+  const kd = p(t, 8.55, 8.95);
+  y = lerp(-120, wT - 14, kd * kd) + (t > 8.95 ? wave(GX, t, agitation(t), 1.3) * 0.6 : 0);
+  if (t > 8.9 && t < 9.25) { const b = Math.sin(Math.PI * p(t, 8.92, 9.22)); sx = 1 + 0.16 * b; sy = 1 - 0.16 * b; }
+  // lift toward the camera, then drop onto the app
+  const kl = eOut(p(t, 9.45, 9.85)), kf = eIn(p(t, 9.85, 10.35));
+  if (t > 9.45) {
+    const lx = 400, ly = 600, ls = 1.35;
+    x = lerp(lerp(x, lx, kl), APP.x, kf); y = lerp(lerp(y, ly, kl), APP.y, kf); s = lerp(lerp(1, ls, kl), APP.s, kf);
+  }
+  if (t > 10.35) { const b = Math.sin(Math.PI * p(t, 10.35, 10.55)); sx = 1 + 0.18 * b; sy = 1 - 0.18 * b; o = 1 - p(t, 10.5, 10.7); }
+  RP.style.opacity = o;
+  RP.style.boxShadow = `0 ${10 + 30 * kl * (1 - kf)}px ${24 + 40 * kl * (1 - kf)}px rgba(13,18,37,${0.22 + 0.1 * kl * (1 - kf)})`;
+  RP.style.transform = `translate(${x - PILL_W / 2}px,${y - PILL_H / 2}px) scale(${s * sx},${s * sy})`;
+}
+
+/* ---------- app bars (geometry measured on the capture, scale 1920/2532) ---------- */
+const B = $("bars");
+const BAR = { x: 669, w: 145, h: 14 };
+const rows = [[562, 1, "#24b161", 10.75, 11.35], [616.5, 0.8, "#24b161", 11.3, 11.95], [671, 0.26, "#e48022", 12.0, 12.3]].map(([y, f, c, a, b]) => {
+  el("rect", { x: BAR.x, y: y - BAR.h / 2, width: BAR.w, height: BAR.h, rx: BAR.h / 2, fill: "#efefef" }, B);
+  return { y, f, a, b, r: el("rect", { x: BAR.x, y: y - BAR.h / 2, height: BAR.h, rx: BAR.h / 2, fill: c }, B) };
+});
+const R = $("ring"), ring = el("circle", { cx: APP.x, cy: APP.y, fill: "none", stroke: "#24b161", "stroke-width": 6 }, R);
+const SPOT = { x: 132, y: 507, w: 815, h: 326 };
+function drawApp(t) {
+  rows.forEach(({ f, a, b, r }) => { const w = BAR.w * f * eOut(p(t, a, b)); r.setAttribute("width", Math.max(0, w)); r.setAttribute("opacity", w > 0.5 ? 1 : 0); });
+  const dim = 0.42 * p(t, 10.5, 10.9);
+  const sp = $("spot");
+  sp.style.boxShadow = `0 0 0 3000px rgba(13,18,37,${dim})`;
+  sp.style.left = SPOT.x + "px"; sp.style.top = SPOT.y + "px"; sp.style.width = SPOT.w + "px"; sp.style.height = SPOT.h + "px"; sp.style.borderRadius = "40px";
+  const kr = p(t, 12.4, 13.2);
+  ring.setAttribute("r", 70 + 120 * eOut(kr)); ring.setAttribute("opacity", kr > 0 && kr < 1 ? 1 - kr : 0);
+  const ks = eBack(p(t, 12.45, 12.9));
+  show($("still"), p(t, 12.45, 12.7), 0, 30 * (1 - ks), 0.9 + 0.1 * ks);
+}
+
+/* ---------- liquid wipe into the closing ---------- */
+const W = $("wipe"), w1 = el("path", { fill: "#032afa" }, W), w2 = el("path", { fill: "#0d1225" }, W);
+const wavePath = (top, t, amp, ph) => {
+  let d = `M-20,1960 L-20,${top}`;
+  for (let x = -20; x <= 1100; x += 20) d += ` L${x},${(top + amp * Math.sin(x * 0.009 + t * 6 + ph) + amp * 0.4 * Math.sin(x * 0.021 - t * 4)).toFixed(1)}`;
+  return d + " L1100,1960 Z";
+};
+function drawWipe(t) {
+  if (t < 13.4 || t > 14.4) { W.style.opacity = 0; return; }
+  W.style.opacity = 1;
+  const a = eIO(p(t, 13.4, 14.1)), b = eIO(p(t, 13.55, 14.3));
+  w1.setAttribute("d", wavePath(lerp(2000, -120, a), t, 40 * (1 - a) + 6, 0));
+  w2.setAttribute("d", wavePath(lerp(2000, -120, b), t, 40 * (1 - b) + 6, 1.7));
+}
+
+/* ---------- Rosa particles (the app's splash specks, pure function of t) ---------- */
+const C = $("parts"), ctx = C.getContext("2d");
+const PS = 2.5, PAL = ["125,185,240", "94,205,205"], BAND = 900, ALPHA = 1.2;
+const specks = Array.from({ length: Math.round((1080 / PS) * (BAND / PS) / 11000 * 6) }, (_, i) => ({ i, life: 4 * (0.8 + 0.4 * rnd("sl" + i)), off: rnd("so" + i) * 4 }));
+function drawParticles(t, o) {
+  ctx.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  const top = 1920 - BAND;
+  const ps = specks.map(({ i, life, off }) => {
+    const k = Math.floor((t + off) / life), age = t + off - k * life, r = (s) => rnd(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), 0.85), rad = (0.5 + depth * 2.7) * PS, blur = Math.round((1 - depth) * 4.5);
+    const vy = (0.24 + depth * 1.4) * 60 * PS, vx = (r("v") - 0.5) * (0.05 + depth * 0.28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (0.004 + r("w") * 0.012) * 60, wa = (0.05 + depth * 0.4) * 60 * PS;
+    const x = r("x") * 1080 + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = BAND + r("y") * 30 * PS - vy * age;
+    const lf = age / life, env = lf < 0.15 ? lf / 0.15 : lf > 0.7 ? (1 - lf) / 0.3 : 1;
+    const tw = 0.75 + 0.25 * Math.sin(r("t") * 6.28 + (0.008 + r("s") * 0.025) * 60 * age);
+    const fin = Math.min(1, (BAND - y) / (80 * PS)), fout = Math.min(1, Math.max(0, y) / (BAND * 0.55));
+    const a = clamp((0.22 + depth * 0.7) * ALPHA * fin * fout * tw * env) * o;
+    return { x, y: top + y, depth, rad, blur, a, c: PAL[Math.floor(r("c") * PAL.length)] };
+  }).filter((q) => q.a > 0.002).sort((a, b) => a.depth - b.depth);
+  for (const q of ps) {
+    if (q.blur === 0 && q.rad > 1.4 * PS) { ctx.filter = `blur(${8 * PS}px)`; ctx.globalAlpha = q.a * 0.55; ctx.fillStyle = `rgb(${q.c})`; ctx.beginPath(); ctx.arc(q.x, q.y, q.rad * 2.6, 0, 6.283); ctx.fill(); }
+    ctx.filter = q.blur ? `blur(${q.blur * PS}px)` : "none"; ctx.globalAlpha = q.a; ctx.fillStyle = `rgb(${q.c})`;
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.rad, 0, 6.283); ctx.fill();
+  }
+  ctx.filter = "none"; ctx.globalAlpha = 1;
+}
+
+const words = [...document.querySelectorAll("#title .w")];
+
+/* ---------- timeline ---------- */
+function seek(t) {
+  // recipe card: slow push-in, then falls away under the pill
+  const out = eIn(p(t, 9.5, 10.05));
+  const rec = $("recipe");
+  rec.style.display = t < 10.1 ? "block" : "none";
+  rec.style.boxShadow = out > 0 ? "0 -30px 80px rgba(13,18,37,.35)" : "none";
+  rec.style.transform = `translateY(${2000 * out}px) rotate(${4 * out}deg) scale(${1 + 0.025 * p(t, 0, 9.5)})`;
+  $("rule").style.transform = `scaleX(${eExpo(p(t, 0.1, 0.9))})`;
+  words.forEach((w, i) => { const a = 0.05 + i * 0.13, k = eBack(p(t, a, a + 0.45)); show(w, p(t, a, a + 0.2), 0, 70 * (1 - k)); });
+  const sw = $("swoosh"), sl = 270; sw.style.strokeDasharray = sl; sw.style.strokeDashoffset = sl * (1 - eOut(p(t, 1.25, 1.75)));
+  rise($("ls"), t, 3.45, 40, 0); rise($("lp"), t, 4.2, 40, 0); rise($("lw"), t, 6.5, 40, 0);
+  const kn = eBack(p(t, 7.2, 7.6)); show($("note"), p(t, 7.2, 7.4), 0, 0, 0.7 + 0.3 * kn);
+  $("note").style.transformOrigin = "0 50%";
+  drawGlass(t);
+  drawPill(t);
+
+  // app: comes up under the falling pill
+  const app = $("app"), ka = eOut(p(t, 9.5, 10.4));
+  app.style.display = t > 9.5 && t < 14.4 ? "block" : "none";
+  app.style.transform = `scale(${1.06 - 0.06 * ka})`;
+  drawApp(t);
+
+  drawWipe(t);
+
+  // close
+  const cl = $("close");
+  cl.style.display = t > 14.25 ? "block" : "none";
+  const kl = eBack(p(t, 14.3, 14.8));
+  show($("logo"), p(t, 14.3, 14.5), 0, 0, 0.6 + 0.4 * kl);
+  rise($("c1"), t, 14.6); rise($("c2"), t, 14.9, 0, 50); rise($("c3"), t, 15.35);
+  drawParticles(t, p(t, 14.25, 15.0));
+}
+window.__film = { seek: (t) => { seek(t); return Promise.resolve(); } };
+seek(0);
+})();
+</script>
+</body>
+</html>

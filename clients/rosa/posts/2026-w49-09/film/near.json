@@ -1,0 +1,15 @@
+{
+ "scene": [
+  "S2C_15PZQ_20260108_0_L2A",
+  "S2C_16PBV_20260108_0_L2A",
+  "S2C_15PZR_20260108_0_L2A",
+  "S2C_16PBA_20260108_0_L2A"
+ ],
+ "date": "2026-01-08",
+ "lat": 13.4925,
+ "lon": -89.3906,
+ "width_km": 12.0,
+ "px": 2160,
+ "m_per_px": 5.555555555555555,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

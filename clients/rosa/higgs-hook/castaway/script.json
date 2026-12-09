@@ -1,0 +1,18 @@
+{
+  "title": "The castaway in the desert",
+  "slug": "castaway",
+  "joke": "Never ask for directions!",
+  "joke_lines": [
+    "Never ask",
+    "for directions!"
+  ],
+  "app_line": "Rosa has a map.",
+  "lock": {
+    "9x16": 2.4,
+    "16x9": 2.2
+  },
+  "app_screen": "map.png",
+  "app_one_line": true,
+  "joke_white": true,
+  "text_shadow": 0.2
+}

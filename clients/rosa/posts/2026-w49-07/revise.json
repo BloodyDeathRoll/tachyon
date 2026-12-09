@@ -1,0 +1,30 @@
+{
+ "state": "failed",
+ "step": "editing",
+ "notes": "From the moment the voice over says \"intermediate\" their tempo changes and they accelerate their speech untill at the end its plain running. \r\nWe want the same slow tempo like in the beginning throughout. Do not rush to fit the video length - make the video longer to fit the slow tempo and not the other way around.",
+ "rounds": [
+  {
+   "notes": "Like before:\r\nvoiceover starts with a weird artifact noise. Render it again and check before you send it back to me.\r\nAnd the titles get cut off everytime we have a y,p, g etc.",
+   "at": "2026-11-25T15:10:32+00:00"
+  },
+  {
+   "notes": "From the moment the voice over says \"intermediate\" their tempo changes and they accelerate their speech untill at the end its plain running. \r\nWe want the same slow tempo like in the beginning throughout. Do not rush to fit the video length - make the video longer to fit the slow tempo and not the other way around.",
+   "at": "2026-11-26T11:41:52+00:00"
+  }
+ ],
+ "error": "ptures-light` for light). <path> is the app route (/charts, /map, /spot/<id>, ...);\\n--at sets the phone\\'s location, and Charts and Map open on it (e.g. --at 25,-80 for the Americas).\\nRead the new PNG before you use it.\\n\\nRules: keep every text and UI element inside the safe box (SAFE in lib.tsx); numbers only from\\nclients/rosa/product.md; never \"comment for the link\"; no AI-generated footage.\\nPaths here are relative to the repo root /home/shahar/Projects/tachyon, where your shell starts. Check frames with\\n`.venv/bin/python -m spine.render clients/rosa/posts/2026-w49-07/film --still <seconds> /home/shahar/Projects/tachyon/clients/rosa/posts/2026-w49-07/.still.png` and look at them.\\nDo every note in full. You have full access: edit any file a note needs (the film, the slot\\'s\\nmeta.json, captures) and run any script it needs (e.g. Playwright to reshoot app frames). Never stop\\nto ask for approval and never leave a note undone as \"out of scope\".\\nTo drop the voice-over, delete the \"voiceover\", \"voiceover_script\" and \"voiceover_voice\" keys from\\nclients/rosa/posts/2026-w49-07/meta.json.\\nDo not render the video, do not commit. End with one line per change you made.', '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(cp:*)', 'Bash(mkdir:*)', 'Bash(ls:*)', 'Bash(.venv/bin/python -m spine.render:*)', 'Bash(.venv/bin/python -m spine.capture:*)', '--permission-mode', 'bypassPermissions', '--add-dir', '/home/shahar/Projects/tachyon']' timed out after 1500 seconds",
+ "skip_edit": false,
+ "revoice": false,
+ "changes": null,
+ "kind": null,
+ "no_change": false,
+ "updated_at": "2026-11-26T14:11:45+00:00",
+ "vo_before": "Hiriketiya rose from nowhere to a must-stop on the Sri Lanka surf trail. A wide bay, shaped like a scythe. Beginners ride the sand on the inside. Intermediates take the left on the reef. December to March is prime time. I check it on Rosa. It's free.",
+ "verdicts": {
+  "reel": "VERDICT: PASS (worst band 0.03x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: PASS (worst band 0.03x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ },
+ "failed_at": "2026-11-26T14:11:45+00:00"
+}

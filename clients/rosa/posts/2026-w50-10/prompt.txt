@@ -1,0 +1,13 @@
+A whole new creative for El Quemao. Keep nothing from the previous cut: no geometric shapes, no circles or rings, and no "wind can only polish" line in any form (banned, brand.md).
+
+Build it from what performed best: w45-19, a deadpan funny line over dramatic real sea footage, got 12,075 views and a 15 s average watch, far above every other reel. Same register here, with a fresh line written for El Quemao (not a TV quote).
+
+Beats:
+1. Real footage of a heavy wave breaking over dark volcanic reef, full screen, the deadpan line on it in big type.
+2. Satellite map, never a drawn one: open zoomed out on the Canary Islands from space, fall onto Lanzarote, then onto La Santa, and pin El Quemao on the reef itself.
+3. The pin opens the live El Quemao spot page (a real capture), landing on the day's rating with its Size, Period and Wind bars.
+4. End card: rosa.surf, link in bio.
+
+Every fact about the spot from a source you cite (Rosa's spot data or a surf guide); nothing from memory.
+
+Footage and music must be new: no clip and no track used in any earlier Rosa post. Before picking, check every clients/rosa/posts/*/meta.json "track" and every video file under clients/rosa/posts/*/ (films and versions). Pick an Instagram track no post has used.

@@ -1,0 +1,44 @@
+{
+  "slot_id": "2026-w49-05",
+  "title": "Famara, next 7 days",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, forecast. A satellite view of Lanzarote, Canary Islands from high up, then the camera dives to Famara. The best day of the next seven: its swell marching in from the forecast direction, its wind as coloured streaks, then the week as rating bars with the best day ringed. Closing card with the glowing button. Every number is read from Rosa's live forecast when the film is built.",
+  "hook_formula": "Famara, next 7 days",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "These Are The Days (CaroMia), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-05/film",
+    "source": "clients/rosa/posts/2026-w49-05/film/index.html",
+    "music": "clients/rosa/assets/music/old-steel-449645.mp3"
+  },
+  "track": "ig:175659368647102",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-05",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/05-famara.yaml",
+  "scheduled_at": "2026-12-02T06:30:00+00:00",
+  "forecast_generated_at": "2026-11-25T08:26:49+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026",
+  "duration_s": 23.4,
+  "audio_configuration": {
+    "audio_id": "175659368647102",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "These Are The Days",
+    "artist": "CaroMia",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/912426270_1776703361121463_1370262864882880432_n.avif?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=91qxlJqbPVEQ7kNvwHMx3ZL&_nc_oc=AdqQEezI_4PZ5ohY5nd09vetqfgnEAKTjsbIdG0KYwbYnUybalRveNGqpMEk_nV00vI&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=j4U3fr8UTKknNKFxb0UrtA&oh=00_AQTCIYziPCcYdQEkTDkWPPlochCCmWL5m_42UMKw-nGBIg&oe=6B0DD224",
+    "duration": 221.6,
+    "link": null,
+    "preview_of": "ig:175659368647102"
+  }
+}

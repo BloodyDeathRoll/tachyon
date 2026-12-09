@@ -1,0 +1,12 @@
+{
+ "scene": [
+  "S2C_56JNP_20260713_0_L2A"
+ ],
+ "date": "2026-07-13",
+ "lat": -28.6372,
+ "lon": 153.6283,
+ "width_km": 6.0,
+ "px": 2160,
+ "m_per_px": 2.7777777777777777,
+ "notice": "Contains modified Copernicus Sentinel data 2026"
+}

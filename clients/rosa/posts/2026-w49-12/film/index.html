@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- Rosa · Flat? Swim. A flat day (Rosa's own words: "Flat - rest day"), the camera dips under a
+     glassy waterline into caustic light, the Profile's Surf/Swim switch slides to Swim and Rosa's
+     swim rows float up like bubbles: Mondello, Sicily, as the live app read it (swim mode, captured
+     2026-11-26). From 10 s, real ocean swimmers (Pixabay 221724 + 138711, swim.mp4) take the frame,
+     the end card sits over them. Pure function of t; the <video> seeks per frame. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #eaf3fb; }
+body { font-family: Inter, sans-serif; color: #0d1225; position: relative; -webkit-font-smoothing: antialiased; }
+#sky { position: absolute; inset: 0; background: linear-gradient(180deg, #dfeefe 0, #f4f6fb 55%, #fdf3e4 100%); }
+#sun { position: absolute; left: 640px; top: 360px; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,226,170,.9), rgba(255,226,170,0)); }
+#sea { position: absolute; left: 0; width: 1080px; height: 2400px; overflow: hidden; }
+#water { position: absolute; inset: 0; background: linear-gradient(180deg, #7fd6f0 0, #2bb3e0 22%, #0b7fbf 55%, #064b86 100%); }
+#cau { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; mix-blend-mode: screen; opacity: .55; filter: blur(6px); }
+#rays { position: absolute; inset: 0; mix-blend-mode: screen; }
+#glint { position: absolute; left: 0; width: 1080px; height: 6px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff 40%, #fff 60%, rgba(255,255,255,0)); }
+#bub { position: absolute; left: 0; top: 0; }
+.big { position: absolute; left: 65px; width: 950px; text-align: center; font-weight: 850; letter-spacing: -.045em; line-height: 1; visibility: hidden; }
+#h1 { font-size: 260px; }
+#h2 { font-size: 104px; color: #5d6880; }
+#h3 { font-size: 104px; color: #fff; text-shadow: 0 10px 40px rgba(6,75,134,.45); }
+#strip { position: absolute; left: 65px; width: 950px; display: flex; justify-content: space-between; align-items: flex-end; height: 200px; }
+.dy { width: 118px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.dy .bars { display: flex; gap: 5px; align-items: flex-end; height: 120px; }
+.dy .bars i { display: block; width: 30px; border-radius: 6px; background: #b9c3d8; }
+.dy b { font-size: 36px; font-weight: 800; color: #5d6880; }
+#flat { position: absolute; padding: 14px 50px 18px; border-radius: 99px; background: #e2e5ee; color: #3c4358; font-size: 84px; font-weight: 800; visibility: hidden; }
+#mode { position: absolute; left: 115px; width: 850px; padding: 40px 44px; border-radius: 52px; background: rgba(255,255,255,.94); box-shadow: 0 40px 100px rgba(6,75,134,.35); display: flex; align-items: center; justify-content: space-between; visibility: hidden; }
+#mode .l { font-size: 64px; font-weight: 800; letter-spacing: -.02em; }
+#seg { position: relative; width: 500px; height: 124px; border-radius: 30px; background: #e9ebf1; display: flex; }
+#knob { position: absolute; top: 8px; left: 8px; width: 242px; height: 108px; border-radius: 24px; background: #fff; box-shadow: 0 8px 20px rgba(13,18,37,.15); }
+#seg span { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 700; color: #6b7085; }
+#card { position: absolute; left: 65px; width: 950px; padding: 40px 50px 30px; border-radius: 52px; background: rgba(255,255,255,.95); box-shadow: 0 40px 110px rgba(6,40,90,.35); visibility: hidden; }
+#card .top { display: flex; align-items: center; gap: 26px; margin-bottom: 18px; }
+#card .chip { font-size: 52px; font-weight: 800; color: #fff; background: #24b161; padding: 8px 34px 12px; border-radius: 99px; }
+#card .ph { font-size: 46px; font-weight: 700; color: #5d6880; }
+.rw { display: flex; align-items: baseline; padding: 22px 0; border-top: 2px solid #eef0f5; font-size: 48px; white-space: nowrap; }
+.rw .k { width: 300px; color: #5d6880; font-weight: 600; }
+.rw .v { flex: 1; font-weight: 800; letter-spacing: -.015em; }
+.rw .s { font-weight: 850; letter-spacing: .03em; font-size: 38px; }
+#name { position: absolute; left: 65px; width: 950px; text-align: center; font-size: 92px; font-weight: 850; letter-spacing: -.04em; line-height: 1.04; color: #fff; text-shadow: 0 10px 40px rgba(6,75,134,.5); visibility: hidden; }
+#name small { display: block; font-size: 58px; font-weight: 700; opacity: .9; letter-spacing: -.02em; margin-top: 10px; }
+#swim { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; opacity: 0; }
+#shade { position: absolute; left: 0; top: 0; width: 1080px; height: 900px; background: linear-gradient(180deg, rgba(6,16,46,.6), rgba(6,16,46,.35) 55%, rgba(6,16,46,0)); opacity: 0; }
+#dim { position: absolute; inset: 0; background: #06102e; opacity: 0; z-index: 40; }
+</style></head>
+<body>
+<div id="sky"></div><div id="sun"></div>
+<div id="strip"></div>
+<div id="flat">Flat</div>
+<div class="big" id="h1">Flat.</div>
+<div class="big" id="h2">Rest day?</div>
+<div id="sea"><div id="water"></div><canvas id="cau" width="270" height="480"></canvas><canvas id="rays" width="1080" height="1920"></canvas><div id="glint"></div></div>
+<canvas id="bub" width="1080" height="1920"></canvas>
+<video id="swim" src="swim.mp4" muted preload="auto"></video>
+<div id="shade"></div>
+<div class="big" id="h3">Not for<br>swimmers.</div>
+<div id="mode"><div class="l">Mode</div><div id="seg"><div id="knob"></div><span>Surf</span><span>Swim</span></div></div>
+<div id="card"><div class="top"><div class="chip">Calm</div><div class="ph">Glassy, go any time</div></div></div>
+<div id="name">Mondello, Sicily.<small>Flat for surf. Calm for a swim.</small></div>
+<div id="dim"></div>
+<script src="kit.js"></script>
+<script>
+const { clamp, lerp, seg, ease, rng, $, el, SAFE, show, split, rise, pop } = K;
+// Mondello in the live app (swim mode, 2026-11-26)
+const ROWS = [["Shore break", "15 cm", "TINY", "#24b161"], ["Chop", "7 s wind sea", "FLAT", "#24b161"], ["Surge", "sets 7 s", "LOW", "#24b161"],
+              ["Wind", "7 km/h SW", "PUSHES OUT", "#e48022"], ["Pollution", "Good", "CLEAN", "#24b161"]];
+const rows = ROWS.map(([k, v, s, c]) => el("div", "rw", `<div class="k">${k}</div><div class="v">${v}</div><div class="s" style="color:${c}">${s}</div>`, $("card")));
+// the flat week: Mondello's surf strip that day, 0.0 - 0.3 m
+const DAYS = [["Thu", [2, 3, 2]], ["Fri", [2, 2, 3]], ["Sat", [2, 3, 2]], ["Sun", [4, 5, 4]], ["Mon", [2, 3, 2]], ["Tue", [1, 2, 1]], ["Wed", [2, 2, 3]]];
+const days = DAYS.map(([d, b]) => { const e = el("div", "dy", `<div class="bars">${b.map((h) => `<i data-h="${h}"></i>`).join("")}</div><b>${d}</b>`, $("strip")); return e; });
+const h1 = split($("h1")), h2 = split($("h2")), h3 = split($("h3"));
+const cau = $("cau").getContext("2d"), img = cau.createImageData(270, 480);
+const rays = $("rays").getContext("2d"), bub = $("bub").getContext("2d");
+const bubbles = Array.from({ length: 70 }, (_, i) => { const r = rng("bb" + i); return { x: r() * 1080, s: 4 + r() * 18, v: 80 + r() * 260, p: r() * 2000, w: r() * 6 }; });
+const end = K.endCard({ line: "Flat for surf.<br>Perfect for a swim.", theme: "dark" });
+// ocean swimmers from 10 s (Pixabay 221724 aerial crawl, 138711 sunset; SOURCES.md), seeked per frame
+const sv = $("swim"), svReady = new Promise((r) => (sv.readyState >= 2 ? r() : sv.addEventListener("loadeddata", r, { once: true })));
+const seekSwim = async (time) => { await svReady; if (Math.abs(sv.currentTime - time) < .004) return; await new Promise((r) => { sv.addEventListener("seeked", r, { once: true }); sv.currentTime = time; setTimeout(r, 1500); }); };
+
+function caustics(t) {
+  const d = img.data;
+  for (let y = 0; y < 480; y++) for (let x = 0; x < 270; x++) {
+    const u = x * .045, v = y * .045;
+    const a = Math.sin(u * 1.7 + Math.sin(v * 1.3 + t * .9) * 1.6 + t * .7);
+    const b = Math.sin(v * 1.9 + Math.sin(u * 1.1 - t * .8) * 1.4 - t * .6);
+    const c = Math.sin((u + v) * 1.2 + Math.sin(u * .7 + t) + t * .5);
+    let k = 1 - Math.abs(a + b + c) / 1.4; k = clamp(k) ** 3;
+    const i = (y * 270 + x) * 4; d[i] = 210 * k + 40; d[i + 1] = 245 * k + 60; d[i + 2] = 255 * k + 70; d[i + 3] = 255 * k;
+  }
+  cau.putImageData(img, 0, 0);
+}
+
+K.film((t) => {
+  // ── 1 · flat (0 - 2.6) ──
+  $("strip").style.top = 760 + "px";
+  days.forEach((d, i) => {
+    const k = ease.outBack(seg(t, .1 + i * .05, .6 + i * .05));
+    for (const b of d.querySelectorAll("i")) b.style.height = (+b.dataset.h * 9 * k) + "px";
+    d.style.opacity = clamp(k * 2) * (1 - seg(t, 2.3, 2.7));
+  });
+  const F = $("flat"); show(F, t > .5 && t < 2.7);
+  const fk = ease.spring(seg(t, .5, 1.2), 1.4, 6);
+  F.style.left = 540 - F.offsetWidth / 2 + "px"; F.style.top = 1010 + "px";
+  F.style.transform = `scale(${fk})`; F.style.opacity = 1 - seg(t, 2.3, 2.6);
+  $("h1").style.top = SAFE.top + 10 + "px"; pop($("h1"), t, 0, 2.6, { dy: 0, blur: 0, dur: .01 }); rise(h1, t, .05, { stagger: .05, dy: 120 });
+  $("h2").style.top = SAFE.top + 290 + "px"; pop($("h2"), t, 0, 2.6, { dy: 0, blur: 0, dur: .01 }); rise(h2, t, .9, { stagger: .03 });
+
+  // ── 2 · the dip under the waterline (2.4 - 3.8) ──
+  const dip = ease.inOut(seg(t, 2.35, 3.7));
+  const line = lerp(1180, -260, dip) + Math.sin(t * 1.3) * 4;
+  $("sea").style.top = line + "px";
+  $("glint").style.top = "0px"; $("glint").style.opacity = 1 - dip;
+  $("sun").style.transform = `translateY(${-dip * 500}px)`;
+  if (t > 2.3) caustics(t);
+  // light rays from the surface
+  rays.clearRect(0, 0, 1080, 1920);
+  if (dip > 0) for (let i = 0; i < 7; i++) {
+    const x = 120 + i * 150 + Math.sin(t * .6 + i) * 40, w = 60 + 50 * Math.sin(i * 2.1 + t * .4);
+    const g = rays.createLinearGradient(0, 0, 0, 1500); g.addColorStop(0, `rgba(255,255,255,${.22 * dip})`); g.addColorStop(1, "rgba(255,255,255,0)");
+    rays.fillStyle = g; rays.beginPath(); rays.moveTo(x, 0); rays.lineTo(x + w, 0); rays.lineTo(x + w * 3 + 200, 1500); rays.lineTo(x + 140, 1500); rays.closePath(); rays.fill();
+  }
+  // bubbles rising
+  bub.clearRect(0, 0, 1080, 1920);
+  if (dip > .2) for (const b of bubbles) {
+    const y = 2000 - ((b.p + t * b.v) % 2200), x = b.x + Math.sin(t * 2 + b.w) * 14;
+    if (y < line + 260) continue;
+    bub.strokeStyle = `rgba(255,255,255,${.55 * seg(dip, .2, .8)})`; bub.lineWidth = 3; bub.beginPath(); bub.arc(x, y, b.s, 0, 7); bub.stroke();
+    bub.fillStyle = "rgba(255,255,255,.25)"; bub.beginPath(); bub.arc(x - b.s * .35, y - b.s * .35, b.s * .25, 0, 7); bub.fill();
+  }
+  $("h3").style.top = SAFE.top + 40 + "px"; pop($("h3"), t, 3.3, 5.0, { dy: 0, blur: 0, dur: .01 }); rise(h3, t, 3.3, { stagger: .03 });
+
+  // ── 3 · the switch: Surf to Swim (4.6 - 6.6) ──
+  const M = $("mode"); const mk = pop(M, t, 4.7, 6.75, { dy: 160 });
+  M.style.top = 880 + "px";
+  const sw = ease.spring(seg(t, 5.45, 6.2), 1.2, 7);
+  $("knob").style.transform = `translateX(${sw * 242}px)`;
+  const segs = $("seg").querySelectorAll("span"); segs[0].style.color = sw > .5 ? "#6b7085" : "#0d1225"; segs[1].style.color = sw > .5 ? "#0d1225" : "#6b7085";
+  if (t > 5.55 && t < 6.6) { const q = seg(t, 5.55, 6.6); bub.strokeStyle = `rgba(255,255,255,${.8 * (1 - q)})`; bub.lineWidth = 8; for (let k = 0; k < 3; k++) { bub.beginPath(); bub.arc(780, 942, 80 + q * 420 * (1 - k * .25), 0, 7); bub.stroke(); } }
+  $("h3").style.opacity = parseFloat($("h3").style.opacity || 1) * (1 - seg(t, 4.6, 5.0));
+
+  // ── 4 · the swim rows float up like bubbles (6.6 - 13.6) ──
+  const C = $("card"); show(C, t > 6.5 && t < 11.4);
+  C.style.top = SAFE.top + 220 + "px";
+  const ck = ease.spring(seg(t, 6.5, 7.4), 1, 6);
+  C.style.transform = `translateY(${(1 - ck) * 900 + Math.sin(t * 1.4) * 8}px)`;
+  C.style.opacity = clamp(ck * 2) * (1 - seg(t, 11.0, 11.4));
+  rows.forEach((r, i) => {
+    const k = ease.spring(seg(t, 7.2 + i * .32, 8.0 + i * .32), 1.2, 6);
+    r.style.opacity = clamp(k * 2); r.style.transform = `translateY(${(1 - k) * 120}px) scale(${lerp(.85, 1, k)})`;
+  });
+  const N = $("name"); N.style.top = SAFE.top - 10 + "px"; pop(N, t, 9.9, 13.6, { dy: 40 });
+  C.style.top = SAFE.top + 220 + ease.inOut(seg(t, 9.6, 10.2)) * 0 + "px";
+
+  sv.style.opacity = ease.outCubic(seg(t, 10.0, 10.4));
+  $("shade").style.opacity = sv.style.opacity;
+  $("dim").style.opacity = .6 * seg(t, 13.4, 13.9);
+  end(t, 13.6);
+  return seekSwim(clamp(t - 10, 0, (sv.duration || 7.6) - .02));
+});
+</script>
+</body></html>

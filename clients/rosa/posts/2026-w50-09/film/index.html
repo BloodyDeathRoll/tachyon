@@ -1,0 +1,403 @@
+<!doctype html>
+<!-- Rosa · Bali's other coast (2026-w50-09). No voice in the page (VO is mixed in from 0.5 s).
+     bali.jpg: Sentinel-2 L2A, 70 km wide, web mercator, north up, centred -8.7413,115.2447 (bali.json);
+     32.79 mercator m per image px. Keramas -8.5975,115.3393 (rosa data/spots/bali.yaml) -> image px (1401, 586).
+     Coast lines and the land outline are traced by hand off bali.jpg (schematic, not a wave model).
+     country.jpg: NASA Blue Marble Next Generation, GIBS WMS EPSG:3857, 100-130 E, 10 N-30 S, 3000x4152 (2026-12-04).
+     Opens on Indonesia from space and falls onto Bali by 1.9 s (operator: always start zoomed out on the country).
+     App: spot-keramas-full.png (rosa.surf/spot/keramas, dark, 1170 px wide).
+     Every frame is a pure function of t: window.__film.seek(t). -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; }
+#map { position: absolute; inset: 0; overflow: hidden; background: #0b1622; }
+#map img { position: absolute; left: 0; top: 0; width: 2160px; transform-origin: 0 0; }
+#vig { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,4,20,.6) 0, rgba(0,4,20,0) 560px), radial-gradient(95% 70% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,2,14,.55) 100%); }
+#endBg { position: absolute; inset: 0; background: radial-gradient(90% 38% at 50% 22%, rgba(3,42,250,.36), rgba(3,42,250,0) 70%), #000; }
+#app { position: absolute; overflow: hidden; background: #000; }
+#app img { position: absolute; left: 0; top: 0; width: 1170px; transform-origin: 0 0; }
+#ring { position: absolute; border: 7px solid #11b7f2; border-radius: 26px; box-shadow: 0 0 44px rgba(17,183,242,.9), inset 0 0 26px rgba(17,183,242,.25), 0 0 0 3000px rgba(0,0,0,.42); }
+.ttl { position: absolute; left: 65px; width: 950px; text-align: center; font-weight: 820; letter-spacing: -.04em; line-height: 1.16; padding-bottom: .14em; text-shadow: 0 6px 44px rgba(0,6,40,.75); visibility: hidden; }
+.ttl .w { display: inline-block; white-space: nowrap; }
+.chip { position: absolute; left: 0; top: 0; white-space: nowrap; background: #032afa; color: #fff; font-size: 46px; font-weight: 720; letter-spacing: -.01em; line-height: 1.2; height: 86px; padding: 0; border-radius: 999px; box-shadow: 0 16px 40px rgba(0,0,0,.45); visibility: hidden; overflow: hidden; }
+.chip span { position: absolute; left: 40px; top: 15px; }
+#cta { position: absolute; display: flex; align-items: center; gap: 22px; background: #032afa; color: #fff; font-size: 58px; font-weight: 800; letter-spacing: -.01em; padding: 20px 56px 22px 30px; border-radius: 999px; visibility: hidden; }
+#cta img { width: 84px; height: 84px; }
+</style></head><body>
+<div id="map"><img id="country" src="country.jpg" style="width:3000px"><img id="sat" src="bali.jpg"></div>
+<canvas id="fx" class="abs" width="1080" height="1920"></canvas>
+<div id="vig"></div>
+<canvas id="top" class="abs" width="1080" height="1920"></canvas>
+<div id="endBg"></div>
+<canvas id="pt" class="abs" width="1080" height="1920"></canvas>
+<div id="app"><img id="page" src="spot-keramas-full.png"><div id="ring"></div></div>
+<div id="hook" class="ttl" style="font-size:104px">Bali, Indonesia</div>
+<div id="cW" class="chip"><span>West coast</span><span>Onshore</span></div>
+<div id="cE" class="chip"><span>East coast</span><span>Offshore</span></div>
+<div id="cS" class="chip"><span>South swell</span></div>
+<div id="cWind" class="chip"><span>SE wind</span><span>West wind</span></div>
+<div id="cK" class="chip"><span>Keramas, Bali</span></div>
+<div id="end" class="ttl" style="font-size:108px">Pick the side<br>that's on</div>
+<div id="cta"><img src="rosa-icon.svg">rosa.surf</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  inOut: (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+  out3: (k) => 1 - Math.pow(1 - k, 3),
+  outExpo: (k) => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k)),
+  in3: (k) => k * k * k,
+  outBack: (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2),
+};
+function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+const variant = new URLSearchParams(location.search).get("variant") || "reel";
+const TOP = variant === "story" ? 269 : 285;
+const vis = (e, on) => { e.style.visibility = on ? "visible" : "hidden"; };
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const mix = (a, b, k) => a.map((v, i) => Math.round(lerp(v, b[i], k)));
+const BLUE = [17, 183, 242], GREEN = [36, 177, 97], GREY = [140, 150, 165], WHITE = [235, 248, 255];
+
+/* ---- timeline (s). VO from 0.5: "Dude, Bali's got two coasts." ~0.5-2.4 | "When the wind swings west," ~2.7-4.4 |
+   "the east side cleans up." ~4.5-5.9 | "Rosa shows you which side's on." ~6.3-8.6 ---- */
+const IN = 1.9;   // the fall from Indonesia onto Bali ends here
+const T = { coast: [1.7, 2.7], swell: [1.8, 6.6], wind: [2.9, 3.3], swing: [3.2, 4.6], side: [4.6, 5.6], pin: 5.6,
+  dive: [6.5, 7.9], open: [7.45, 8.15], glide: [8.4, 9.9], ring: [9.5, 11.1], close: [11.2, 12.2], END: 15 };
+
+/* ---- the map: image px of bali.jpg (2160 square). Traced in the 1932 px preview, scaled up. ---- */
+const F = 2160 / 1932, P = (a) => a.map(([x, y]) => [x * F, y * F]);
+const LAND = [
+  P([[-20, -20], [-20, 140], [40, 185], [130, 240], [200, 300], [260, 370], [330, 420], [400, 470], [440, 510], [500, 560], [540, 620], [600, 680], [660, 720], [700, 760], [708, 800], [720, 850], [726, 900], [724, 955], [685, 962], [685, 1000], [724, 1003], [728, 1050], [690, 1110], [600, 1130], [530, 1160], [480, 1200], [485, 1240], [510, 1270], [560, 1290], [640, 1298], [720, 1300], [800, 1285], [870, 1250], [910, 1200], [945, 1150], [930, 1100], [915, 1000], [920, 950], [960, 920], [990, 880], [1010, 850], [1040, 820], [1020, 770], [1030, 730], [1060, 700], [1110, 650], [1170, 600], [1230, 560], [1290, 510], [1350, 460], [1420, 420], [1500, 380], [1580, 340], [1650, 300], [1720, 260], [1770, 240], [1830, 230], [1950, 240], [1950, -20]]),
+  P([[1525, 790], [1560, 730], [1620, 720], [1660, 740], [1650, 790], [1600, 820], [1570, 850], [1550, 820]]),
+  P([[1580, 950], [1610, 880], [1660, 800], [1720, 760], [1800, 750], [1950, 740], [1950, 1160], [1880, 1140], [1820, 1120], [1760, 1090], [1700, 1060], [1640, 1010], [1600, 980]]),
+];
+const WEST = P([[40, 185], [130, 240], [200, 300], [260, 370], [330, 420], [400, 470], [440, 510], [500, 560], [540, 620], [600, 680], [660, 720], [700, 760], [708, 800], [720, 850], [726, 900], [724, 960], [728, 1050], [690, 1110], [600, 1130], [530, 1160], [480, 1200], [485, 1240], [510, 1270], [560, 1290]]);
+const EAST = P([[990, 880], [1010, 850], [1040, 820], [1020, 770], [1030, 730], [1060, 700], [1110, 650], [1170, 600], [1230, 560], [1290, 510], [1350, 460], [1420, 420], [1500, 380], [1580, 340], [1650, 300], [1720, 260], [1770, 240], [1840, 232]]);
+const PIN = { x: 1401, y: 586 };
+const SRC = { x: 1120, y: 5600 };                 // the swell's far-south centre: its crests are arcs around it
+// refraction look: a crest lags where it is close to the shore, so it bends round the Bukit and into both bays
+const SHORE = [];
+LAND.forEach((poly) => poly.forEach((p, i) => {
+  const q = poly[(i + 1) % poly.length], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 30);
+  if (Math.min(p[0], p[1], q[0], q[1]) < 0 || Math.max(p[0], q[0]) > 2150) return;   // the frame's own edges are not shore
+  for (let k = 0; k < n; k++) SHORE.push([lerp(p[0], q[0], k / n), lerp(p[1], q[1], k / n)]);
+}));
+function bend(x, y) {
+  // a gaussian blur of the shoreline (smooth, unlike the nearest point): 1 on a straight shore, 0 far out
+  let w = 0;
+  for (const [sx, sy] of SHORE) w += Math.exp(-((sx - x) * (sx - x) + (sy - y) * (sy - y)) / (2 * 300 * 300));
+  return 140 * Math.tanh(w * 30 / (300 * 2.5066));         // under the crest spacing: crests never cross
+}
+
+/* ---- camera: s = screen px per image px, (x, y) = the image point at the frame's centre ---- */
+function camMap(t) {
+  const d = E.inOut(seg(t, 0, 6.5));
+  let s = lerp(.95, 1.06, d), x = lerp(960, 1050, d), y = lerp(1090, 960, d);
+  const f = E.inOut(seg(t, ...T.dive));
+  if (f > 0) { s = Math.exp(lerp(Math.log(s), Math.log(3.4), f)); x = lerp(x, PIN.x, E.out3(f)); y = lerp(y, PIN.y, E.out3(f)); }
+  return { s, x, y };
+}
+const toS = (c, x, y) => [540 + (x - c.x) * c.s, 960 + (y - c.y) * c.s];
+
+/* ---- the intro: Indonesia from space, then the fall onto Bali (all pictures web mercator, in bali.jpg px) ---- */
+const RE = 6378137, LAT = -8.7413, LON = 115.2447, KM = 70000 / Math.cos(LAT * Math.PI / 180) / 2160;   // KM: mercator m per bali px
+const merc = (lat, lon) => [RE * lon * Math.PI / 180, RE * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+const [MX, MY] = merc(LAT, LON);
+const ll = (lat, lon) => { const [x, y] = merc(lat, lon); return [1080 + (x - MX) / KM, 1080 - (y - MY) / KM]; };
+const [cx0, cy0] = ll(10, 100), [cx1, cy1] = ll(-30, 130);
+const LAYERS = [["country", { x: cx0, y: cy0, w: cx1 - cx0, h: cy1 - cy0 }, 3000], ["sat", { x: 0, y: 0, w: 2160, h: 2160 }, 2160]];
+const SA = .12, SB = .9;   // bali.jpg resolves out of the Blue Marble from scale SA (a quarter of the frame) and is whole by SB
+const [ix, iy] = ll(-8, 115.2), INDO = { s: 1080 / (ll(-8, 125.2)[0] - ll(-8, 105.2)[0]), x: ix, y: iy };   // 20 degrees of longitude across
+function cam(t) {
+  if (t >= IN) return camMap(t);
+  const c1 = camMap(IN), k = E.inOut(seg(t, .3, IN)), c0 = { ...INDO, s: INDO.s * (1 + .04 * seg(t, 0, .3)) };
+  const s = Math.exp(lerp(Math.log(c0.s), Math.log(c1.s), k));
+  // the pin's place on screen moves evenly while the scale falls
+  const [p0x, p0y] = toS(c0, PIN.x, PIN.y), [p1x, p1y] = toS(c1, PIN.x, PIN.y);
+  return { s, x: PIN.x - (lerp(p0x, p1x, k) - 540) / s, y: PIN.y - (lerp(p0y, p1y, k) - 960) / s };
+}
+// the Blue Marble is always under; bali.jpg resolves out of it in a soft circle that opens to its whole square, so no edge shows
+function placeMap(c) {
+  LAYERS.forEach(([id, b, px], i) => {
+    const e = $(id), q = clamp(Math.log(c.s / SA) / Math.log(SB / SA));
+    const o = i === 0 ? 1 : clamp(q * 4);
+    vis(e, o > 0); e.style.opacity = o;
+    if (i > 0 && o > 0) {
+      // the soft circle stays inside the square (r <= 1080) until the square covers the frame, then opens to the corners
+      const cov = c.s * Math.min(c.x - 540 / c.s - b.x, b.x + b.w - c.x - 540 / c.s, c.y - 960 / c.s - b.y, b.y + b.h - c.y - 960 / c.s);
+      const p = clamp(cov / 150), rin = p > 0 ? lerp(700, 1560, p) : lerp(150, 700, q), rout = p > 0 ? rin + 380 * (1 - p) + 1 : rin + lerp(650, 380, q);
+      const mk = p < 1 ? `radial-gradient(circle at 1080px 1080px, #000 ${rin}px, transparent ${rout}px)` : "none";
+      e.style.maskImage = mk; e.style.webkitMaskImage = mk;
+    }
+    if (o > 0) e.style.transform = `translate(${540 + (b.x - c.x) * c.s}px, ${960 + (b.y - c.y) * c.s}px) scale(${b.w / px * c.s})`;
+  });
+}
+
+function polyLen(pts) { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return L; }
+const WL = polyLen(WEST), EL = polyLen(EAST);
+function upTo(pts, L, f) {
+  const d = clamp(f) * L.at(-1), out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    if (L[i] <= d) { out.push(pts[i]); continue; }
+    const k = (d - L[i - 1]) / (L[i] - L[i - 1]); out.push([lerp(pts[i - 1][0], pts[i][0], k), lerp(pts[i - 1][1], pts[i][1], k)]); break;
+  }
+  return out;
+}
+function path(g, pts, c) { g.beginPath(); pts.forEach(([x, y], i) => { const [sx, sy] = toS(c, x, y); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); }); }
+function landPath(c) { const p = new Path2D(); LAND.forEach((poly) => { poly.forEach(([x, y], i) => { const [sx, sy] = toS(c, x, y); i ? p.lineTo(sx, sy) : p.moveTo(sx, sy); }); p.closePath(); }); return p; }
+
+/* ---- sea layer: tint, swell crests (cut to the water) ---- */
+const fx = $("fx").getContext("2d"), tp = $("top").getContext("2d");
+function drawSea(t, c) {
+  fx.clearRect(0, 0, 1080, 1920);
+  const land = landPath(c), side = E.inOut(seg(t, ...T.side)), sw = Math.sqrt(c.s);
+  // swell crests: arcs from the south, one every PER px, rolling north; they wrap both sides of the Bukit
+  const on = seg(t, T.swell[0], T.swell[0] + .4) * (1 - .55 * seg(t, 6.3, 7.4));
+  if (on > 0) {
+    // the train's front runs north from the bottom of the frame; behind it the crests keep rolling in
+    const PER = 185, speed = 190, front = 3550 + (t - T.swell[0]) * 1150;
+    fx.lineCap = "round"; fx.lineJoin = "round";
+    for (let i = 0; i < 12; i++) {
+      const r = 3350 + i * PER + (t * speed) % PER;
+      const a = on * clamp((front - r) / 280) * clamp((r - 3350) / 200) * .9;
+      if (a <= .01) continue;
+      fx.beginPath();
+      for (let j = 0; j <= 90; j++) {
+        const ang = -Math.PI / 2 + lerp(-.5, .5, j / 90);
+        const x = SRC.x + r * Math.cos(ang), y = SRC.y + r * Math.sin(ang) + bend(SRC.x + r * Math.cos(ang), SRC.y + r * Math.sin(ang));
+        const [sx, sy] = toS(c, x, y); j ? fx.lineTo(sx, sy) : fx.moveTo(sx, sy);
+      }
+      fx.shadowColor = rgba(BLUE, .9 * a); fx.shadowBlur = 22;
+      fx.lineWidth = 5 * sw; fx.strokeStyle = rgba(BLUE, .8 * a); fx.stroke();
+      fx.shadowBlur = 0; fx.lineWidth = 1.8 * sw; fx.strokeStyle = rgba(WHITE, .85 * a); fx.stroke();
+    }
+  }
+  // the east side's water lights up once the wind is west
+  if (side > 0) {
+    const [ex, ey] = toS(c, PIN.x, PIN.y + 120), h = fx.createRadialGradient(ex, ey, 0, ex, ey, 520 * c.s);
+    h.addColorStop(0, `rgba(17,183,242,${.28 * side})`); h.addColorStop(1, "rgba(17,183,242,0)");
+    fx.fillStyle = h; fx.fillRect(0, 0, 1080, 1920);
+  }
+  // cut to the water
+  fx.save(); fx.globalCompositeOperation = "destination-out"; fx.fillStyle = "#000"; fx.fill(land, "nonzero"); fx.restore();
+  // the west side, land and water alike, goes dark: blown out (one soft gradient, no traced edge)
+  if (side > 0) {
+    const [wx, wy] = toS(c, 470, 820), g = fx.createRadialGradient(wx, wy, 0, wx, wy, 760 * c.s);
+    g.addColorStop(0, `rgba(0,0,0,${.55 * side})`); g.addColorStop(.6, `rgba(0,0,0,${.4 * side})`); g.addColorStop(1, "rgba(0,0,0,0)");
+    fx.fillStyle = g; fx.fillRect(0, 0, 1080, 1920);
+  }
+}
+
+/* ---- above: coast lines, wind, pin ---- */
+function coast(pts, L, t, c, col, a, run) {
+  const f = E.inOut(seg(t, ...T.coast)), sw = Math.sqrt(c.s);
+  if (f <= 0 || a <= 0) return;
+  const pp = upTo(pts, L, f);
+  tp.lineCap = "round"; tp.lineJoin = "round";
+  path(tp, pp, c);
+  tp.shadowColor = rgba(col, .95 * a); tp.shadowBlur = 30;
+  tp.lineWidth = 11 * sw; tp.strokeStyle = rgba(col, .75 * a); tp.stroke();
+  tp.shadowBlur = 0; tp.lineWidth = 3.4 * sw; tp.strokeStyle = rgba(WHITE, a); tp.stroke();
+  if (f < 1) {
+    const [hx, hy] = toS(c, ...pp.at(-1)), R = 46 * sw, g = tp.createRadialGradient(hx, hy, 0, hx, hy, R);
+    g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.3, rgba(col, .8 * a)); g.addColorStop(1, rgba(col, 0));
+    tp.fillStyle = g; tp.fillRect(hx - R, hy - R, 2 * R, 2 * R);
+  } else if (run > 0) {
+    // light running along the coast that is on
+    tp.setLineDash([60 * sw, 340 * sw]); tp.lineDashOffset = -t * 420;
+    tp.lineWidth = 6 * sw; tp.strokeStyle = `rgba(255,255,255,${.85 * run})`; tp.shadowColor = "rgba(255,255,255,.9)"; tp.shadowBlur = 16; tp.stroke();
+    tp.setLineDash([]); tp.shadowBlur = 0;
+  }
+}
+// wind: the direction it blows FROM swings 135 (SE) -> 270 (W), clockwise through south
+const windFrom = (t) => lerp(135, 270, E.inOut(seg(t, ...T.swing)));
+const ARROW = { x: 1250, y: 1100 };
+function drawWind(t, c) {
+  const on = seg(t, ...T.wind) * (1 - seg(t, 6.4, 6.9));
+  if (on <= 0) return;
+  const to = (windFrom(t) + 180) * Math.PI / 180, vx = Math.sin(to), vy = -Math.cos(to);
+  // streaks across the whole frame, flowing with the wind
+  for (let i = 0; i < 90; i++) {
+    const span = 1500, u = ((t * (330 + hash(`v${i}`) * 220) + hash(`o${i}`) * span) % span) - span / 2;
+    const x = 540 + (hash(`x${i}`) - .5) * 1300 + u * vx, y = 960 + (hash(`y${i}`) - .5) * 2100 + u * vy;
+    const len = 60 + hash(`l${i}`) * 120, a = on * (.22 + .3 * hash(`a${i}`)) * clamp((span / 2 - Math.abs(u)) / 200);
+    if (a <= .01) continue;
+    const g = tp.createLinearGradient(x, y, x - vx * len, y - vy * len);
+    g.addColorStop(0, `rgba(235,248,255,${a})`); g.addColorStop(1, "rgba(235,248,255,0)");
+    tp.beginPath(); tp.moveTo(x, y); tp.lineTo(x - vx * len, y - vy * len); tp.lineWidth = 3.2; tp.strokeStyle = g; tp.stroke();
+  }
+  // the arrow, in a ring
+  const [ax, ay] = toS(c, ARROW.x, ARROW.y), k = E.outBack(clamp(seg(t, T.wind[0], T.wind[1] + .3))), S = 1.0 * k;
+  tp.save(); tp.translate(ax, ay); tp.globalAlpha = on;
+  tp.beginPath(); tp.arc(0, 0, 150 * S, 0, 7); tp.fillStyle = "rgba(3,42,250,.32)"; tp.fill();
+  tp.lineWidth = 5; tp.strokeStyle = "rgba(17,183,242,.85)"; tp.shadowColor = "#11b7f2"; tp.shadowBlur = 24; tp.stroke();
+  for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6; tp.beginPath(); tp.moveTo(Math.sin(q) * 128 * S, -Math.cos(q) * 128 * S); tp.lineTo(Math.sin(q) * (i % 3 ? 140 : 118) * S, -Math.cos(q) * (i % 3 ? 140 : 118) * S); tp.lineWidth = i % 3 ? 3 : 6; tp.strokeStyle = "rgba(235,248,255,.7)"; tp.stroke(); }
+  tp.rotate(to);
+  tp.beginPath();
+  tp.moveTo(0, -112 * S); tp.lineTo(52 * S, -30 * S); tp.lineTo(16 * S, -40 * S); tp.lineTo(12 * S, 104 * S); tp.lineTo(-12 * S, 104 * S); tp.lineTo(-16 * S, -40 * S); tp.lineTo(-52 * S, -30 * S); tp.closePath();
+  tp.fillStyle = "#fff"; tp.shadowColor = "#11b7f2"; tp.shadowBlur = 30; tp.fill();
+  tp.restore(); tp.shadowBlur = 0;
+}
+function drawPin(t, c) {
+  const k = E.outBack(clamp(seg(t, T.pin, T.pin + .45))), o = clamp(seg(t, T.pin, T.pin + .2)) * (1 - seg(t, T.open[0] + .2, T.open[1]));
+  if (o <= 0) return;
+  const [px, py] = toS(c, PIN.x, PIN.y), sc = Math.max(1, Math.sqrt(c.s));
+  for (let r = 0; r < 3; r++) {
+    const q = ((t / 1.6 + r / 3) % 1 + 1) % 1;
+    tp.beginPath(); tp.arc(px, py, (16 + q * 120) * sc, 0, 7); tp.lineWidth = 5; tp.strokeStyle = `rgba(36,177,97,${(1 - q) * .9 * o})`; tp.stroke();
+  }
+  tp.beginPath(); tp.arc(px, py, 19 * k * sc, 0, 7); tp.fillStyle = `rgba(255,255,255,${o})`; tp.shadowColor = "#24b161"; tp.shadowBlur = 34; tp.fill(); tp.shadowBlur = 0;
+  tp.lineWidth = 8 * sc; tp.strokeStyle = `rgba(36,177,97,${o})`; tp.stroke();
+}
+function drawTop(t, c) {
+  tp.clearRect(0, 0, 1080, 1920);
+  const side = E.inOut(seg(t, ...T.side)), fade = 1 - seg(t, T.dive[0] + .1, T.dive[0] + .6);   // traced lines leave before the close-up
+  coast(WEST, WL, t, c, mix(BLUE, GREY, side), lerp(1, .35, side) * fade, 0);
+  coast(EAST, EL, t, c, mix(BLUE, GREEN, side), fade, side * fade);
+  drawWind(t, c);
+  drawPin(t, c);
+}
+
+/* ---- titles and chips ---- */
+function words(e) {
+  e.innerHTML = e.innerHTML.split(/<br\s*\/?>/i).map((l) => l.trim().split(" ").map((w) => `<span class="w">${w}</span>`).join(" ")).join("<br>");
+  return [...e.querySelectorAll(".w")];
+}
+const hookW = words($("hook")), endW = words($("end"));
+function reveal(ws, t, t0, t1 = 1e9, st = .1) {
+  ws.forEach((w, i) => {
+    const k = E.outExpo(seg(t, t0 + i * st, t0 + i * st + .7)) * (1 - E.in3(seg(t, t1 - .35, t1)));
+    w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 60}px) scale(${lerp(.92, 1, k)})`;
+  });
+}
+const W = {};
+// a chip that pops in at a, out at z; with two labels it morphs from the first to the second over [m, m + .35]
+function chip(id, t, a, z, x, y, m = 1e9, bg0 = [3, 42, 250], bg1 = bg0, align = "left") {
+  const e = $(id), sp = e.querySelectorAll("span");
+  const k = E.outExpo(seg(t, a, a + .55)) * (1 - E.in3(seg(t, z - .3, z)));
+  vis(e, k > .002);
+  if (k <= .002) return;
+  if (!W[id]) W[id] = [...sp].map((s) => s.offsetWidth + 80);
+  const g = sp.length > 1 ? E.inOut(seg(t, m, m + .35)) : 0, w = lerp(W[id][0], W[id][1] ?? W[id][0], g);
+  let left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+  left = clamp(left, 65, 1015 - w);
+  Object.assign(e.style, { width: w + "px", left: left + "px", top: clamp(y, TOP, 1248 - 86) + "px", opacity: k,
+    transform: `translateY(${(1 - k) * 30}px) scale(${lerp(.85, 1, E.outBack(clamp(k)))})`, background: `rgb(${mix(bg0, bg1, g)})` });
+  if (sp.length > 1) {
+    sp[0].style.opacity = 1 - g; sp[0].style.transform = `translateY(${-g * 26}px)`;
+    sp[1].style.opacity = g; sp[1].style.transform = `translateY(${(1 - g) * 26}px)`;
+  }
+}
+
+/* ---- Rosa particles (as in 2026-w50-03), drawn under the app ---- */
+const pt = $("pt").getContext("2d");
+const PS = 2.5, PAL = ["125,185,240", "94,205,205"];
+function particles(t, o, band = 1920, alpha = .5, dens = 1.8) {
+  pt.clearRect(0, 0, 1080, 1920);
+  if (o <= 0) return;
+  const w = 1080, n = Math.round(((w / PS) * (band / PS)) / 11000 * dens);
+  pt.save(); pt.globalCompositeOperation = "screen";
+  for (let i = 0; i < n; i++) {
+    const life = 4 * (.8 + .4 * hash(`sl${i}`)), off = hash(`so${i}`) * 4, k = Math.floor((t + off) / life), age = t + off - k * life;
+    const r = (s) => hash(`s${s}${i}-${k}`);
+    const depth = Math.pow(r("d"), .85), rad = (.5 + depth * 2.7) * PS;
+    const vy = (.24 + depth * 1.4) * 60 * PS, vx = (r("v") - .5) * (.05 + depth * .28) * 60 * PS;
+    const ph = r("p") * 6.28, ws = (.004 + r("w") * .012) * 60, wa = (.05 + depth * .4) * 60 * PS;
+    const x = r("x") * w + vx * age + (wa / ws) * (Math.cos(ph) - Math.cos(ph + ws * age));
+    const y = 1920 + 75 - r("y") * band * .75 - vy * age;
+    const lf = age / life, env = lf < .15 ? lf / .15 : lf > .7 ? (1 - lf) / .3 : 1;
+    const tw = .75 + .25 * Math.sin(r("t") * 6.28 + (.008 + r("s") * .025) * 60 * age);
+    const fin = Math.min(1, (1920 - y) / (80 * PS)), fout = Math.min(1, Math.max(0, y - (1920 - band)) / 420);
+    const a = clamp((.22 + depth * .7) * alpha * fin * fout * tw * env) * o;
+    if (a < .003) continue;
+    const c = PAL[Math.floor(r("c") * PAL.length)], R = rad * (depth < .45 ? 2.2 : 1.3);
+    const g = pt.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(.45, `rgba(${c},${a * .8})`); g.addColorStop(1, `rgba(${c},0)`);
+    pt.fillStyle = g; pt.fillRect(x - R, y - R, 2 * R, 2 * R);
+  }
+  pt.restore();
+}
+
+/* ---- the app: the whole page, 1170 px wide capture ---- */
+const PW = 1170, WIND = { x0: 512, y0: 893, x1: 968, y1: 968 };   // the Wind row: label and bar (capture px)
+const box = (e, x, y, w, h, r = 0) => Object.assign(e.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+
+function seek(t) {
+  const c = cam(t), mapOn = t < T.open[1] + .05;
+  ["map", "fx", "vig", "top"].forEach((id) => vis($(id), mapOn));
+  const [px, py] = toS(c, PIN.x, PIN.y);
+  if (mapOn) {
+    placeMap(c);
+    const bl = 6 * seg(t, T.dive[0] + .6, T.dive[1]);
+    $("map").style.filter = bl > .2 ? `blur(${bl}px)` : "none";
+    drawSea(t, c); drawTop(t, c);
+    $("fx").style.opacity = 1 - seg(t, T.dive[0] + .1, T.dive[0] + .6);   // the traced land outline would show its corners up close
+  }
+
+  // hook: the country first
+  vis($("hook"), t < 2.9);
+  $("hook").style.top = TOP + 40 + "px";
+  reveal(hookW, t, .05, 2.9, .12);
+
+  // map chips, anchored to the map
+  const side = T.side[0] + .1;
+  { const [x, y] = toS(c, 600, 590); chip("cW", t, 1.8, 6.4, x, y, side, [3, 42, 250], [52, 58, 72], "right"); }
+  { const [x, y] = toS(c, 1180, 760); chip("cE", t, 2.0, 6.4, x, y, side, [3, 42, 250], [20, 150, 78]); }
+  { const [x, y] = toS(c, ARROW.x, ARROW.y); chip("cS", t, 2.2, 3.15, 90, 1150); chip("cWind", t, 3.05, 6.4, x - 175 * c.s, y - 43, T.swing[0] + .55, [3, 42, 250], [3, 42, 250], "right"); }
+  chip("cK", t, T.pin + .15, T.dive[0] + .5, px - 46, py - 43, 1e9, [20, 150, 78], [20, 150, 78], "right");
+
+  // the app grows out of the pin, then glides to the wind bar, then steps back into the closing card
+  const app = $("app"), page = $("page");
+  vis(app, t >= T.open[0]);
+  if (t >= T.open[0]) {
+    const open = E.inOut(seg(t, ...T.open)), cl = E.inOut(seg(t, ...T.close));
+    const g = E.inOut(seg(t, ...T.glide)) * (1 - cl);
+    const Wd = lerp(1080, 760, cl), L = (1080 - Wd) / 2, Tp = lerp(0, 780, cl), k = Wd / PW;
+    box(app, L, Tp, Wd, 1920 - Tp + 60, lerp(0, 52, cl));
+    app.style.transformOrigin = `${px}px ${py}px`;
+    app.style.transform = open < 1 ? `scale(${lerp(.06, 1, open)})` : "none";
+    app.style.opacity = clamp(open / .2);
+    if (open < 1) app.style.borderRadius = lerp(400, 0, open) + "px";
+    app.style.boxShadow = cl > 0 ? `0 0 0 3px rgba(245,240,232,${.14 * cl}), 0 50px 140px rgba(3,42,250,${.45 * cl})` : "none";
+    // glide: the wind row moves to the middle of the frame and grows
+    // a gentle push only, centred on the page so both sides crop alike (never half a screen: operator, w49-02)
+    const z = lerp(1, 1.03, g);
+    const cx = PW / 2, cy = (WIND.y0 + WIND.y1) / 2;
+    const sx = Wd / 2, sy = cy * k + (1 - open) * 30 + 40 * g;
+    const tx = sx - cx * k * z, ty = sy - cy * k * z;
+    page.style.transform = `translate(${tx}px, ${ty}px) scale(${k * z})`;
+    const rk = seg(t, T.ring[0], T.ring[0] + .4) * (1 - seg(t, T.ring[1] - .3, T.ring[1]));
+    vis($("ring"), rk > 0);
+    if (rk > 0) {
+      const gr = lerp(1.12, 1, E.outExpo(rk)) + .01 * Math.sin(t * 5), w = (WIND.x1 - WIND.x0 + 60) * gr, h = (WIND.y1 - WIND.y0 + 16) * gr;   // tight: clears the Period and Clarity rows
+      box($("ring"), tx + ((WIND.x0 + WIND.x1) / 2 - w / 2) * k * z, ty + (cy - h / 2) * k * z, w * k * z, h * k * z, 26);
+      $("ring").style.opacity = rk;
+    }
+  } else vis($("ring"), false);
+
+  // closing: particles in the blank space (under the app), the title, rosa.surf
+  const endOn = t >= T.close[0];
+  vis($("endBg"), endOn); $("endBg").style.opacity = seg(t, T.close[0], T.close[0] + .5);
+  vis($("pt"), endOn);
+  particles(t, seg(t, T.close[0] + .3, T.close[1] + .6), 1920, .95, 3.2);
+  vis($("end"), t >= T.close[0] + .5);
+  $("end").style.top = TOP + 20 + "px";
+  reveal(endW, t, T.close[0] + .55, 1e9, .12);
+  const cta = $("cta"), kk = E.outExpo(seg(t, T.close[1] + .5, T.close[1] + 1.1));
+  vis(cta, kk > .002);
+  Object.assign(cta.style, { left: (1080 - cta.offsetWidth) / 2 + "px", top: TOP + 320 + "px", opacity: kk, transform: `translateY(${(1 - kk) * 30}px) scale(${lerp(.85, 1, E.outBack(clamp(kk)))})` });
+  if (kk > 0) { const gg = 30 + 10 * Math.sin(t * 2.6); cta.style.boxShadow = `0 0 ${gg}px #032afaaa, 0 0 ${gg * 2.4}px #032afa55`; }
+}
+
+let ready = null;
+window.__film = { seek: async (t) => {
+  ready = ready || Promise.all([document.fonts.load("820 100px Inter"), document.fonts.load("720 46px Inter"), document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+  await ready; seek(t);
+} };
+</script>
+</body></html>

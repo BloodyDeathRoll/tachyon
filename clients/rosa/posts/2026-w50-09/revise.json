@@ -1,0 +1,17 @@
+{
+ "state": "done",
+ "step": "done",
+ "notes": "Always start zoomed out on the country: open on Indonesia from space, then fall onto Bali.",
+ "changes": "- Opens on Indonesia from space (NASA Blue Marble, country.jpg) and falls onto Bali by 1.9 s; the Sentinel picture of Bali resolves out of it in a soft circle.\n- Coast lines, swell and chips start once the camera lands (1.7-2.2 s); the voice-over timing is unchanged.",
+ "kind": null,
+ "error": null,
+ "updated_at": "2026-12-05T09:35:42+00:00",
+ "skip_edit": true,
+ "revoice": false,
+ "verdicts": {
+  "reel": "VERDICT: FAIL (worst band 0.71x; text or UI in a band shows as > 0.6x)",
+  "story": "VERDICT: FAIL (worst band 0.72x; text or UI in a band shows as > 0.6x)",
+  "reel spec": "VERDICT: PASS",
+  "story spec": "VERDICT: PASS"
+ }
+}

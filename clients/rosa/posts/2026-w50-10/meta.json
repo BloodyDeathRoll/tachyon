@@ -1,0 +1,41 @@
+{
+  "slot_id": "2026-w50-10",
+  "title": "El Quemao deadpan",
+  "pillar": "Spot spotlight",
+  "angle": "Opens full screen on Pixabay footage of a heavy wave detonating over dark volcanic reef, a new clip sourced at render (none of the five files now in public/footage/, nor 201766_large.mp4, nor Pixabay ids 68121, 36602, 123523, 36610, 78539, 31517, 74888, 2668; check every video under clients/rosa/posts/ before picking), with the deadpan line \"The reef has no customer service.\" in big type and nothing else on it: no shapes, circles or rings. Cut to a real satellite image filling the viewport, zoomed out on the Canary Islands from space with \"Canary Islands, Spain\" on screen, falling onto Lanzarote, then onto La Santa, where a brand-blue pin lands on the reef itself at El Quemao (29.1096, -13.6664; reef, swell window 198-328°, offshore 83°, all from Rosa's data/spots/canary-islands.yaml) with \"El Quemao, Lanzarote, Spain\". The pin opens the live El Quemao spot page full width (spot-el-quemao.png, light theme, recaptured on render day), settling on the day's rating with its Size, Period and Wind bars, never cropped artificially. End card: \"rosa.surf, link in bio.\" in brand blues with the logo, scored with an Instagram track picked at render that no posts/*/meta.json \"track\" has used; every title fully in frame with its y, p and g intact, and no flash on the first frames.",
+  "hook_formula": "The reef has no customer service.",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Grunge Fleek (Makana), instagram",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "remotion",
+    "reel": "film-2026-w50-10",
+    "story": "film-2026-w50-10-story",
+    "source": "engines/remotion/src/films/film-2026-w50-10.tsx",
+    "music": "clients/rosa/assets/music/surf-rock-summer-325576.mp3"
+  },
+  "track": "ig:429266027671769",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-10",
+  "plan": "manual",
+  "motion": "dale-vaz-cc612a",
+  "theme": "light",
+  "duration_s": 20.05,
+  "audio_configuration": {
+    "audio_id": "429266027671769",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Grunge Fleek",
+    "artist": "Makana",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/472365432_1126541998928463_7104594382258290626_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=MRDDYjiSOOEQ7kNvwGzm7VF&_nc_oc=AdpgHs1A02tffG8_u4FybCAkEe5g_plvWlvUhon1mThlgDz7Q163c365z5fuvIGcVFk&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=ko2BYlNmTdHFi-nTko3MKQ&oh=00_AQV5UVIKdEDo7KVc0B_41ntKGouMu0yQV8vO2CSW5sx9hg&oe=6B19F520",
+    "duration": 215,
+    "link": null,
+    "preview_of": "ig:429266027671769"
+  }
+}

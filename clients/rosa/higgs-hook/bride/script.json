@@ -1,0 +1,13 @@
+{
+  "title": "The bride at Chicama",
+  "slug": "bride",
+  "joke": "Said yes to the swell.",
+  "joke_lines": [
+    "Said yes to",
+    "the swell."
+  ],
+  "lock": {
+    "9x16": 2.0,
+    "16x9": 2.0
+  }
+}

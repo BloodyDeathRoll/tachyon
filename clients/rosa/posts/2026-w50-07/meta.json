@@ -1,0 +1,28 @@
+{
+  "slot_id": "2026-w50-07",
+  "title": "Anchor Point sketch",
+  "pillar": "Spot spotlight",
+  "angle": "The film opens on the Mediterranean from space and zooms down onto the satellite picture of the Taghazout coast; a hand-drawn brand-blue line sketches the long right point at Anchor Point stroke by stroke, then arrows draw winter northwest swell peeling down it. An easterly wind arrow is sketched coming off the land and turns green. The sketch lifts off as the camera dives into the pin, and Anchor Point's spot page opens full screen in the dark theme. Closing title \"Plan the point\" above the app, particles in the blank areas.",
+  "hook_formula": "Anchor Point, Morocco",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Surf Rock (alex-morgan), file",
+  "engine": "remotion 4 (engines/remotion)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w50-07/film",
+    "source": "clients/rosa/posts/2026-w50-07/film/index.html",
+    "music": "clients/rosa/assets/music/surf-rock-591326.mp3"
+  },
+  "track": "surf-rock-alex-morgan",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w50-07",
+  "plan": "2026-W50",
+  "motion": null,
+  "theme": "dark",
+  "duration_s": 23.4,
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2026"
+}

@@ -1,0 +1,41 @@
+{
+  "slot_id": "2026-w49-08",
+  "title": "Share a spot",
+  "pillar": "Product feature",
+  "angle": "A crew chat asks about Saturday; Sam: \"Is it even any good? Checking Rosa\". One tap on Rosa's share button and the Manu Bay card (its real map) flies in, flips to the forecast, the crew piles in, an alarm clock rings for the best session over ocean wave footage, and everyone's phone shows the spot's map: Rosa lets you know.",
+  "hook_formula": "The crew chat that can't decide",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Good Time (Alex Blue), instagram",
+  "engine": "html (hand-made motion film)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-08/film",
+    "source": "clients/rosa/posts/2026-w49-08/film/index.html",
+    "music": "clients/rosa/assets/music/upbeat-groove-620328.mp3"
+  },
+  "track": "ig:622819303274042",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-08",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "scheduled_at": "2026-12-03T18:30:00+00:00",
+  "duration_s": 18.0,
+  "audio_configuration": {
+    "audio_id": "622819303274042",
+    "audio_volume": 100,
+    "video_volume": 1
+  },
+  "track_info": {
+    "title": "Good Time",
+    "artist": "Alex Blue",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/509360948_1246481466833358_3087307492853735744_n.jpg?stp=dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=pn6P7wTRWtYQ7kNvwE3sNTH&_nc_oc=AdontjLVN63qKvdh_YZ9LpFoD1xBLmyqGYNsrIMSAD7HpVDgN68igKz3ZpILqvMOE2Q&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=ddOyanInsJ-JNsIG1Su3_A&oh=00_AQSXZ0fxjANlwr4a7tCbjdcvZkQiTSwDaF8_8u3SJmGNow&oe=6B0DF2B3",
+    "duration": 141.1,
+    "link": null,
+    "preview_of": "ig:622819303274042"
+  }
+}

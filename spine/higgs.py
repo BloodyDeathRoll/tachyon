@@ -1,23 +1,27 @@
 """higgs-hook: reels built on two Higgsfield clips (docs/HIGGS-HOOK.md).
 
-    .venv/bin/python -m spine.higgs check   <client> <batch> <nn>
-    .venv/bin/python -m spine.higgs screens <client> <batch> <nn>       # record the app flow
-    .venv/bin/python -m spine.higgs render  <client> <batch> <nn> vertical|horizontal|both
+    .venv/bin/python -m spine.higgs check   <client> <slug>
+    .venv/bin/python -m spine.higgs screens <client> <slug>       # record the app flow
+    .venv/bin/python -m spine.higgs render  <client> <slug> vertical|horizontal|both
 
-A script lives in clients/<c>/higgs-hook/<batch>/<nn>/: script.json (written by the higgs-hook
+A script lives in clients/<c>/higgs-hook/<slug>/ (its slug: samurai, diver, …): script.json (written by the higgs-hook
 skill), the operator's clips s1-9x16.mp4, s1-16x9.mp4, s5-9x16.mp4, s5-16x9.mp4, and after a
 render out/video.mp4 + out/video-story.mp4 (vertical) and/or out/video-16x9.mp4 (horizontal).
 The operator uploads the result through the dashboard (Calendar → Add new).
 
-Timeline: scene 1 clip (its own sound) with the joke on top, the hook card, the app screens
-(a real recording of the live app, `screens`), scene 5 clip with the end card. Music and the
-voice-over come in after scene 1; the clips keep their native audio.
+Film (Remotion `HiggsFilm`, one template for every script): scene 1 clip with the joke on top
+(two lines, from 2 s), the app section (the same in every film), scene 5 clip with the lockup
+rising at the clip's key moment. Sound: the clips' own, no music, no voice-over.
+script.json: title, joke_lines [line 1, line 2 (the punch)], lock {"9x16": s, "16x9": s} (seconds
+into scene 5), optional app_line (replaces "Location is everything."), optional joke_low (joke at the bottom),
+optional app_screen (an image in the script folder shown instead of the home screen), app_dir (a folder in the script
+folder with its own home/ and scr/ frames, replacing the shared ones), app_one_line (9:16),
+joke_white (the punch line white too), text_shadow (every text's shadow strength, 1 = default). The script itself (prompts, caption) lives in Notion. `screens` re-records the app (the shared frames in public/higgs/app).
 """
 
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -31,49 +35,42 @@ REMOTION = ROOT / "engines" / "remotion"
 PUBLIC = REMOTION / "public" / "higgs"
 RENDER_TIMEOUT_MS = 180_000
 
-S1, HOOK, S5 = 5.0, 2.0, 5.0          # seconds
-SCREENS_MIN, SCREENS_MAX = 4.0, 10.0
-JOKE_AT = 2.0                         # the joke lands this far into scene 1
-CLIP_GAIN = {"s1": 1.0, "s5": 0.35}   # scene 5's sound sits under the music and the voice
+SCREENS_MAX = 10.0
+JOKE_MAX = 18                         # characters per joke line; longer ones shrink the type too far
 FORMATS = {"vertical": ("9x16",), "horizontal": ("16x9",), "both": ("9x16", "16x9")}
-REQUIRED = ("title", "joke", "hook", "screens", "end", "vo")
-STEP_KEYS = {"go", "wait", "scroll", "zoom", "swipe", "tap"}
+REQUIRED = ("title", "joke_lines", "lock")
 
 
-def script_dir(client: str, batch: str, nn: str) -> Path:
-    return C.client_dir(client) / "higgs-hook" / batch / nn
+def script_dir(client: str, slug: str) -> Path:
+    return C.client_dir(client) / "higgs-hook" / slug
 
 
-def load(client: str, batch: str, nn: str) -> dict:
-    return json.loads((script_dir(client, batch, nn) / "script.json").read_text())
+def load(client: str, slug: str) -> dict:
+    return json.loads((script_dir(client, slug) / "script.json").read_text())
 
 
-def check(client: str, batch: str, nn: str, fmt: str = "both") -> list[str]:
+def check(client: str, slug: str, fmt: str = "both") -> list[str]:
     """Everything that stops a render, as plain lines. Empty = ready."""
-    d = script_dir(client, batch, nn)
+    d = script_dir(client, slug)
     if not (d / "script.json").exists():
         return [f"no script.json in {d}"]
-    s = load(client, batch, nn)
+    s = load(client, slug)
     issues = [f"script.json has no {k}" for k in REQUIRED if not s.get(k)]
-    end = s.get("end") or {}
-    issues += [f"end card has no {k}" for k in ("line", "button") if not end.get(k)]
-    if re.search(r"\btry\b.*\bfree\b", f"{end.get('line', '')} {end.get('button', '')}", re.I):
-        issues.append("end card says 'try ... free' (implies paying later)")
-    if "comment" in f"{end.get('line', '')} {end.get('button', '')} {s.get('vo', '')}".lower():
-        issues.append("'comment' in the call to action (decision 13)")
-    steps = (s.get("screens") or {}).get("steps") or []
-    if not steps or "go" not in steps[0]:
-        issues.append("screens.steps must start with a 'go'")
-    for i, st in enumerate(steps):
-        if len(st) != 1 or next(iter(st)) not in STEP_KEYS:
-            issues.append(f"screens.steps[{i}] must be one of {sorted(STEP_KEYS)}")
-    at = (s.get("screens") or {}).get("at")
-    ok = isinstance(at, list) and len(at) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in at)
-    if at is not None and not (ok and -90 <= at[0] <= 90 and -180 <= at[1] <= 180):
-        issues.append("screens.at must be [lat, lon]")
+    lines = s.get("joke_lines")
+    if lines and not (isinstance(lines, list) and len(lines) == 2 and all(isinstance(l, str) and l.strip() for l in lines)):
+        issues.append("joke_lines must be two lines")
+    elif lines:
+        issues += [f"joke line '{l}' is over {JOKE_MAX} characters" for l in lines if len(l) > JOKE_MAX]
     if fmt not in FORMATS:
         issues.append(f"format must be one of {sorted(FORMATS)}")
+    if s.get("app_screen") and not (d / s["app_screen"]).exists():
+        issues.append(f"missing app_screen {s['app_screen']}")
+    if s.get("app_dir") and not all((d / s["app_dir"] / k).is_dir() for k in ("home", "scr")):
+        issues.append(f"app_dir {s['app_dir']} needs home/ and scr/")
     for ratio in FORMATS.get(fmt, ()):
+        lk = (s.get("lock") or {}).get(ratio) if isinstance(s.get("lock"), dict) else None
+        if s.get("lock") and not (isinstance(lk, (int, float)) and not isinstance(lk, bool) and 0 < lk < 5):
+            issues.append(f"lock.{ratio} must be seconds into scene 5 (0-5)")
         for sc in ("s1", "s5"):
             if not (d / f"{sc}-{ratio}.mp4").exists():
                 issues.append(f"missing clip {sc}-{ratio}.mp4")
@@ -184,14 +181,14 @@ def speedup(seconds: float) -> float:
     return min(max(seconds / SCREENS_MAX, 1.0), 1.5)
 
 
-def screens(client: str, batch: str, nn: str) -> Path:
+def screens(client: str, slug: str) -> Path:
     """Drive the live app through screens.steps at phone size and record it → screens.mp4.
     Two passes in one browser profile: the first warms the cache, the second is recorded."""
     import tempfile
     from playwright.sync_api import sync_playwright
     from . import capture as CAP
-    d = script_dir(client, batch, nn)
-    spec = load(client, batch, nn)["screens"]
+    d = script_dir(client, slug)
+    spec = load(client, slug)["screens"]
     theme = spec.get("theme", "dark")
     tmp = d / ".rec"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -201,7 +198,9 @@ def screens(client: str, batch: str, nn: str) -> Path:
     init = CAP.INIT.replace("THEME", theme) + NUDGE + SHARE
     with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
         for warm in (True, False):
-            rec = {} if warm else {"record_video_dir": str(tmp), "record_video_size": {"width": W * 2, "height": H * 2}}
+            # Playwright only scales the page down to record_video_size, never up: a bigger size left the
+            # page in the top-left quarter of a grey frame. Record at viewport size.
+            rec = {} if warm else {"record_video_dir": str(tmp), "record_video_size": {"width": W, "height": H}}
             ctx = p.chromium.launch_persistent_context(profile, **opts, **rec)
             ctx.add_init_script(init)
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
@@ -218,90 +217,68 @@ def screens(client: str, batch: str, nn: str) -> Path:
     return out
 
 
-def timeline(s: dict, screens_s: float) -> dict:
-    """Seconds for every beat; the Remotion composition only places them."""
-    sc = min(max(screens_s, SCREENS_MIN), SCREENS_MAX)
-    a = S1 + HOOK
-    return {"seconds": round(a + sc + S5, 2),
-            "s1": [0.0, S1], "joke": [JOKE_AT, S1], "hook": [S1, a], "screens": [a, a + sc], "s5": [a + sc, a + sc + S5],
-            "end": [a + sc + 1.2, a + sc + S5]}
+COMPS = {"9x16": [("HiggsFilm", "reel", "video.mp4"), ("HiggsFilm-story", "story", "video-story.mp4")],
+         "16x9": [("HiggsFilm-16x9", "reel", "video-16x9.mp4")]}
 
 
-def props(s: dict, key: str, ratio: str, variant: str, tl: dict) -> dict:
-    return {"variant": variant, "wide": ratio == "16x9", "timeline": tl,
-            "s1": f"higgs/{key}/s1-{ratio}.mp4", "s5": f"higgs/{key}/s5-{ratio}.mp4", "screens": f"higgs/{key}/screens.mp4",
-            "s1Gain": CLIP_GAIN["s1"], "s5Gain": CLIP_GAIN["s5"],
-            "joke": s["joke"], "hook": s["hook"], "endLine": s["end"]["line"], "button": s["end"]["button"],
-            "url": "rosa.surf", "handle": "@rosa_surf_forecast"}
+def props(s: dict, slug: str, ratio: str, variant: str, s1: float, s5: float) -> dict:
+    return {"variant": variant, "clips": f"higgs/{slug}", "s1": round(s1, 3), "s5": round(s5, 3),
+            "joke": [l.split() for l in s["joke_lines"]], "lock": s["lock"][ratio],
+            **({"app": s["app_line"]} if s.get("app_line") else {}),
+            **({"jokeLow": True} if s.get("joke_low") else {}),
+            **({"appScreen": f"higgs/{slug}/{s['app_screen']}"} if s.get("app_screen") else {}),
+            **({"appDir": f"higgs/{slug}/{s['app_dir']}"} if s.get("app_dir") else {}),
+            **({"appOneLine": True} if s.get("app_one_line") else {}),
+            **({"jokeWhite": True} if s.get("joke_white") else {}),
+            **({"textShadow": s["text_shadow"]} if s.get("text_shadow") is not None else {})}
 
 
-def _track(client: str, tid: str | None) -> dict | None:
-    from . import tracks as T
-    lib = [t for t in T._library(client) if t.get("source", "file") == "file"]
-    return next((t for t in lib if t["id"] == tid), lib[0] if lib else None)
-
-
-def render(client: str, batch: str, nn: str, fmt: str) -> list[Path]:
-    from . import tracks as T
-    from . import voice as V
+def render(client: str, slug: str, fmt: str) -> list[Path]:
     from .publisher import spec_check as SC
-    issues = check(client, batch, nn, fmt)
+    issues = check(client, slug, fmt)
     if issues:
         raise ValueError("; ".join(issues))
-    d = script_dir(client, batch, nn)
-    s = load(client, batch, nn)
-    if not (d / "screens.mp4").exists():
-        screens(client, batch, nn)
-    key = f"{batch}-{nn}"
-    pub = PUBLIC / key
+    d = script_dir(client, slug)
+    s = load(client, slug)
+    pub = PUBLIC / slug
     pub.mkdir(parents=True, exist_ok=True)
+    out = d / "out"
+    out.mkdir(exist_ok=True)
+    if s.get("app_screen"):
+        shutil.copy2(d / s["app_screen"], pub / s["app_screen"])
+    if s.get("app_dir"):
+        shutil.copytree(d / s["app_dir"], pub / s["app_dir"], dirs_exist_ok=True)
+    made = []
     for ratio in FORMATS[fmt]:
         for sc in ("s1", "s5"):
             shutil.copy2(d / f"{sc}-{ratio}.mp4", pub / f"{sc}-{ratio}.mp4")
-    shutil.copy2(d / "screens.mp4", pub / "screens.mp4")
-    tl = timeline(s, _duration(d / "screens.mp4"))
-    vo = d / "vo.wav"
-    if not vo.exists():   # one take for the whole VO (memory: never splice takes)
-        V.vo_file(client, V.clean(s["vo"]), s.get("voice") or V.DEFAULT_VOICE, vo)
-    track = _track(client, s.get("track"))
-    music_dir = C.client_dir(client) / "assets" / "music"
-    out = d / "out"
-    out.mkdir(exist_ok=True)
-    jobs = []
-    if "9x16" in FORMATS[fmt]:
-        jobs += [("HiggsHook", "9x16", "reel", out / "video.mp4"), ("HiggsHook-story", "9x16", "story", out / "video-story.mp4")]
-    if "16x9" in FORMATS[fmt]:
-        jobs += [("HiggsHook-16x9", "16x9", "reel", out / "video-16x9.mp4")]
-    made = []
-    for comp, ratio, variant, dst in jobs:
-        pf = d / f".props-{comp}.json"
-        pf.write_text(json.dumps(props(s, key, ratio, variant, tl)))
-        raw = d / f".raw-{comp}.mp4"
-        _run(["npx", "remotion", "render", "src/index.ts", comp, str(raw), f"--props={pf}", "--log=error",
-              f"--timeout={RENDER_TIMEOUT_MS}"], cwd=REMOTION)
-        _run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-c", "copy", "-map_metadata", "-1", "-movflags", "+faststart", str(dst)])
-        T._mux(dst, track, vo, tl["hook"][0], music_dir, film_audio=1.0, music_at=tl["hook"][0])
-        raw.unlink(missing_ok=True)
-        pf.unlink(missing_ok=True)
-        made.append(dst)
-    report = []
-    for f in made:
-        if f.name != "video-16x9.mp4":
-            report += [f"{f.name}: {i}" for i in SC.check_file(f)]
+        s1, s5 = _duration(d / f"s1-{ratio}.mp4"), _duration(d / f"s5-{ratio}.mp4")
+        for comp, variant, name in COMPS[ratio]:
+            pf, raw, dst = d / f".props-{comp}.json", d / f".raw-{comp}.mp4", out / name
+            pf.write_text(json.dumps(props(s, slug, ratio, variant, s1, s5)))
+            _run(["npx", "remotion", "render", "src/index.ts", comp, str(raw), f"--props={pf}", "--log=error",
+                  f"--timeout={RENDER_TIMEOUT_MS}"], cwd=REMOTION)
+            # the clips' own sound only (no music, no voice-over)
+            _run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                  "-map_metadata", "-1", "-movflags", "+faststart", str(dst)])
+            raw.unlink(missing_ok=True)
+            pf.unlink(missing_ok=True)
+            made.append(dst)
+    report = [f"{f.name}: {i}" for f in made if f.name != "video-16x9.mp4" for i in SC.check_file(f)]
     (out / "check.txt").write_text("\n".join(report or ["spec_check: PASS"]) + "\n")
     return made
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) >= 4 and argv[0] == "check":
-        issues = check(*argv[1:4], argv[4] if len(argv) > 4 else "both")
+    if len(argv) >= 3 and argv[0] == "check":
+        issues = check(*argv[1:3], argv[3] if len(argv) > 3 else "both")
         print("\n".join(issues) or "ready")
         return 1 if issues else 0
-    if len(argv) == 4 and argv[0] == "screens":
-        print(screens(*argv[1:4]))
+    if len(argv) == 3 and argv[0] == "screens":
+        print(screens(*argv[1:3]))
         return 0
-    if len(argv) == 5 and argv[0] == "render":
-        for f in render(*argv[1:5]):
+    if len(argv) == 4 and argv[0] == "render":
+        for f in render(*argv[1:4]):
             print(f)
         return 0
     print(__doc__)

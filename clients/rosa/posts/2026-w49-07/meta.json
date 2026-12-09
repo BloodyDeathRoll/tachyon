@@ -1,0 +1,54 @@
+{
+  "slot_id": "2026-w49-07",
+  "title": "Hiriketiya, explained",
+  "pillar": "Spot spotlight",
+  "angle": "Map film, spot explained. Satellite view of Sri Lanka's south coast from high up, then the camera dives to Hiriketiya bay. The bay is marked, then who surfs where and the season. A surfer's voice tells it; the closing card has the glowing button.",
+  "hook_formula": "From nowhere to the Sri Lanka surf trail",
+  "cta": "link in bio (rosa.surf on the end card)",
+  "audio_type": "Live It Up (Instrumental) (Giulio Cercato), instagram",
+  "engine": "html (tools/spotfilm)",
+  "film": {
+    "engine": "html",
+    "dir": "clients/rosa/posts/2026-w49-07/film",
+    "source": "clients/rosa/posts/2026-w49-07/film/index.html",
+    "music": "clients/rosa/assets/music/energetic-surf-rock-music-350069.mp3"
+  },
+  "track": "ig:881420714862337",
+  "trial": false,
+  "share_to_feed": true,
+  "thumb_offset": 1200,
+  "story": true,
+  "landing": "https://rosa.surf/",
+  "bio_link_while_live": "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w49-07",
+  "plan": "2026-W49",
+  "motion": null,
+  "theme": "dark",
+  "voiceover_script": "Hiriketiya rose from nowhere to a must-stop on the Sri Lanka surf trail. A wide bay, shaped like a scythe. Beginners ride the sand on the inside. Intermediates take the left on the reef. December to March is prime time. I check it on Rosa. It's free.",
+  "voiceover_voice": "dia:seed5",
+  "spotfilm": "clients/rosa/spotfilm/2026-W49/07-hiriketiya.yaml",
+  "scheduled_at": "2026-12-03T06:30:00+00:00",
+  "voiceover": {
+    "script": "Hiriketiya rose from nowhere to a must-stop on the Sri Lanka surf trail. A wide bay, shaped like a scythe. Beginners ride the sand on the inside. Intermediates take the left on the reef. December to March is prime time. I check it on Rosa. It's free.",
+    "voice": "gemini:Sadachbia",
+    "speed": 1.0,
+    "start": 0.5,
+    "file": "vo.wav",
+    "engine": "gemini-2.5-flash-preview-tts (Google AI Studio free tier, SynthID watermark), pauses silenced"
+  },
+  "forecast_generated_at": "2026-11-26T08:26:51+00:00",
+  "imagery_notice": "Contains modified Copernicus Sentinel data 2025",
+  "duration_s": 21.33,
+  "audio_configuration": {
+    "audio_id": "881420714862337",
+    "audio_volume": 30,
+    "video_volume": 100
+  },
+  "track_info": {
+    "title": "Live It Up (Instrumental)",
+    "artist": "Giulio Cercato",
+    "cover": "https://scontent-lhr11-1.xx.fbcdn.net/v/t39.30808-1/469664734_1119322796867067_2405028789482486743_n.jpg?stp=c159.159.682.682a_dst-jpg_s130x130_tt6&_nc_cat=1&ccb=1-7&_nc_sid=68a4df&_nc_ohc=m1xQ-iWWOWoQ7kNvwHOBl33&_nc_oc=AdoZTmZ5_3GsKAd3TjhK9x30E-M3VKF7EVXLH-ddP9tVlWNLkCcLCZxEQcmv1TJeIhE&_nc_zt=24&_nc_ht=scontent-lhr11-1.xx&edm=AOP_XFkEAAAA&_nc_gid=CfJrOTCrbPEyDDUnyxzdfg&oh=00_AQT4AuqX8ZD9a1gUDWz9cw7vIovFwd44MFDAUbCcDWXqXA&oe=6B0DF9FD",
+    "duration": 124.4,
+    "link": null,
+    "preview_of": "ig:881420714862337"
+  }
+}

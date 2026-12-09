@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>El Quemao landings · Rosa · 2026-w50-10</title>
+<!--
+  Sources (all files in this folder):
+    200511_large.mp4   Pixabay 200511, Lanzarote, heavy wave over black lava rock (pixabay.com/videos/id-200511/)
+    country.jpg        NASA Blue Marble Next Generation, GIBS WMS EPSG:3857, 1400 km centred on 29.1096,-13.6664 (fetched 2026-12-05)
+    mid.jpg            Sentinel-2 L2A 2026-09-23, 160 km (tools/spotfilm/sat.py)
+    close.jpg          Sentinel-2 L2A 2026-04-03, 50 km (tools/spotfilm/sat.py, 2026-12-05)
+    near.jpg        Sentinel-2 L2A 2026-04-03, 22 km (tools/spotfilm/sat.py, 2026-12-05)
+    spot-el-quemao.png live El Quemao spot page, light theme (engines/remotion/public/captures-light, 2026-12-05)
+  El Quemao 29.1096,-13.6664, La Santa: ~/Projects/rosa data/spots/canary-islands.yaml line 33.
+  Every element is a pure function of t; the <video> seeks per frame.
+-->
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0b1020; }
+body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; }
+.full { width: 1080px; height: 1920px; overflow: hidden; }
+
+/* masked line reveal: padding keeps descenders (y, p, g) inside the mask */
+.line { display: block; overflow: hidden; padding: 0.06em 0.08em 0.24em; margin: -0.06em -0.08em -0.24em; }
+.line > span { display: block; will-change: transform; }
+
+#foot video { width: 1080px; height: 1920px; object-fit: cover; transform-origin: 50% 40%; }
+#hook { position: absolute; left: 80px; top: 330px; width: 930px; color: #0d1225;
+        font-weight: 800; font-size: 104px; line-height: 1.08; letter-spacing: -0.035em; }
+#hook .gap { height: 34px; }
+
+#map { background: #050a1c; transform-origin: 540px 960px; }
+#map img { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#map .feather { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent), linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+                -webkit-mask-composite: source-in; mask-composite: intersect; }
+/* 160 km pass: land only (its sea alpha cut out), so Blue Marble's sea carries on with no seam */
+#map #L1 { -webkit-mask-image: none;
+           mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent),
+                       url(mid-sea.png), linear-gradient(#000, #000);
+           mask-size: 100% 100%; mask-repeat: no-repeat; mask-composite: intersect, intersect, exclude, add; }
+#vignette { background: radial-gradient(120% 80% at 50% 45%, transparent 55%, rgba(3,8,24,.55) 100%); }
+#country-t { position: absolute; left: 80px; top: 330px; width: 930px; color: #fff;
+             font-weight: 800; font-size: 96px; line-height: 1.08; letter-spacing: -0.03em; text-shadow: 0 4px 30px rgba(0,0,0,.45); }
+
+#pin { position: absolute; left: 0; top: 0; width: 112px; height: 150px; transform-origin: 56px 150px; filter: drop-shadow(0 14px 18px rgba(0,0,0,.45)); }
+#tags { position: absolute; left: 0; top: 0; width: 1080px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.tag { background: #032afa; color: #fff; font-weight: 700; letter-spacing: -0.02em; border-radius: 28px; text-align: center;
+       padding: 16px 48px 24px; line-height: 1.18; will-change: transform, opacity; box-shadow: 0 12px 34px rgba(3,10,60,.35); }
+.tag span { display: block; }
+.tag .big { font-size: 76px; font-weight: 800; }
+.tag .small { font-size: 52px; font-weight: 600; color: #dbe9ff; }
+
+#screen { width: 1080px; height: 2337px; overflow: hidden; transform-origin: 0 0; background: #f4f3f3; }
+#screen img { display: block; width: 1080px; height: 2337px; }
+#dim { position: absolute; left: 44px; top: 660px; width: 992px; height: 397px; border-radius: 40px;
+       box-shadow: 0 0 0 3000px rgba(13,18,37,.66); }
+#card { position: absolute; left: 44px; top: 660px; width: 992px; height: 397px; border-radius: 40px; overflow: hidden;
+        background: url(spot-el-quemao.png) -44px -660px / 1080px 2337px no-repeat; transform-origin: 50% 50%;
+        box-shadow: 0 30px 70px rgba(3,10,60,.35); }
+.sheen { position: absolute; height: 15px; border-radius: 8px; overflow: hidden; }
+.sheen i { position: absolute; top: 0; left: 0; width: 120px; height: 100%;
+           background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.85), rgba(255,255,255,0)); }
+#why { position: absolute; left: 50%; top: 455px; display: flex; gap: 0.3em; padding: 18px 52px 26px; border-radius: 30px;
+       background: #032afa; box-shadow: 0 16px 40px rgba(3,10,60,.4); transform-origin: 50% 50%;
+       color: #fff; font-weight: 800; font-size: 80px; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
+#why .line > span { color: #fff; }
+
+#end { background: #f4f3f3; }
+#logo { position: absolute; left: 430px; top: 440px; width: 220px; height: 220px; transform-origin: 50% 50%;
+        filter: drop-shadow(0 22px 40px rgba(3,42,250,.28)); }
+#cta { position: absolute; left: 80px; top: 730px; width: 920px; text-align: center;
+       font-weight: 800; font-size: 112px; line-height: 1.12; letter-spacing: -0.035em; color: #0d1225; }
+#cta .blue { color: #032afa; }
+</style>
+</head>
+<body>
+<div id="map" class="abs full">
+  <img id="L0" src="country.jpg" alt="">
+  <img id="L1" class="feather" src="mid.jpg" alt="">
+  <img id="L2" class="feather" src="close.jpg" alt="">
+  <img id="L3" class="feather" src="near.jpg" alt="">
+  <div id="vignette" class="abs full"></div>
+  <div id="country-t"><span class="line"><span>Canary Islands,</span></span><span class="line"><span>Spain</span></span></div>
+  <svg id="pin" viewBox="0 0 112 150" aria-hidden="true">
+    <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#11b7f2"/><stop offset="1" stop-color="#032afa"/></linearGradient></defs>
+    <path d="M56 148 C 50 128 4 92 4 54 A 52 52 0 0 1 108 54 C 108 92 62 128 56 148 Z" fill="url(#pg)" stroke="#fff" stroke-width="5"/>
+    <circle cx="56" cy="54" r="19" fill="#fff"/>
+  </svg>
+  <div id="tags"><div class="tag"><span class="big">El Quemao,</span><span class="small">Lanzarote, Spain</span></div></div>
+</div>
+
+<div id="end" class="abs full">
+  <img id="logo" src="rosa-icon.svg" alt="Rosa">
+  <div id="cta"><span class="line"><span class="blue">rosa.surf,</span></span><span class="line"><span>link in bio.</span></span></div>
+</div>
+
+<div id="screen" class="abs">
+  <img src="spot-el-quemao.png" alt="El Quemao spot page">
+  <div id="dim"></div>
+  <div id="card">
+    <div class="sheen" style="left:639px;top:59px;width:192px"><i></i></div>
+    <div class="sheen" style="left:639px;top:125px;width:192px"><i></i></div>
+    <div class="sheen" style="left:639px;top:191px;width:192px"><i></i></div>
+  </div>
+  <div id="why"><span class="line"><span>Size.</span></span><span class="line"><span>Period.</span></span><span class="line"><span>Wind.</span></span></div>
+</div>
+
+<div id="foot" class="abs full">
+  <video id="vid" src="200511_large.mp4" muted preload="auto" playsinline></video>
+  <div id="hook">
+    <span class="line"><span>Volcanic reef.</span></span>
+    <div class="gap"></div>
+    <span class="line"><span>Soft landings</span></span>
+    <span class="line"><span>sold separately.</span></span>
+  </div>
+</div>
+
+<script>
+const END = 20;
+const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
+document.body.dataset.variant = variant;   // both safe boxes hold y 285..1248; one layout serves both
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const T = (a, b, t) => clamp((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+const eOut = (p) => 1 - Math.pow(1 - p, 3);
+const eIO = (p) => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const eExpo = (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
+const eBack = (p) => { const c = 1.6; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+
+/* a masked line: rises in at tin, leaves upward at tout */
+function rev(span, t, tin, tout = 99, dur = 0.6) {
+  const pin = eExpo(T(tin, tin + dur, t)), pout = eIO(T(tout, tout + 0.45, t));
+  span.style.transform = `translateY(${(1 - pin) * 118 - pout * 118}%)`;
+}
+
+/* ---------- map camera: km east/south of the spot, all three pictures centred on it ---------- */
+const L = [{ el: $("#L0"), W: 1400 }, { el: $("#L1"), W: 160 }, { el: $("#L2"), W: 50 }, { el: $("#L3"), W: 22 }];
+const ISLANDS = [-193, 68];    // centre of the archipelago in country.jpg (km from the spot)
+const LANZ = [2.8, 9.4];       // centre of Lanzarote in mid.jpg
+// [t, view width km, ease]  log-interpolated; holds drift linearly, falls ease in/out
+const KEYS = [[4.0, 700, 0], [5.0, 560, 0], [6.8, 75, 1], [7.2, 62, 0], [8.4, 7.5, 1], [10.0, 6.2, 0], [11.0, 3.4, 1]];
+function viewWidth(t) {
+  if (t <= KEYS[0][0]) return KEYS[0][1];
+  for (let i = 1; i < KEYS.length; i++) {
+    const [t1, v1, e] = KEYS[i], [t0, v0] = KEYS[i - 1];
+    if (t <= t1) { const p = (t - t0) / (t1 - t0); return Math.exp(lerp(Math.log(v0), Math.log(v1), e ? eIO(p) : p)); }
+  }
+  return KEYS[KEYS.length - 1][1];
+}
+const logP = (v, a, b) => clamp((Math.log(a) - Math.log(v)) / (Math.log(a) - Math.log(b)));
+
+function map(t) {
+  const V = viewWidth(t), s = 1080 / V;
+  const f1 = eIO(logP(V, 560, 75)), f2 = eIO(logP(V, 60, 7.5));
+  const cx = lerp(lerp(ISLANDS[0], LANZ[0], f1), 0, f2), cy = lerp(lerp(ISLANDS[1], LANZ[1], f1), 0, f2);
+  const oy = -200 * f2;        // the spot settles at y 760, room for its tags under it
+  // the 50 km pass fades in only once it spans the frame (its sea differs from Blue Marble's); 22 km is the same scene
+  const op = [1, clamp((420 - V) / 160), clamp((26 - V) / 8), clamp((20 - V) / 8)];
+  const show = [V > 16, V > 16 && V < 420, V < 26, V < 20];
+  L.forEach((l, i) => {
+    l.el.style.display = show[i] ? "block" : "none";
+    if (!show[i]) return;
+    const size = l.W * s;
+    l.el.style.width = l.el.style.height = size + "px";
+    l.el.style.transform = `translate(${540 + (-l.W / 2 - cx) * s}px, ${960 + (-l.W / 2 - cy) * s + oy}px)`;
+    l.el.style.opacity = op[i];
+  });
+  return [540 - cx * s, 960 - cy * s + oy];
+}
+
+/* ---------- footage ---------- */
+const vid = $("#vid");
+const CLIP0 = 14.6;            // the set wave hits the lava at clip 16.0 -> film 1.4 s
+function seekVideo(time) {
+  if (Math.abs(vid.currentTime - time) < 0.001 && vid.readyState >= 2) return Promise.resolve();
+  return new Promise((r) => { vid.addEventListener("seeked", r, { once: true }); vid.currentTime = time; setTimeout(r, 3000); });
+}
+const ready = Promise.all([
+  document.fonts.ready,
+  ...$$("img").map((i) => i.decode().catch(() => {})),
+  new Promise((r) => (vid.readyState >= 1 ? r() : vid.addEventListener("loadedmetadata", r, { once: true }))),
+]);
+
+const hookL = $$("#hook .line > span"), ctryL = $$("#country-t .line > span"), whyL = $$("#why .line > span"), ctaL = $$("#cta .line > span");
+const tags = $$(".tag"), sheens = $$(".sheen i");
+const pinEl = $("#pin"), tagsEl = $("#tags"), screenEl = $("#screen"), mapEl = $("#map"), footEl = $("#foot"), endEl = $("#end");
+
+async function seek(t) {
+  await ready;
+
+  /* 0-4 s: footage, deadpan hook */
+  const out = eIO(T(3.7, 4.3, t));
+  footEl.style.display = t < 4.3 ? "block" : "none";
+  footEl.style.opacity = 1 - out;
+  footEl.style.filter = out > 0 ? `blur(${out * 14}px)` : "none";
+  vid.style.transform = `scale(${1 + 0.06 * T(0, 4, t) + out * 0.5})`;
+  rev(hookL[0], t, 0.05, 3.5);
+  rev(hookL[1], t, 1.45, 3.55);
+  rev(hookL[2], t, 1.6, 3.6);
+
+  /* 4-11 s: from space onto the reef */
+  mapEl.style.display = t > 3.6 && t < 11.2 ? "block" : "none";
+  const mIn = eOut(T(3.7, 4.5, t));
+  mapEl.style.transform = `scale(${1.35 - 0.35 * mIn})`;
+  mapEl.style.filter = mIn < 1 ? `blur(${(1 - mIn) * 12}px)` : "none";
+  const [px, py] = map(Math.max(t, 4));
+  rev(ctryL[0], t, 4.35, 5.55);
+  rev(ctryL[1], t, 4.5, 5.6);
+
+  const drop = T(8.3, 8.75, t), squash = T(8.75, 9.05, t);
+  const pinOut = T(10.0, 10.3, t);
+  pinEl.style.opacity = t < 8.3 ? 0 : clamp(drop * 6) * (1 - pinOut);
+  const sq = squash > 0 && squash < 1 ? Math.sin(squash * Math.PI) * 0.12 : 0;
+  pinEl.style.transform = `translate(${px - 56}px, ${py - 150 - (1 - eBack(drop)) * 260}px) scale(${1 + sq * 0.6}, ${1 - sq})`;
+  tagsEl.style.transform = `translateY(${py + 34}px)`;
+  tags.forEach((g, i) => {
+    const p = eExpo(T(8.5, 9.1, t)), q = T(10.05, 10.3, t);
+    g.style.opacity = clamp(p * 3) * (1 - q);
+    g.style.transform = `translateY(${(1 - p) * 40}px) scale(${0.9 + 0.1 * p})`;
+  });
+
+  /* 10-17 s: the pin opens the live spot page, full width */
+  const open = T(10.0, 10.9, t), k = lerp(0.06, 1, eExpo(open));
+  const settle = eIO(T(10.2, 11.8, t));
+  const Y = lerp(220, 0, settle);
+  const exit = eIO(T(16.7, 17.25, t));
+  screenEl.style.display = t >= 10.0 && t < 17.25 ? "block" : "none";
+  const hx = px, hy = py - 96;                       // pin head
+  screenEl.style.transform =
+    `translate(${lerp(hx - 540 * k, 0, eExpo(open)) + 43.2 * exit}px, ${lerp(hy - 1168 * k, Y, eExpo(open)) - exit * 260}px) scale(${k * (1 - 0.08 * exit)})`;
+  screenEl.style.borderRadius = `${lerp(420, 0, eOut(open))}px`;
+  screenEl.style.opacity = 1 - exit;
+
+  const dim = eIO(T(12.0, 12.5, t)) * (1 - eIO(T(15.9, 16.5, t)));
+  $("#dim").style.opacity = dim;
+  $("#card").style.transform = `scale(${1 + 0.035 * dim})`;
+  const pill = eExpo(T(12.35, 12.95, t)), pillOut = eIO(T(15.85, 16.4, t));
+  $("#why").style.opacity = clamp(pill * 3) * (1 - pillOut);
+  $("#why").style.transform = `translateX(-50%) translateY(${(1 - pill) * 30}px) scale(${0.92 + 0.08 * pill})`;
+  $("#card").style.boxShadow = `0 30px 70px rgba(3,10,60,${0.35 * dim})`;
+  [12.6, 13.25, 13.9].forEach((a, i) => {
+    sheens[i].style.transform = `translateX(${lerp(-130, 200, eIO(T(a, a + 0.75, t)))}px)`;
+    rev(whyL[i], t, a - 0.1, 15.8 + i * 0.06);
+  });
+
+  /* 17-20 s: end card */
+  endEl.style.display = t >= 16.6 ? "block" : "none";
+  const lg = T(17.0, 17.6, t);
+  $("#logo").style.opacity = clamp(lg * 4);
+  $("#logo").style.transform = `translateY(${(1 - eOut(lg)) * 40}px) scale(${lerp(0.7, 1, eBack(lg))})`;
+  rev(ctaL[0], t, 17.25);
+  rev(ctaL[1], t, 17.42);
+  $("#cta").style.transform = `translateY(${-14 * eOut(T(17.2, 20, t))}px)`;   // the card keeps breathing to the last frame
+
+  await seekVideo(CLIP0 + clamp(t, 0, 4.3));
+}
+
+window.__film = { seek, duration: END };
+seek(0);
+</script>
+</body>
+</html>

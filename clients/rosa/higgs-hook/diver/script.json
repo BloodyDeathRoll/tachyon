@@ -1,0 +1,16 @@
+{
+  "title": "The diver at Coxos",
+  "slug": "diver",
+  "joke": "Check the swell. Then commit.",
+  "joke_lines": [
+    "Check the swell.",
+    "Then commit."
+  ],
+  "joke_low": true,
+  "app_line": "Check in depth.",
+  "app_one_line": true,
+  "lock": {
+    "9x16": 2.5,
+    "16x9": 2.5
+  }
+}

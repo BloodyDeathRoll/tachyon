@@ -1,0 +1,13 @@
+{
+  "title": "The ballerina at Waimea",
+  "slug": "ballerina",
+  "joke": "Big-wave day. Allegedly.",
+  "joke_lines": [
+    "Big-wave day.",
+    "Allegedly."
+  ],
+  "lock": {
+    "9x16": 3.0,
+    "16x9": 3.0
+  }
+}

@@ -1,0 +1,199 @@
+<!doctype html>
+<!-- Rosa · Departures. An airport split-flap board where the destinations are surf spots, the time is
+     each spot's best session and the status is Rosa's rating (real forecast, data.js). The board
+     refreshes, then folds into the phone: the live "Your spots" screen. Pure function of t. -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url(inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #03060d; }
+body { font-family: Inter, sans-serif; color: #f5f0e8; position: relative; -webkit-font-smoothing: antialiased; }
+#bg { position: absolute; inset: 0;
+  background: radial-gradient(70% 40% at 50% 34%, rgba(3,42,250,.30), rgba(3,42,250,0) 70%),
+              radial-gradient(60% 35% at 80% 80%, rgba(17,183,242,.16), rgba(17,183,242,0) 70%),
+              linear-gradient(180deg, #050b18, #03060d 60%, #02040a); }
+#foot { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; filter: brightness(.62) saturate(.85); }
+#tint { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3,6,13,.55), rgba(3,10,40,.35) 45%, rgba(3,6,13,.7)); }
+#streaks { position: absolute; inset: 0; overflow: hidden; }
+.streak { position: absolute; height: 3px; border-radius: 9px; background: linear-gradient(90deg, rgba(17,183,242,0), rgba(17,183,242,.55), rgba(255,255,255,.0)); }
+#stage { position: absolute; inset: 0; perspective: 1900px; perspective-origin: 540px 700px; }
+#plate { position: absolute; left: -26px; top: -24px; right: -26px; bottom: 0; border-radius: 34px; background: linear-gradient(180deg, rgba(10,15,26,.62), rgba(6,10,18,.62)); box-shadow: 0 60px 140px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.05) inset, 0 0 120px rgba(3,42,250,.25); }
+#board { position: absolute; z-index: 2; left: 65px; top: 286px; width: 950px; transform-style: preserve-3d; transform-origin: 475px 480px; }
+.rowA, .rowB, .head { display: flex; gap: 5px; }
+.rowB { gap: 4px; margin-top: 10px; align-items: center; }
+.sp { width: 28px; }
+.cell { position: relative; flex: none; perspective: 500px; border-radius: 8px; }
+.cell > div { position: absolute; left: 0; width: 100%; height: 50%; overflow: hidden; background: var(--bg); color: var(--ink); }
+.cell .t { top: 0; border-radius: 8px 8px 0 0; }
+.cell .b { top: 50%; border-radius: 0 0 8px 8px; }
+.cell .ft { top: 0; transform-origin: 50% 100%; border-radius: 8px 8px 0 0; backface-visibility: hidden; z-index: 2; }
+.cell .fb { top: 50%; transform-origin: 50% 0; border-radius: 0 0 8px 8px; backface-visibility: hidden; z-index: 2; }
+.cell span { position: absolute; left: 0; width: 100%; text-align: center; font-weight: 800; }
+.cell .b span, .cell .fb span { top: -100%; }
+.cell::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgba(0,0,0,.55); z-index: 3; }
+#sub { position: relative; margin: 18px 0 40px; font-size: 50px; font-weight: 700; letter-spacing: -.01em; color: rgba(245,240,232,.82); height: 64px; }
+#sub b { color: #11b7f2; font-weight: 800; }
+.row { margin-bottom: 24px; }
+#glowrow { position: absolute; left: -16px; width: 982px; height: 182px; border-radius: 22px; border: 4px solid #11b7f2; box-shadow: 0 0 50px rgba(17,183,242,.7); opacity: 0; }
+#unused { position: absolute; left: 65px; width: 950px; font-size: 84px; font-weight: 800; letter-spacing: -.035em; line-height: 1.06; text-align: center; visibility: hidden; text-wrap: balance; }
+#line em { font-style: normal; color: #11b7f2; }
+#ph { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+#cap { position: absolute; left: 0; top: 0; width: 100%; }
+#dim { position: absolute; inset: 0; background: #03060d; opacity: 0; z-index: 40; }
+</style></head>
+<body>
+<div id="bg"></div>
+<video id="foot" src="airport.mp4" muted playsinline preload="auto"></video>
+<div id="tint"></div>
+<div id="streaks"></div>
+<div id="stage"><div id="board">
+  <div id="plate"></div>
+  <div class="head" id="head"></div>
+  <div id="sub"></div>
+  <div id="rows"></div>
+  <div id="glowrow"></div>
+</div></div>
+<div id="line"></div>
+<div id="dim"></div>
+<script src="kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { clamp, lerp, seg, ease, rng, $, el, SAFE, RATING, show, split, rise, pop } = K;
+const CH = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.-";
+const P = .055;   // one flap, seconds
+
+// ── a split-flap cell: a list of runs {t0, from, to, n} ──
+const cells = [];
+function cell(parent, w, h, font, bg = "linear-gradient(180deg,#252d40,#1a2131)", ink = "#f5f0e8") {
+  const c = el("div", "cell", `<div class="t"><span></span></div><div class="b"><span></span></div><div class="ft"><span></span></div><div class="fb"><span></span></div>`, parent);
+  c.style.width = w + "px"; c.style.height = h + "px"; c.style.setProperty("--bg", bg); c.style.setProperty("--ink", ink);
+  c.style.boxShadow = "0 10px 24px rgba(0,0,0,.55), 0 0 0 1.5px rgba(255,255,255,.07)";
+  for (const s of c.querySelectorAll("span")) { s.style.fontSize = font + "px"; s.style.lineHeight = h + "px"; s.style.height = h + "px"; }
+  const [t, b, ft, fb] = c.children;
+  const o = { c, t: t.firstChild, b: b.firstChild, ft, fb, fts: ft.firstChild, fbs: fb.firstChild, runs: [], bgs: [] };
+  cells.push(o); return o;
+}
+function run(o, t0, to, n, seed) {
+  const r = rng(seed), from = o.runs.length ? o.runs[o.runs.length - 1].to : " ";
+  const seq = [from]; for (let i = 1; i < n; i++) seq.push(CH[1 + Math.floor(r() * (CH.length - 1))]); seq.push(to);
+  o.runs.push({ t0, to, n, seq });
+}
+function drawCell(o, t) {
+  let R = null; for (const r of o.runs) if (t >= r.t0) R = r;
+  const set = (cur, next, f) => {
+    o.t.textContent = next; o.b.textContent = cur;
+    if (f == null) { o.ft.style.display = o.fb.style.display = "none"; return; }
+    if (f < .5) { o.ft.style.display = ""; o.fb.style.display = "none"; o.fts.textContent = cur; o.ft.style.transform = `rotateX(${-180 * f}deg)`; o.ft.style.filter = `brightness(${1 - f})`; }
+    else { o.fb.style.display = ""; o.ft.style.display = "none"; o.fbs.textContent = next; o.fb.style.transform = `rotateX(${180 * (1 - f)}deg)`; o.fb.style.filter = `brightness(${.5 + (f - .5)})`; }
+  };
+  if (!R) { const first = o.runs[0]; set(first ? first.seq[0] : " ", first ? first.seq[0] : " ", null); return; }
+  const k = (t - R.t0) / P;
+  if (k >= R.n) { set(R.to, R.to, null); return; }
+  const i = Math.floor(k); set(R.seq[i], R.seq[i + 1], k - i);
+}
+
+// ── the board ──
+const D = window.DATA;
+const head = $("head");
+const H = [...("DEPARTURES")].map((ch, i) => { const o = cell(head, 86, 120, 92); run(o, .15 + i * .05, ch, 7 + (i * 5) % 6, "h" + i); return o; });
+$("sub").innerHTML = `<span id="s1">Wed 2 Dec · <b>best session</b></span><span id="s2" style="position:absolute;left:0;top:0">Updated <b>four times a day</b></span>`;
+const subC = split($("s1")), sub2C = split($("s2"));
+subC.slice(-11).forEach((c) => (c.style.color = "#11b7f2")); sub2C.slice(-13).forEach((c) => (c.style.color = "#11b7f2"));
+const day = (s) => s.toUpperCase().replace("LA GRAVIERE", "LA GRAVIERE");
+const rows = [];
+D.forEach((d, r) => {
+  const row = el("div", "row", "", $("rows"));
+  const A = el("div", "rowA", "", row), B = el("div", "rowB", "", row);
+  const t0 = 1.05 + r * .42;
+  const name = day(d.name).padEnd(13).slice(0, 13);
+  const nameC = [...name].map((ch, i) => { const o = cell(A, 66, 92, 70); run(o, t0 + i * .03, ch, 6 + Math.floor(rng(d.id + i)() * 9), d.id + "n" + i); return o; });
+  const time = d.time, size = `${d.h[0].toFixed(1)}-${d.h[1].toFixed(1)}M`;
+  const timeC = [...time].map((ch, i) => { const o = cell(B, 44, 60, 44); run(o, t0 + .25 + i * .03, ch, 5 + i, d.id + "t" + i); return o; });
+  el("div", "sp", "", B);
+  const sizeC = [...size].map((ch, i) => { const o = cell(B, 44, 60, 44); run(o, t0 + .35 + i * .03, ch, 5 + (i * 3) % 7, d.id + "s" + i); return o; });
+  el("div", "sp", "", B);
+  const [label, col] = RATING[d.bucket];
+  const ink = "#ffffff";
+  const statC = [...label.toUpperCase()].map((ch, i) => { const o = cell(B, 44, 60, 44, col, ink); run(o, t0 + .6 + i * .05, ch, 9 + i * 2, d.id + "r" + i); return o; });
+  rows.push({ row, nameC, timeC, sizeC, statC, t0, d });
+});
+// the refresh: everything re-flips, a sweep from left to right, and lands on the same forecast
+const REF = 7.25;
+for (const o of cells) {
+  const x = o.c.getBoundingClientRect().left;
+  const last = o.runs[o.runs.length - 1].to;
+  run(o, REF + (x - 65) / 950 * .55 + rng("ref" + x + o.c.offsetTop)() * .12, last, 5 + Math.floor(rng("rr" + x + o.c.offsetTop)() * 5), "refresh" + x + o.c.offsetTop);
+}
+
+// light streaks drifting behind the board (an airport at night)
+const streaks = Array.from({ length: 14 }, (_, i) => { const r = rng("st" + i); const s = el("div", "streak", "", $("streaks")); return { s, y: 200 + r() * 1500, w: 180 + r() * 420, v: 60 + r() * 140, x0: r() * 1400, o: .25 + r() * .5 }; });
+
+// the phone the board folds into (the live "Your spots" screen)
+const PW = 560, PH = 1212;
+const ph = K.phone($("stage"), { w: PW, h: PH });
+ph.body.id = "ph"; ph.body.style.zIndex = 1;
+const cap = el("img", "", null, ph.screen); cap.id = "cap"; cap.src = "spots.png";
+const tab = el("img", "", null, ph.screen); tab.src = "tabbar.png"; Object.assign(tab.style, { position: "absolute", left: "4%", width: "92%", bottom: "26px", zIndex: 3 });
+tab.style.opacity = 0;
+const end = K.endCard({ line: "Where to,<br>tomorrow?" });
+
+// a busy airport behind the board, 0-10 s (Pixabay 30871 by expatsiam, Pixabay Content License)
+const foot = $("foot");
+function seekVideo(v, s) {
+  if (v.readyState >= 2 && Math.abs(v.currentTime - s) < 1e-3) return Promise.resolve();
+  return new Promise((res) => { v.addEventListener("seeked", res, { once: true }); v.currentTime = s; });
+}
+const loaded = new Promise((r) => (foot.readyState >= 1 ? r() : foot.addEventListener("loadedmetadata", r, { once: true })));
+
+K.film(async (t) => {
+  const fo = 1 - seg(t, 9.4, 10);
+  foot.style.opacity = $("tint").style.opacity = fo; show(foot, fo > 0); show($("tint"), fo > 0);
+  if (fo > 0) { await loaded; await seekVideo(foot, Math.min(t, foot.duration - .05)); }
+  // background drift
+  for (const s of streaks) { const x = ((s.x0 + t * s.v) % 1600) - 400; Object.assign(s.s.style, { left: x + "px", top: s.y + "px", width: s.w + "px", opacity: s.o * clamp(t / .8) }); }
+
+  // camera on the board: in close on the header, settle, a slow drift; the refresh nudges it
+  const settle = ease.inOut(seg(t, 0, 4.6));
+  const drift = Math.sin(t * .6) * 2.2;
+  let sc = lerp(1.14, 1, settle), rx = lerp(16, 4, settle), ry = lerp(-9, 0, settle) + drift, ty = lerp(40, 0, settle);
+  // fold into the phone
+  const f = ease.inOut(seg(t, 9.3, 10.5));
+  const B = $("board");
+  const fitS = (PW - 24) / 950;              // the board at the phone's screen width
+  B.style.transform = `translateY(${ty + f * 300}px) rotateX(${lerp(rx, 0, f)}deg) rotateY(${lerp(ry, 0, f)}deg) scale(${lerp(sc, fitS, f)})`;
+  B.style.opacity = 1 - seg(t, 10.4, 10.9);
+  show(B, t < 10.9);
+  for (const o of cells) drawCell(o, t);
+
+  // the best row: La Graviere glows while its EPIC lands
+  const g = rows[0];
+  const gl = seg(t, 4.0, 4.6) * (1 - seg(t, 6.6, 7.1));
+  $("glowrow").style.opacity = gl; $("glowrow").style.top = (g.row.offsetTop - 10) + "px";
+
+  // the refresh: the subline swaps to the cadence while every tile re-flips
+  const out1 = seg(t, REF - .6, REF - .2), in2 = seg(t, REF - .25, REF + .3), out2 = seg(t, 8.95, 9.3), back = seg(t, 9.25, 9.6);
+  subC.forEach((c, i) => { const k = (1 - ease.inCubic(seg(t, REF - .6 + i * .008, REF - .3 + i * .008))) + ease.outExpo(seg(t, 9.25 + i * .01, 9.7 + i * .01)); c.style.opacity = Math.min(1, k) * (t < .75 ? 0 : 1); });
+  if (t >= REF - .6) { rise(sub2C, t, REF - .25, { stagger: .018, dy: 40 }); sub2C.forEach((c) => { c.style.opacity = parseFloat(c.style.opacity) * (1 - out2); }); } else sub2C.forEach((c) => (c.style.opacity = 0));
+  if (t < REF - .6) rise(subC, t, .75, { stagger: .018 });
+  B.style.filter = "none";
+
+  // the phone: rises around the shrinking board, then turns in 3D with the live screen
+  const pk = ease.outCubic(seg(t, 9.5, 10.6));
+  const turn = ease.inOutSine(seg(t, 10.2, 14.4));
+  const px = 540 - PW / 2, py = 560;
+  ph.body.style.left = px + "px"; ph.body.style.top = py + "px";
+  ph.body.style.transform = `translateY(${(1 - pk) * 260}px) rotateY(${lerp(-4, -16, turn) + Math.sin(t) * 1.2}deg) rotateX(${lerp(6, 12, turn)}deg) rotateZ(${lerp(0, -2, turn)}deg)`;
+  ph.body.style.opacity = pk; show(ph.body, t > 9.5 && t < 14.9);
+  cap.style.opacity = tab.style.opacity = seg(t, 10.3, 10.9);
+  cap.style.transform = `translateY(${-ease.inOut(seg(t, 11.4, 13.6)) * 520}px)`;
+  // the phone's line above it
+  const phl = document.getElementById("phl") || el("div", "", "All your spots.<br><em>One look.</em>");
+  if (!phl.id) { phl.id = "phl"; Object.assign(phl.style, { position: "absolute", left: "65px", width: "950px", top: SAFE.top + "px", fontSize: "84px", fontWeight: 800, letterSpacing: "-.035em", lineHeight: 1.06, textAlign: "center" }); phl.querySelector("em").style.cssText = "font-style:normal;color:#11b7f2"; }
+  pop(phl, t, 10.6, 14.6, { dy: 50 });
+
+  // close
+  $("dim").style.opacity = .85 * seg(t, 14.3, 14.9);
+  end(t, 14.7);
+});
+</script>
+</body></html>
