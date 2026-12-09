@@ -1,12 +1,13 @@
 """Hear a voice-over take back and refuse it if words are missing or it ends early.
 Runs in the Dia venv (faster-whisper, CPU).
 
-    ~/.cache/tachyon-tts/venv/bin/python tools/vo_check.py take.wav "script text" [name ...]
+    ~/.cache/tachyon-tts/venv/bin/python tools/vo_check.py take.wav "script text" [name[/spelling] ...]
 
 Prints the transcript; exit 1 when the take misses the script's last words or > 15 % of its words,
-when a name the script says (the brand: "Rosa") is not heard as written, when it says the script
-more than once, or when sound that is not speech comes before the first word (Dia's metallic buzz,
-w49-03) or after the last one (static at the end, w50-01).
+when a name the script says (the brand: "Rosa") is not heard as written (or as the spelling the
+engine was given: "Rosa/Roza"), when it says the script more than once, or when sound that is not
+speech comes before the first word (Dia's metallic buzz, w49-03) or after the last one (static at
+the end, w50-01).
 """
 import re
 import subprocess
@@ -28,6 +29,9 @@ def words(s: str) -> list[str]:
 def check(heard: str, script: str, names: tuple[str, ...] = ()) -> list[str]:
     h, s = words(heard), words(script)
     issues = []
+    for n in names:   # "Rosa/Roza": Dia and Kokoro are given "Roza", heard back that way it is the name
+        name, *also = [words(a)[0] for a in n.split("/")]
+        h = [name if w in also else w for w in h]
     wrong = sorted({words(n)[0] for n in names} & set(s) - set(h))   # "Raza" for Rosa passed the 15 % rule (w50-01)
     if wrong:
         issues.append(f"name not heard as written: {wrong}")
@@ -46,6 +50,8 @@ assert not check("Dude, I just checked Rosa. Packing the car.", "Dude, I just ch
 assert check("Packing the car now. Packing the car now.", "Packing the car now.")
 assert check("Okay so, the pass. Raza shows me which days it's on.", "Okay so, The Pass. Rosa shows me which days it's on.", ("Rosa", "rosa.surf"))
 assert not check("Okay so, the pass. Rosa shows me which days it's on.", "Okay so, The Pass. Rosa shows me which days it's on.", ("Rosa", "rosa.surf"))
+assert not check("Okay so, the pass. Roza shows me. Just check Roza.", "Okay so, The Pass. Rosa shows me. Just check Rosa.", ("Rosa/Roza", "rosa.surf/Roza dot surf"))
+assert check("Okay so, the pass. Raza shows me. Just check Raza.", "Okay so, The Pass. Rosa shows me. Just check Rosa.", ("Rosa/Roza", "rosa.surf/Roza dot surf"))
 
 
 def tail_noise(audio: np.ndarray, last_word_end: float, sr: int = 16000) -> float:

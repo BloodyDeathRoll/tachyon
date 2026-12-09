@@ -318,11 +318,12 @@ def ig_song(client: str, slot: str) -> Path:
     p, m = _meta(client, slot)
     tid = m.get("track") or ""
     t = _ig_known(client).get(tid)
-    if not (t and t.get("preview")):
-        title = (m.get("track_info") or {}).get("title")
+    if not (t and t.get("preview") and fetch_ig_preview(client, slot, t["preview"])):
+        # cached links expire (fbcdn signs them): search again for a fresh one
+        title = (m.get("track_info") or {}).get("title") or (t or {}).get("title")
         t = next((x for x in (ig_tracks(client, title) if title else []) if x["id"] == tid), None)
-    if not (t and t.get("preview")) or not fetch_ig_preview(client, slot, t["preview"]):
-        raise RuntimeError(f"could not download the Instagram song {tid} for {slot}")
+        if not (t and t.get("preview")) or not fetch_ig_preview(client, slot, t["preview"]):
+            raise RuntimeError(f"could not download the Instagram song {tid} for {slot}")
     m.setdefault("track_info", {})["preview_of"] = tid
     p.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n")
     return C.client_dir(client) / "posts" / slot / IG_PREVIEW

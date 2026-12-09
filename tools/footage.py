@@ -37,7 +37,7 @@ def key() -> str:
 def used_ids() -> set[int]:
     ids = set()
     for p in [*ROOT.glob("clients/*/posts/**/*.mp4"), *ROOT.glob("engines/remotion/public/footage/*.mp4")]:
-        m = re.match(r"(\d+)[-_]", p.name)
+        m = re.match(r"(\d+)(?:-\d+)?_(?:tiny|small|medium|large)\.", p.name)   # Pixabay's names; not "2026-w50-10-reef.mp4"
         if m:
             ids.add(int(m.group(1)))
     for p in [*ROOT.glob("clients/*/posts/**/pixabay.json"), *ROOT.glob("engines/remotion/public/footage/*.json")]:

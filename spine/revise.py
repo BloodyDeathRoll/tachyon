@@ -33,11 +33,12 @@ ROOT = Path(__file__).resolve().parent.parent
 REMOTION = ROOT / "engines" / "remotion"
 EDIT_TIMEOUT = 25 * 60
 RENDER_TIMEOUT_MS = 180_000   # delayRender limit; large stock clips took > 28 s to fetch
-ALLOWED = "Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash(/home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py:*)"
+SAT_PY = Path.home() / ".cache" / "tachyon-sat" / "venv" / "bin" / "python"   # rasterio, for tools/spotfilm/sat.py
+ALLOWED = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*)"
 # engine "html" (Claude's own HTML film, spine/render.py): Playwright lives in the venv, not in the cron/dashboard python
 VENV_PY = str(ROOT / ".venv" / "bin" / "python") if (ROOT / ".venv" / "bin" / "python").exists() else sys.executable
 ALLOWED_HTML = ("Read Edit Write Glob Grep Bash(cp:*) Bash(mkdir:*) Bash(ls:*) Bash(.venv/bin/python -m spine.render:*) "
-                "Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash(/home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py:*)")
+                f"Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*)")
 
 
 def tools(allowed: str) -> list[str]:

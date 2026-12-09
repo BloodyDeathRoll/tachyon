@@ -43,7 +43,7 @@ RECENT_MOTION = 30   # posts back that a style may not repeat
 PLAN_TIMEOUT = 20 * 60
 FILM_TIMEOUT = 25 * 60
 ALLOWED_PLAN = "Read Glob Grep Write"
-ALLOWED_FILM = "Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash(/home/shahar/.cache/tachyon-sat/venv/bin/python tools/spotfilm/sat.py:*)"
+ALLOWED_FILM = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({R.SAT_PY} tools/spotfilm/sat.py:*)"
 DEFAULTS = {"auto": False, "day": "Thursday"}
 
 

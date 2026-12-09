@@ -199,15 +199,25 @@ def vo_file(client: str, text: str, voice: str, out: Path, takes: int = 5) -> Pa
     trim = ("silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
             "silenceremove=start_periods=1:start_threshold=-45dB:start_duration=0.05:start_silence=0.15,areverse,")
     errors = []
+    engine = parse(voice)[0]
+    # Dia and Kokoro are given the spelling "Roza": heard back that way is the name too ("Rosa/Roza")
+    names = [k if engine in GEMINI else f"{k}/{v}" for k, v in PRONOUNCE.get(client, {}).items()]
     for take in range(takes):
-        synth(voice, spoken(client, text, parse(voice)[0]), raw, client, take)
+        synth(voice, spoken(client, text, engine), raw, client, take)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
                         f"{trim}highpass=f=80,loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=7", "-ar", "48000", "-ac", "1", str(new)], check=True)
         raw.unlink()
-        heard = subprocess.run([str(DIA_PY), str(ROOT / "tools" / "vo_check.py"), str(new), text, *PRONOUNCE.get(client, {})],
-                               capture_output=True, text=True)
+        try:
+            heard = subprocess.run([str(DIA_PY), str(ROOT / "tools" / "vo_check.py"), str(new), text, *names],
+                                   capture_output=True, text=True)
+        except OSError as e:   # no Dia venv
+            new.unlink(missing_ok=True)
+            raise RuntimeError(f"vo_check could not run: {e}") from e
         if heard.returncode == 0:
             return new.replace(out)
+        if "VO CUT" not in heard.stderr:   # the check itself broke (no faster-whisper in the venv): not a cut take
+            new.unlink(missing_ok=True)
+            raise RuntimeError(f"vo_check could not run: {heard.stderr.strip()[-300:]}")
         errors.append(heard.stderr.strip()[-200:] or "vo_check failed")
     new.unlink(missing_ok=True)   # never hand on a cut take; the previous vo.wav stays
     raise RuntimeError(f"{takes} takes cut off: " + " | ".join(errors))
