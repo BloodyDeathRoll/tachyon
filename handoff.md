@@ -10,7 +10,7 @@ Clean up the branches that were already merged, get the work that lived only on 
 - `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on `main` at `618e6dd`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
 - The PC worker runs the code of `main` `618e6dd`: restarted 2026-12-09 14:10 (`spine.worker run`, pid 2145986, log line `host SMF registered: clients ['rosa']`). It is the systemd user unit `tachyon-worker` (`~/.config/systemd/user/tachyon-worker.service`). From a shell with no session bus, `systemctl --user` needs `XDG_RUNTIME_DIR=/run/user/$(id -u)`.
 - Open PRs: none besides the one that carries this file.
-- Branches: only `main` on GitHub. Locally `main` and the session's worktree branch `cleanup-all-branches-were-6d7cf47b`.
+- Branches: only `main` on GitHub once this PR's own branch (`handoff-2026-12-09`) is merged and deleted. Locally `main` and the session's worktree branch `cleanup-all-branches-were-6d7cf47b`.
 - Tests on `main` `0ebb9ee`: Python 326 passed, 3 failed, 9 skipped. Worker (`deploy/worker`, `npm test`) 110 passed; `tsc --noEmit` clean there and in `engines/remotion`.
   - The 3 failures were on `main` before #98 too (`50a0f99`): `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`, `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`, `tests/test_remote_db.py::test_local_journal_outcome_is_write_once` (it gets a `RemoteDB` where it expects the local one). Not looked into.
 - Rosa posts, read from the live DB (D1 through the Worker) 2026-12-09 13:55:
