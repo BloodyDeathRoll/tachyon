@@ -6,14 +6,11 @@ Times are Asia/Jerusalem unless marked UTC.
 Clean up the branches that were already merged, get the work that lived only on side branches into `main` (the long-lived `higgs-film` branch), and leave an up-to-date handoff on `main`.
 
 ## Current State
-- `main` is at `0ebb9ee` (#98, squash of `higgs-film`). Everything that was on `higgs-film` is in it.
-- `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on `main` at `0ebb9ee`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
-- **The PC worker still runs the old code in memory**: `spine.worker run`, pid 20747, started 2026-12-05 22:43, before the checkout moved to `main`. It was not restarted. The jobs it spawns read the new files. How it was started (it is detached, parent is `systemd --user`, no tachyon unit) was not verified.
-- Open PRs: only the one that carries this file (#99).
-- Branches left, none merged (checked 2026-12-09):
-  - `login-board` (local + GitHub): PR #79, closed unmerged 2026-11-15; #80 `login-line` and #81 `login-ring` were merged that day.
-  - `handoff-2026-10-29-night` (local + GitHub, PR #25 closed unmerged), `handoff-2026-11-12`, `-11-15`, `-11-30`, `-12-02` (GitHub only): old `handoff.md` snapshots.
-  - The user was asked whether to delete these and has not answered.
+- `main` is at `618e6dd` (#99, this handoff's first version) on top of `0ebb9ee` (#98, squash of `higgs-film`). Everything that was on `higgs-film` is in it. The subject of `618e6dd` says "Handoff 2026-12-04"; its content is the 2026-12-09 handoff.
+- `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on `main` at `618e6dd`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
+- The PC worker runs the code of `main` `618e6dd`: restarted 2026-12-09 14:10 (`spine.worker run`, pid 2145986, log line `host SMF registered: clients ['rosa']`). It is the systemd user unit `tachyon-worker` (`~/.config/systemd/user/tachyon-worker.service`). From a shell with no session bus, `systemctl --user` needs `XDG_RUNTIME_DIR=/run/user/$(id -u)`.
+- Open PRs: none besides the one that carries this file.
+- Branches: only `main` on GitHub. Locally `main` and the session's worktree branch `cleanup-all-branches-were-6d7cf47b`.
 - Tests on `main` `0ebb9ee`: Python 326 passed, 3 failed, 9 skipped. Worker (`deploy/worker`, `npm test`) 110 passed; `tsc --noEmit` clean there and in `engines/remotion`.
   - The 3 failures were on `main` before #98 too (`50a0f99`): `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`, `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`, `tests/test_remote_db.py::test_local_journal_outcome_is_write_once` (it gets a `RemoteDB` where it expects the local one). Not looked into.
 - Rosa posts, read from the live DB (D1 through the Worker) 2026-12-09 13:55:
@@ -45,15 +42,18 @@ What #98 brought to `main` from `higgs-film` (28 commits, 2026-11-10 to 2026-12-
    - `test_check_catches_bad_scripts`: the test still said 16. The user chose on 2026-12-09: 18 is right, update the test.
 6. Re-reviewed twice (clean), squash-merged #98 as `0ebb9ee`, deleted `higgs-film` on GitHub.
 7. Moved `~/Projects/tachyon` from `higgs-film` to `main` (local `main` fast-forwarded first, so the switch changed 29 code files and no client file), then deleted the local `higgs-film`.
-8. Replaced the 2026-12-04 handoff in #99 with this one.
+8. Replaced the 2026-12-04 handoff in #99 with this one and merged it as `618e6dd`.
+9. The user judged the rest not relevant and said to delete them (2026-12-09): `login-board` (PR #79, a sign-in design closed unmerged 2026-11-15; `main` uses the ring of #81) and `handoff-2026-10-29-night`, `-11-12`, `-11-15`, `-11-30`, `-12-02` (old `handoff.md` snapshots). Deleted on GitHub and locally. `handoff.w45-2026-11-01.md` existed only on `handoff-2026-11-12` and went with it.
+10. Restarted the PC worker on the user's request: `systemctl --user restart tachyon-worker`, while idle (last job 157 finished 09:02).
 
 ## Failed Attempts
 - `git branch --merged origin/main` and `git cherry` do not see squash merges. `combo-check` and `worker-crons-fix` both looked unmerged that way.
 - `git merge-tree --write-tree origin/main <branch>` equal to main's tree works as an "already in main" test only while the PR got no later commits. After the review fixes it said `higgs-film` was not in `main`. What proves it: the local tip is an ancestor of the merged PR head, and the squash tree equals `merge-tree <old main> <PR head>`.
+- `systemctl --user list-units` printed nothing from the agent's shell, and I wrote that the worker was not a systemd unit. The command had failed (`$XDG_RUNTIME_DIR` not defined). `/proc/<pid>/cgroup` showed `tachyon-worker.service`.
+- `gh pr merge --squash` named the squash commit after the PR's first title, not the one set minutes earlier through the REST API.
+- `gh pr edit --title` fails here with a GraphQL "Projects (classic)" error; `gh api -X PATCH repos/<o>/<r>/pulls/<n> -f title=…` works.
 - `gh pr list --head <branch>` finds nothing for a branch that was renamed or squash-merged from another name (`worker-crons-fix` vs `worker-crons`). Compare against the merged PR's `headRefOid`.
 
 ## Next Step
-1. Restart the PC worker so it runs `main` `0ebb9ee`. Find how it is started first (`ps -o pid,lstart,cmd -p 20747`; it is not a systemd unit); do not kill it mid-job.
-2. Ask the user what to do with `login-board` and the five old `handoff-*` branches.
-3. Check on https://tachyon.os2.workers.dev/account whether Talou is connected, and whether the deployed Worker has #97.
-4. Open items nobody looked into: the 3 failing tests on `main`, w49-15 FAILED.
+1. Check on https://tachyon.os2.workers.dev/account whether Talou is connected, and whether the deployed Worker has #97.
+2. Open items nobody looked into: the 3 failing tests on `main`, w49-15 FAILED.
