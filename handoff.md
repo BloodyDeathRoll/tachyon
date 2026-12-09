@@ -1,53 +1,59 @@
-# Session Handoff — 2026-11-11
+# Session Handoff — 2026-12-09
+
+Times are Asia/Jerusalem unless marked UTC.
 
 ## Goal
-Update the Rosa higgs-hook "diver" film's on-screen text, then tidy `clients/rosa/higgs-hook/`
-into one folder per script named by its slug (samurai, diver, …).
+Clean up the branches that were already merged, get the work that lived only on side branches into `main` (the long-lived `higgs-film` branch), and leave an up-to-date handoff on `main`.
 
 ## Current State
-- All work is in the MAIN checkout `~/Projects/tachyon`, branch `higgs-film`.
-  branch has no higgs code). Nothing pushed. Commits: `6eefb33`, `6449bd4`, `7ced2fe`, `4910e3d`.
-- Diver renders done and frame-checked (before the folder move):
-  `clients/rosa/higgs-hook/diver/out/video.mp4`, `video-story.mp4`, `video-16x9.mp4`.
-  Joke "Check the swell." / "Then commit." (bottom of the safe area); app line "Check in depth."
-  at 130px, left-aligned.
-- Not re-rendered after the move to slug folders (render path now `public/higgs/<slug>`).
-- `tests/test_higgs.py`: 20 pass. `npx tsc --noEmit` in `engines/remotion` clean.
-- Notion "higgs-hook scripts": diver row joke/sections updated; "Repo path" set to
-  `clients/rosa/higgs-hook/<slug>` on all 10 script rows.
-- Uncommitted in main, not mine: `clients/rosa/grants.yaml`, `clients/rosa/posts/2026-w47-06/meta.json`.
+- `main` is at `0ebb9ee` (#98, squash of `higgs-film`). Everything that was on `higgs-film` is in it.
+- `~/Projects/tachyon` (the PC checkout that runs the worker, dashboard and videos) is on `main` at `0ebb9ee`. Untracked there: `clients/rosa/posts/2026-w50-11/film/.work/`, `env.tar.xz`.
+- **The PC worker still runs the old code in memory**: `spine.worker run`, pid 20747, started 2026-12-05 22:43, before the checkout moved to `main`. It was not restarted. The jobs it spawns read the new files. How it was started (it is detached, parent is `systemd --user`, no tachyon unit) was not verified.
+- Open PRs: only the one that carries this file (#99).
+- Branches left, none merged (checked 2026-12-09):
+  - `login-board` (local + GitHub): PR #79, closed unmerged 2026-11-15; #80 `login-line` and #81 `login-ring` were merged that day.
+  - `handoff-2026-10-29-night` (local + GitHub, PR #25 closed unmerged), `handoff-2026-11-12`, `-11-15`, `-11-30`, `-12-02` (GitHub only): old `handoff.md` snapshots.
+  - The user was asked whether to delete these and has not answered.
+- Tests on `main` `0ebb9ee`: Python 326 passed, 3 failed, 9 skipped. Worker (`deploy/worker`, `npm test`) 110 passed; `tsc --noEmit` clean there and in `engines/remotion`.
+  - The 3 failures were on `main` before #98 too (`50a0f99`): `tests/test_dashboard.py::test_calendar_places_video_in_its_slot`, `tests/test_dashboard.py::test_rewritten_voiceover_is_recorded_again`, `tests/test_remote_db.py::test_local_journal_outcome_is_write_once` (it gets a `RemoteDB` where it expects the local one). Not looked into.
+- Rosa posts, read from the live DB (D1 through the Worker) 2026-12-09 13:55:
+  - QUEUED: w50-13 → 2026-12-09 20:30, w50-14 → 2026-12-10 08:30, w50-12 → 2026-12-11 08:30, w50-10 → 2026-12-12 08:30.
+  - MEASURING: w50-01..09, w50-11, w49-06.
+  - FAILED: w49-15 (`Error: Graph -1/2207085: Fatal`, slot 2026-12-01 20:30). Not looked into.
+  - ANALYZED: the rest of W49. No W51 post exists.
+- The W50 render runner (`~/.tachyon/w50-produce.py`) logged `ALL FINISHED` on 2026-12-05 03:16. Its log has w50-13 as `FAILED no index.html written`; the DB now has w50-13 QUEUED, so it was made after that.
+- Not re-checked since the 2026-12-04 handoff (treat as unverified): Talou's Instagram token was dead and needs a reconnect at https://tachyon.os2.workers.dev/connect/talou; the Worker was deployed from `d98323c`. Whether the Worker was deployed after #97 (which changed `deploy/worker/src/pages/shell.ts` and `video.ts`) was not checked. #98 changes nothing under `deploy/worker`.
 
-## Active Files (main checkout)
-- `spine/higgs.py` — CLI now `check|screens|render <client> <slug> [fmt]`; props pass `app` (from
-  `app_line`) and `jokeLow` (from `joke_low`) only when set.
-- `engines/remotion/src/higgs/HiggsFilm.tsx` — `app?`, `jokeLow?` props; custom app line set like
-  "16 days forecast." (130px, two lines, left); `FILM_DEFAULTS.clips` = `higgs/samurai`.
-- `tests/test_higgs.py` — two new props tests; fixture path + call signature changed for slug layout.
-- `clients/rosa/higgs-hook/<slug>/` — script.json, script.md (old `nn-name.md`), clips, out/.
-- `.claude/skills/higgs-hook/SKILL.md`, `docs/HIGGS-HOOK.md` — slug folders, `render <slug>`.
-- `engines/remotion/public/higgs/` (gitignored) — renamed `example-01`→`samurai`, `2026-10-30-02`→`diver`.
+## Active Files
+Changed this session, all in #98 on top of the `higgs-film` work:
+- `spine/tracks.py` `ig_song()`: when the cached link fails to download, it searches by title for a fresh one before refusing.
+- `spine/voice.py` `vo_file()`: passes names to the check as `Rosa/Roza` for Dia and Kokoro, plain `Rosa` for Gemini; a check that could not run raises `vo_check could not run` instead of counting as a cut take.
+- `tools/vo_check.py` `check()`: a name heard as the spelling the engine was given (`Roza`) is the name; "Raza" is still refused.
+- `tools/footage.py` `used_ids()`: an id is read only from Pixabay's own file names (`<id>[-<n>]_<size>.mp4`), not from `2026-w50-10-reef.mp4`.
+- `spine/revise.py` `SAT_PY`, and `spine/week.py` `ALLOWED_FILM`: the satellite venv path comes from `Path.home()`.
+- `tests/test_higgs.py`: the joke-line limit it expects is 18, as `spine/higgs.py` `JOKE_MAX` has been since 2026-11-12.
+
+What #98 brought to `main` from `higgs-film` (28 commits, 2026-11-10 to 2026-12-06): `clients/rosa/posts` W47–W50, `clients/rosa/higgs-hook/<slug>/`, `engines/remotion/src/higgs/HiggsFilm.tsx` (replaces `HiggsHook.tsx`), `engines/remotion/src/films/film-2026-w50-10.tsx`, `tools/footage.py`, `tools/vo_check.py`, and changes in `spine/higgs.py`, `voice.py`, `tracks.py`, `revise.py`, `week.py`, `worker.py`, `manual.py`, `review/app.py`.
 
 ## Changes Made This Session
-1. Diver joke → "No excuses. / Check the swell!"; added optional `app_line` (per-script
-   replacement of "Location is everything.") → "Check in depth.".
-2. Joke → "Check the swell / before you commit" (17 chars > `JOKE_MAX` 16); custom app line
-   enlarged to 16-days style. Temporarily raised JOKE_MAX to 17 (reverted, never committed).
-3. Joke → "Check the swell." / "Then commit." (fits 16); added `joke_low` (joke anchored at
-   bottom of safe area, gradient flipped) so it clears the diver's helmet; app line left-aligned.
-4. Folder tidy: batch/nn folders → slug folders (slug from script.json), batch `index.md`
-   files deleted, Notion Repo paths updated. Why: user demanded videos live under the script
-   name (script1 samurai, script2 diver), no dates/numbers.
+1. Branch audit. `git branch --merged` showed nothing, because this repo squash-merges. Checked each branch by PR state and by content instead.
+2. Deleted merged branches (local only, none had a remote): `combo-check` (three merge commits, no content of its own) and `worker-crons-fix` (its tip is an ancestor of the head of PR #53, merged 2026-11-11).
+3. `higgs-film` and `handoff-2026-12-04` had real content and no PR. Pushed both and opened #98 and #99.
+4. #98 review, 5 findings. Fixed 4 (files above). Kept one: `--permission-mode bypassPermissions` in `spine/revise.py` `_edit()` stays, as the operator decided on 2026-11-10 that the revise agent never stops an edit note on a permission.
+5. Two tests failed on `higgs-film` that pass on `main`:
+   - `test_ig_song_searches_again_when_the_cached_link_expired`: commit 8d1a2d7 had dropped the retry from `ig_song()` and left its test. Restored the retry.
+   - `test_check_catches_bad_scripts`: the test still said 16. The user chose on 2026-12-09: 18 is right, update the test.
+6. Re-reviewed twice (clean), squash-merged #98 as `0ebb9ee`, deleted `higgs-film` on GitHub.
+7. Moved `~/Projects/tachyon` from `higgs-film` to `main` (local `main` fast-forwarded first, so the switch changed 29 code files and no client file), then deleted the local `higgs-film`.
+8. Replaced the 2026-12-04 handoff in #99 with this one.
 
 ## Failed Attempts
-- Raising `JOKE_MAX` to 17 broke `test_check_catches_bad_scripts` (hardcodes "over 16
-  characters"); reverted instead of editing the test.
-- A template-literal quote mismatch in HiggsFilm.tsx gradient broke the first render of step 3; fixed.
+- `git branch --merged origin/main` and `git cherry` do not see squash merges. `combo-check` and `worker-crons-fix` both looked unmerged that way.
+- `git merge-tree --write-tree origin/main <branch>` equal to main's tree works as an "already in main" test only while the PR got no later commits. After the review fixes it said `higgs-film` was not in `main`. What proves it: the local tip is an ancestor of the merged PR head, and the squash tree equals `merge-tree <old main> <PR head>`.
+- `gh pr list --head <branch>` finds nothing for a branch that was renamed or squash-merged from another name (`worker-crons-fix` vs `worker-crons`). Compare against the merged PR's `headRefOid`.
 
 ## Next Step
-1. Re-render diver from the new path to confirm the slug layout:
-   `cd ~/Projects/tachyon && .venv/bin/python -m spine.higgs render rosa diver both`
-2. Open questions for the user (ask, don't assume):
-   - Diver caption still says "He checks the swell in depth." — change it?
-   - Delete old `clients/rosa/higgs-hook/samurai/out/v7, v8, v9, v9-nomusic, v10-nomusic`?
-   - Diver is Notion status "Posted": the live IG post has the old text.
-3. Push `higgs-film` / open PR only if the user asks.
+1. Restart the PC worker so it runs `main` `0ebb9ee`. Find how it is started first (`ps -o pid,lstart,cmd -p 20747`; it is not a systemd unit); do not kill it mid-job.
+2. Ask the user what to do with `login-board` and the five old `handoff-*` branches.
+3. Check on https://tachyon.os2.workers.dev/account whether Talou is connected, and whether the deployed Worker has #97.
+4. Open items nobody looked into: the 3 failing tests on `main`, w49-15 FAILED.
