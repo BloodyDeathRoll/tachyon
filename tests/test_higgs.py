@@ -64,7 +64,7 @@ def test_clips_needed_follow_the_format(hh):
 
 def test_check_catches_bad_scripts(hh):
     edit(hh, joke_lines=["Preparing for a big fight", "a fight?"])
-    assert "joke line 'Preparing for a big fight' is over 16 characters" in H.check("t", "s1", "vertical")
+    assert "joke line 'Preparing for a big fight' is over 18 characters" in H.check("t", "s1", "vertical")
     edit(hh, joke_lines=["just one"], lock={"9x16": 7})
     issues = H.check("t", "s1", "vertical")
     assert "joke_lines must be two lines" in issues and "lock.9x16 must be seconds into scene 5 (0-5)" in issues
