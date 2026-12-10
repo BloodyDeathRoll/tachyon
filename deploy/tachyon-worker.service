@@ -9,8 +9,8 @@
 # has a minimal PATH: add `Environment=PATH=...` with the folders of `claude` and `node` under
 # [Service] (deploy/setup-pc.sh writes it). The crontab's
 # `week auto` and publish entries stay until phase 4 (docs/CLOUDFLARE-PLAN.md). Logs:
-# ~/.tachyon/logs/worker.log and job-<id>.log. Exit 3 is a dead session: it is not restarted;
-# run `login` again, then `systemctl --user start tachyon-worker`.
+# ~/.tachyon/logs/worker.log and job-<id>.log. The loop does not end on a refused sign-in: it asks
+# again every minute and reads worker.json anew, so a new `login` needs no restart.
 
 [Unit]
 Description=Tachyon worker (job queue host)
@@ -21,7 +21,6 @@ WorkingDirectory=%h/Projects/tachyon
 ExecStart="/usr/bin/python3" -m spine.worker run
 Restart=always
 RestartSec=60
-RestartPreventExitStatus=3
 
 [Install]
 WantedBy=default.target

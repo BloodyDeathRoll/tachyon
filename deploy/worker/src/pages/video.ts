@@ -109,7 +109,11 @@ const RATIO_ORDER = ["1x1", "4x5", "2x3", "16x9"]; // spine/formats.py RATIOS
 /** app.py formats_button(): Generate new version, the other formats a PC lays out and renders. */
 function formatsButton(s: Slot): string {
   const st = s.jobs.formats;
-  if (open_(st)) return `<span class='tag gen'>${st!.state === "running" ? "Generating" : "Waiting to make"} …</span>`;
+  if (open_(st)) {
+    // waiting on a PC that is not there: said here too, not only in the page's banner (shell.ts pcBanner)
+    if (st!.state === "queued" && s.p.pc) return `<span class='tag need fail'>Waiting: ${s.p.pc.seen === null ? "no PC holds the files" : "the PC is not answering"}</span>`;
+    return `<span class='tag gen'>${st!.state === "running" ? "Generating" : "Waiting to make"} …</span>`;
+  }
   const err = st?.state === "failed" ? `<p class=hint style='color:#b42318;margin:0'>Last run failed: ${esc(jobResult(st))}</p>` : "";
   const boxes = RATIO_ORDER.map((r) => `<label class=chk style='flex-direction:row;gap:8px;color:var(--ink)'><input type=checkbox name=r value=${r} checked>${RATIOS[r]}</label>`).join("");
   const box = `<form method=post action='${path(s.p.client.id, s.slot)}/formats' class=rgbox><h2>Generate other formats</h2><p class=muted style='margin:0;max-width:400px'>For posting by hand on other platforms. Each format is a new layout of this film (same words, beats and footage, placed for that size), rendered with the reel's sound. A few minutes per format. A video with an Instagram track comes out without that music.</p>${err}${boxes}<div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' data-close>Cancel</button></div></form>`;
@@ -363,7 +367,8 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
   const err = (q.get("err") ?? "").slice(0, 400);
   const body = `<a class=back href='${path(p.client.id)}'>${icon("back", 16)}Overview</a>${err ? `<div class='banner stop' role=alert>Not done: ${esc(err)}</div>` : ""}<h1>${esc(title)} <span class=hno>${esc(slotNo(slot).filter(Boolean).join(" · "))}</span></h1><p class=sub>${whenLine}</p><div class=vpage><div class=player>${player(s, q.get("as") === "story")}</div><div class='stack c2'>${blocks.join("")}</div><div class='stack c3'>${right.join("")}</div></div>`;
   const writing = open_(jobs.caption) && !s.caption;
-  const refresh = cls === "busy" || publishing(row, p.now) ? 15 : open_(jobs.formats) || writing ? 5 : null;
+  // a job that waits on a PC that is not answering: the page still comes back by itself, without flickering under the notice
+  const refresh = cls === "busy" || publishing(row, p.now) ? 15 : open_(jobs.formats) || writing ? (p.pc ? 30 : 5) : null;
   return shell(p, "overview", body + (open_(jobs.track) ? `<script>${MIX_JS}</script>` : ""), title, refresh);
 }
 

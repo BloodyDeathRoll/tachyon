@@ -3,6 +3,7 @@ against the real one in Miniflare (the `worker` fixture, conftest.py)."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -651,3 +652,74 @@ def test_a_plan_job_result_names_the_videos_it_could_not_make(env, monkeypatch):
     ok = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0)  # noqa: E731
     job = {"id": 12, "kind": "plan", "client": "rosa", "slot_id": None, "payload": {"argv": ["spine.week", "prepare", "rosa", "2026-W10"]}}
     assert W.run_job(job, CFG, runner=ok)["failed"] == [{"slot": "2026-w10-03", "error": "claude failed: limit"}]
+
+
+# ── the PC's own token, and a refused sign-in (the 2026-12-10 stop: a dashboard Sign out ended the PC) ──
+
+def token(exp_in: float, k: str | None = None) -> str:
+    """A token as the Worker mints it (deploy/worker/src/session.ts), unsigned: the PC only reads it."""
+    said = {"sub": "1", "exp": int((time.time() + exp_in) * 1000), "ep": 0, **({"k": k} if k else {})}
+    return "v1." + base64.urlsafe_b64encode(json.dumps(said).encode()).decode().rstrip("=") + ".sig"
+
+
+DAY = 24 * 3600
+
+
+def test_the_pc_swaps_a_session_token_for_its_own_and_asks_again_before_it_runs_out(env, monkeypatch):
+    own = token(180 * DAY, "h")
+    f = fake(monkeypatch, (200, {"token": own}))
+    cfg = {**CFG, "token": token(100 * DAY)}   # what `login` saved: a session token, dead at the next Sign out
+    assert W.renew(cfg) is True and cfg["token"] == own
+    assert f.calls[0][:3] == ("POST", "http://w/api/hosts/token", {"host": "pc-a"})
+    assert W.renew(cfg) is False and len(f.calls) == 1   # its own, 180 days left: nothing to ask
+    late = {**CFG, "token": token(80 * DAY, "h")}
+    f = fake(monkeypatch, (200, {"token": own}))
+    assert W.renew(late) is True and late["token"] == own   # under 90 days left
+    f = fake(monkeypatch)
+    assert W.renew({**CFG}) is False and W.renew({**CFG, "token": "v1.!!.x"}) is False and f.calls == []   # not a token it can read
+
+
+def test_the_pcs_own_token_goes_into_worker_json_for_the_jobs_and_the_cron(env, monkeypatch):
+    monkeypatch.delenv("TACHYON_API")
+    cfg = {"api": "http://w", "token": token(100 * DAY), "host": "pc-a"}
+    p = R.save_config(cfg)
+    own = token(180 * DAY, "h")
+    fake(monkeypatch, (200, {"token": own}))
+    assert W.renew(cfg) is True
+    assert json.loads(p.read_text()) == {"api": "http://w", "token": own, "host": "pc-a"} and R.config()["token"] == own
+    assert oct(p.stat().st_mode)[-3:] == "600"
+
+
+def test_a_worker_that_cannot_give_the_token_does_not_keep_the_pc_from_its_jobs(env, monkeypatch):
+    cfg = {**CFG, "token": token(100 * DAY)}
+    fake(monkeypatch, (404, {"error": "not found"}))   # a Worker older than the route
+    W.own_token(cfg)
+    assert "own token not given: 404" in (W.log_dir() / "worker.log").read_text()
+    fake(monkeypatch, (401, {"error": "auth"}))
+    with pytest.raises(R.RemoteError):   # a refused sign-in is the loop's to hear
+        W.own_token(cfg)
+
+
+def test_a_refused_sign_in_is_asked_again_and_a_new_login_is_read_without_a_restart(env, monkeypatch):
+    class Stop(Exception):
+        pass
+
+    slept = []
+
+    def sleep(s):
+        slept.append(s)
+        if len(slept) == 1:
+            monkeypatch.setenv("TACHYON_TOKEN", "new")   # `login` ran meanwhile
+        if len(slept) == 3:
+            raise Stop
+
+    # refused at the first register; then registered, an idle poll with its two syncs, and refused again
+    f = fake(monkeypatch, (401, {"error": "auth"}),
+             (200, {"clients": ["rosa"], "dropped": []}), (204, None), (200, {"result": []}), (200, {"ok": True}), (401, {"error": "auth"}))
+    with pytest.raises(Stop):
+        W.serve(dict(CFG), sleep=sleep)
+    assert slept == [W.POLL] * 3 and f.answers == []
+    assert [c[3]["Authorization"] for c in f.calls[:2]] == ["Bearer t", "Bearer new"]
+    log = (W.log_dir() / "worker.log").read_text()
+    assert log.count("refuses this PC's sign-in") == 1   # once an hour, not once a minute
+    assert "host pc-a registered" in log

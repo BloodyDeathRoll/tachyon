@@ -21,6 +21,29 @@ export interface JobRow {
   updated_at: number;
 }
 
+export const HOST_SEEN_MS = 2 * 60 * 1000; // hosts.last_seen is written at most this often (a PC polls, and beats in a job, every minute)
+export const HOST_GONE_MS = 5 * 60 * 1000; // a PC silent this long is not answering: the pages say so
+
+/** Why nothing is being made for a client: the PC that holds its files went silent (`name`, `seen`),
+    or no PC ever registered with them (`seen` null) while work waits. `waiting`: the jobs it left open. */
+export interface PcDown {
+  name: string | null;
+  seen: number | null;
+  waiting: number;
+}
+
+/** null while a PC with the client's files is answering, or none is needed yet. */
+export async function pcDown(db: D1Database, client: string, now: number): Promise<PcDown | null> {
+  const host = await db.prepare("SELECT name, last_seen FROM hosts WHERE EXISTS (SELECT 1 FROM json_each(hosts.clients) WHERE value = ?) ORDER BY last_seen DESC LIMIT 1")
+    .bind(client).first<{ name: string; last_seen: number }>();
+  if (host && now - host.last_seen <= HOST_GONE_MS) return null;
+  const open = await db.prepare("SELECT count(*) AS n FROM jobs WHERE client = ? AND kind NOT IN ('pc', 'learn') AND (state = 'queued' OR (state = 'running' AND until < ?))")
+    .bind(client, now).first<{ n: number }>();
+  const waiting = open?.n ?? 0;
+  if (!host && !waiting) return null;
+  return { name: host?.name ?? null, seen: host?.last_seen ?? null, waiting };
+}
+
 /** The row, or for a once-only kind the open job that already asks for the same thing. A done
     one does not count: the operator may plan the same week again on purpose. */
 /** A job still at work: waiting, or running. A "pc" job's PC registered it itself and nobody else can

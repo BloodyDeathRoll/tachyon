@@ -8,7 +8,8 @@
 export interface Session {
   sub: string; // Google user id
   exp: number; // unix ms
-  ep: number; // users.session_epoch at mint time
+  ep: number; // users.session_epoch at mint time (a PC's token: users.host_epoch)
+  k?: "h"; // a PC's own token (POST /api/hosts/token): signing out of the dashboard leaves it alive
 }
 
 export const SESSION_TTL_MS = 180 * 24 * 3600 * 1000; // a daily-use PWA, not a bank
@@ -74,7 +75,8 @@ export async function verify(token: string, secret: string, now = Date.now()): P
     session === null ||
     typeof (session as Session).sub !== "string" ||
     typeof (session as Session).exp !== "number" ||
-    typeof (session as Session).ep !== "number"
+    typeof (session as Session).ep !== "number" ||
+    ((session as Session).k !== undefined && (session as Session).k !== "h")
   ) {
     return null;
   }
