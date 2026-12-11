@@ -216,7 +216,10 @@ If a note is about the post text, edit {slot_dir.relative_to(ROOT)}/caption.txt 
 Rules: keep every text and UI element inside the safe box (SAFE in lib.tsx); numbers only from
 clients/{client}/product.md; never "comment for the link"; no AI-generated footage; new footage only via
 .venv/bin/python tools/footage.py (search, then get: never a clip any post used); maps are real satellite
-imagery only, never drawn; never "wind can only polish" or any wind-polishes line.
+imagery only, never drawn; never "wind can only polish" or any wind-polishes line; no footage credit on
+the video ("Footage: Pixabay" or any line that names where a clip came from, not on the end card either): if
+the film shows one, take it out. The footage credit is a line of the post text, kept there by itself
+(spine/caption.py): do not write or remove it.
 {_check_intro(film, slot_dir)}
 Do every note in full. You have full access: edit any file a note needs (the film, the slot's
 meta.json, captures) and run any script it needs (e.g. Playwright to reshoot app frames). Never stop
@@ -346,6 +349,8 @@ def render(client: str, slot: str) -> dict:
     _run(["ffmpeg", "-v", "error", "-y", "-ss", f"{min(at, meta['duration_s'] - 0.1):.2f}", "-i",
           str(slot_dir / "video.mp4"), "-frames:v", "1", "-q:v", "3", str(slot_dir / "cover.jpg")])
     (slot_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    from . import caption as CAP   # the footage credit is a line of the post text, never on the video
+    CAP.credit_slot(client, slot)
     verdicts = {}
     for variant, f in (("reel", "video.mp4"), ("story", "video-story.mp4")):
         r = subprocess.run([sys.executable, "tools/safezone.py", "check", str(slot_dir / f), "--variant", variant,
@@ -355,6 +360,20 @@ def render(client: str, slot: str) -> dict:
 
 
 BANNED_LINE = re.compile(r"wind\W+(?:\w+\W+){0,4}polish|polish\w*\W+(?:\w+\W+){0,4}wind", re.I)   # operator ban 2026-12-04
+
+
+# operator ban 2026-12-11: no footage credit on the video, it goes in the post text (spine/caption.py)
+SCREEN_CREDIT = re.compile(r"\b(?:footage|video|clips?|music|credits?|source)\s*(?::|by|from|via)\s*(?:pixabay|pexels)\b", re.I)
+_COMMENTS = re.compile(r"""<!--.*?-->|/\*.*?\*/|(?<![:"'\w/])//[^\n]*""", re.S)   # not the // of a URL
+
+
+def screen_credit(source: Path) -> str | None:
+    """The credit a film draws on the video ("Footage: Pixabay"), read from its source with the
+    comments left out; None when it draws none."""
+    if not source.is_file():
+        return None
+    m = SCREEN_CREDIT.search(_COMMENTS.sub("", source.read_text(errors="ignore")))
+    return m.group(0) if m else None
 
 
 def banned_lines(slot_dir: Path) -> list[str]:
@@ -372,6 +391,11 @@ def spec_verdicts(slot_dir: Path) -> dict:
     hits = banned_lines(slot_dir)
     if hits:
         out["banned line"] = "VERDICT: FAIL (\"wind can only polish\" or a variant in " + ", ".join(hits) + ")"
+    meta = slot_dir / "meta.json"
+    film = json.loads(meta.read_text()).get("film", {}) if meta.exists() else {}
+    credit = screen_credit(ROOT / film.get("source", "-"))
+    if credit:
+        out["credit on the video"] = f"VERDICT: FAIL (the film shows \"{credit}\": credits go in the post text, never on the video)"
     for variant, f in (("reel spec", "video.mp4"), ("story spec", "video-story.mp4")):
         if not (slot_dir / f).exists():
             continue   # no file yet (or no story): nothing Instagram could refuse; publish checks again

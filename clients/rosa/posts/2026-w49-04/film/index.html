@@ -29,7 +29,6 @@ video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; obje
 #e1 em { font-style: normal; color: #11b7f2; }
 #btn { margin-top: 74px; padding: 30px 74px; border-radius: 999px; background: #11b7f2; color: #fff; font-weight: 800; font-size: 50px; letter-spacing: -.01em; }
 #e3 { font-size: 46px; font-weight: 600; margin-top: 42px; }
-#credit { font-size: 26px; font-weight: 600; margin-top: 60px; color: rgba(245,240,232,.5); }
 </style></head>
 <body>
 <video id="c1" src="c1.mp4" muted preload="auto"></video>
@@ -52,7 +51,6 @@ video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; obje
   <div id="e1">Be the<br><em>evolved one.</em></div>
   <div id="btn">Free at rosa.surf</div>
   <div id="e3">link in bio</div>
-  <div id="credit">Footage: Pixabay</div>
 </div>
 <script>
 const variant = new URLSearchParams(location.search).get("variant") === "story" ? "story" : "reel";
@@ -145,7 +143,7 @@ async function seek(t) {
   const lg = seg(t, END, END + .8);
   $("logo").style.transform = `scale(${lerp(.4, 1, outBack(lg))}) rotate(${(1 - outExpo(lg)) * -20}deg)`; $("logo").style.opacity = clamp(lg * 3);
   const pop = (el, at) => { const q = outExpo(seg(t, at, at + .8)); el.style.opacity = q; el.style.transform = `translateY(${(1 - q) * 60}px)`; el.style.filter = `blur(${(1 - q) * 8}px)`; };
-  pop($("e1"), END + .2); pop($("btn"), END + .55); pop($("e3"), END + .85); pop($("credit"), END + 1.0);
+  pop($("e1"), END + .2); pop($("btn"), END + .55); pop($("e3"), END + .85);
   const glow = 30 + 10 * Math.sin(t * 2.6);
   $("btn").style.boxShadow = `0 0 ${glow}px rgba(17,183,242,.65), 0 0 ${glow * 2.4}px rgba(17,183,242,.28)`;
   await Promise.all(waits);

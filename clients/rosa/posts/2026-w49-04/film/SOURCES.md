@@ -1,4 +1,4 @@
-# Footage (Pixabay Content License, no attribution required; "Footage: Pixabay" on the end card)
+# Footage (Pixabay Content License, no attribution required; the credit is a line of the post text, never on the video)
 
 | File | Pixabay page | Cut |
 |---|---|---|

@@ -214,6 +214,9 @@ items:
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
 earlier post used; never "wind can only polish" or any wind-polishes line.
+Operator rule (2026-12-11), every video: no footage credit on the video ("Footage: Pixabay", "Video by
+Pexels" or any line that names where a clip came from), not on the end card either. The footage credit
+goes in the post text, and it is added there by itself after the render (spine/caption.py): do not write it.
 Rules: vary pillars and hooks across the week, no two items alike; numbers only from
 product.md; never "comment for the link" (link in bio, rosa.surf on screen, or a first comment
 without a URL); no competitor names.
@@ -270,7 +273,7 @@ def plan(client: str, week: str) -> list[dict]:
                 raise ValueError(f"plan item {t} has no {k}")
         if re.search(r"comment\s+\S+\s+(for|to get)", it["caption"], re.I):
             raise ValueError(f"plan item {t} asks people to comment for the link (rule 13)")
-        it["caption"] = CAP.ensure(client, it["caption"])   # the one caption structure, no credits
+        it["caption"] = CAP.ensure(client, it["caption"])   # the one caption structure; the footage credit comes with the render
     pick_motion(client, items, week, (status(client, week) or {}).get("instructions") or "")
     out.write_text(yaml.safe_dump({"week": week, "finished": True, "items": items}, sort_keys=False,
                                   allow_unicode=True, width=1000))
@@ -421,6 +424,9 @@ footage: a clip no earlier post used, fetched with `.venv/bin/python tools/foota
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
 earlier post used; never "wind can only polish" or any wind-polishes line.
+Operator rule (2026-12-11), every video: no footage credit on the video ("Footage: Pixabay", "Video by
+Pexels" or any line that names where a clip came from), not on the end card either. The footage credit
+goes in the post text, and it is added there by itself after the render (spine/caption.py): do not write it.
 Every text and UI element stays inside SAFE[variant]. Only our messages, large: no on-screen text
 under 38 px (lib MIN_TYPE), no small-caps eyebrow labels, no data attribution, no "Footage" credit.
 Numbers only from clients/{client}/product.md.
@@ -599,6 +605,9 @@ engines/remotion/public/fonts/rosa-icon.svg.
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
 earlier post used; never "wind can only polish" or any wind-polishes line.
+Operator rule (2026-12-11), every video: no footage credit on the video ("Footage: Pixabay", "Video by
+Pexels" or any line that names where a clip came from), not on the end card either. The footage credit
+goes in the post text, and it is added there by itself after the render (spine/caption.py): do not write it.
 
 How it is rendered: the page is opened from file:// and window.__film.seek(t) is called for every
 frame, then screenshotted. seek(t) must put everything where it is at t seconds, computed from t
