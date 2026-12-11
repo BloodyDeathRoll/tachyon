@@ -74,12 +74,15 @@ vs URL on screen, by sessions per UTM. No link in a comment, ever: Instagram com
 
 - Stock footage presented as the product or as Rosa's own. Atmosphere footage (ocean, waves,
   surfers) from Pixabay under the Pixabay Content License is allowed behind the UI (operator,
-  2026-10-25: the 2026-10-04 reels used it and that is the bar); no on-screen credit (the
-  licence needs none); every clip listed in `assets/footage/SOURCES.md`.
+  2026-10-25: the 2026-10-04 reels used it and that is the bar). No footage credit on the video, ever
+  (operator, 2026-12-11: "credits go in the text, NOT ON THE VIDEO"): no "Footage: Pixabay" or
+  any line that names where a clip came from, not on the end card either. The footage credit is a line of the post
+  text, set by `spine/caption.py` after every render. Every clip listed in `assets/footage/SOURCES.md`.
 - Small print on screen (operator, 2026-10-25): no text under 34 px at 1080×1920, no small-caps
   labels, no data attribution or footage credit in the video. Only our messages, large and
   readable. No data attribution in the caption either (operator, 2026-10-28): the app credits
-  its sources itself. Caption structure: spine/caption.py.
+  its sources itself. The footage credit ("Footage: Pixabay") is the one credit the caption
+  carries (operator, 2026-12-11). Caption structure: spine/caption.py.
 - Watermarks, third-party logos, other apps' UI.
 - Numbers not in `product.md`.
 

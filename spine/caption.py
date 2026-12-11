@@ -1,6 +1,7 @@
 """The post text (caption.txt): one structure for every post, planned, generated or uploaded.
 
     python -m spine.caption write <client> <slot>    # an uploaded video: write its caption from the video
+    python -m spine.caption credit <client> <slot>   # set the footage credit line from the slot's film
 
 Structure (the operator's edited w44 captions, 2026-10-28):
 
@@ -10,6 +11,8 @@ Structure (the operator's edited w44 captions, 2026-10-28):
 
     A closing line of facts from product.md (spots, 16 days out, four updates a day, free).
     CTA, if not on the hook line: "rosa.surf, link in bio." (endings may vary)
+
+    Footage: Pixabay        <- only when the film uses stock footage; set by credit_slot, not written by hand
     .
     .
     .
@@ -17,6 +20,10 @@ Structure (the operator's edited w44 captions, 2026-10-28):
 
 Never: data-source credits (NOAA, ECMWF, CC-BY ...), model or tech names, URLs other than
 rosa.surf, "comment for the link".
+
+The footage credit (operator, 2026-12-11): credits go in the post text, never on the video. A film
+that uses stock footage gets one line, "Footage: Pixabay", right above the dots; revise.render
+calls credit_slot after every render, so the line follows the film.
 """
 
 from __future__ import annotations
@@ -50,11 +57,14 @@ RULES = """The caption follows this structure exactly (it matches every post alr
 The CTA lands on rosa.surf; vary the ending: "rosa.surf, link in bio.", "Free at rosa.surf, link in bio.",
 "rosa.surf/charts, link in bio.", "Link in bio.". Never write data-source credits or licences
 (NOAA, ECMWF, GFS, DWD, Open-Meteo, OISST, EOT20, CC-BY), model names, API or other technical
-terms, URLs other than rosa.surf, or "comment for the link". Short, casual, no em dashes."""
+terms, URLs other than rosa.surf, or "comment for the link". Short, casual, no em dashes.
+Do not write a footage credit ("Footage: Pixabay"): that line is added by itself when the film is rendered."""
 
 # lines that are credits or tech talk, never in a caption (operator deleted them, 2026-10-28)
 TECH = re.compile(r"\b(NOAA|ECMWF|GFS|GFS-Wave|DWD|GWAM|Open-Meteo|OISST|EOT20|CC-BY|Copernicus|"
                   r"licen[cs]e|API|JSON|Remotion|Pixabay)\b", re.I)
+CREDIT_LINE = re.compile(r"^Footage: [A-Z][A-Za-z]+(, [A-Z][A-Za-z]+)*$")   # the one credit a caption carries (credit_slot)
+STOCK = ("Pixabay", "Pexels")   # the libraries films take footage from (brand.md; tools/footage.py)
 HASHTAG_LINE = re.compile(r"^(#[\w]+)( #[\w]+){2}$")
 COMMENT_FOR = re.compile(r"comment\s+\S+\s+(for|to get)", re.I)
 
@@ -73,15 +83,19 @@ def usual_tags(client: str) -> list[str]:
 def normalize(text: str, fallback_tags: list[str] | None = None) -> str:
     """Repairs what can be repaired without writing anything new: drops credit / tech lines,
     trims spaces, keeps one blank line between paragraphs, puts the dots spacer right
-    above the hashtag line (the client's usual three when the caption has none)."""
+    above the hashtag line (the client's usual three when the caption has none). The footage
+    credit line stays, as the last line above the dots."""
     lines = [l.rstrip() for l in text.replace("\r\n", "\n").strip().split("\n")]
-    lines = [l for l in lines if not TECH.search(l)]
+    credit = next((l for l in lines if CREDIT_LINE.match(l)), None)
+    lines = [l for l in lines if not CREDIT_LINE.match(l) and not TECH.search(l)]
     tags = []
     while lines and (lines[-1].startswith("#") or lines[-1] in ("", ".")):
         l = lines.pop()
         if l.startswith("#"):
             tags = l.split() + tags
     body = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    if credit:
+        body += "\n\n" + credit
     out = body + "\n" + SPACER
     tags = tags or list(fallback_tags or [])
     if tags:
@@ -102,7 +116,7 @@ def lint(text: str) -> list[str]:
         issues.append("the last line must be exactly three hashtags")
     if "rosa.surf" not in t.lower() and "link in bio" not in t.lower():
         issues.append("no CTA (rosa.surf or link in bio)")
-    bad = sorted({m.group(0) for m in TECH.finditer(t)})
+    bad = sorted({m.group(0) for l in lines if not CREDIT_LINE.match(l) for m in TECH.finditer(l)})
     if bad:
         issues.append(f"credits or tech words: {', '.join(bad)}")
     if COMMENT_FOR.search(t):
@@ -110,6 +124,55 @@ def lint(text: str) -> list[str]:
     if "—" in t:
         issues.append("em dash")
     return issues
+
+
+def footage_sources(client: str, slot: str) -> list[str]:
+    """The stock libraries the slot's film takes footage from, read from what the film maker leaves:
+    the film's source (its header names the footage), SOURCES.md and pixabay.json in the film's folder."""
+    sd = C.client_dir(client) / "posts" / slot
+    try:
+        film = json.loads((sd / "meta.json").read_text()).get("film") or {}
+    except (OSError, ValueError):
+        film = {}
+    files = [ROOT / film["source"]] if film.get("source") else []
+    fdir = ROOT / film["dir"] if film.get("dir") else sd / "film"
+    files += [fdir / "SOURCES.md", fdir / "pixabay.json"]
+    text = "\n".join(f.read_text(errors="ignore") for f in files if f.is_file())
+    return [name for name in STOCK if re.search(rf"\b{name}\b", text, re.I)]
+
+
+def with_credit(text: str, sources: list[str]) -> str:
+    """The caption with its footage credit line set to `sources` (none: no line)."""
+    lines = []
+    for l in text.replace("\r\n", "\n").split("\n"):
+        if CREDIT_LINE.match(l.rstrip()):
+            while lines and not lines[-1].strip():   # the blank line that set it apart goes with it
+                lines.pop()
+        else:
+            lines.append(l)
+    if not sources:
+        return "\n".join(lines)
+    credit = "Footage: " + ", ".join(sources)
+    for i in range(len(lines) - 2):   # right above the dots; a caption without them: at its end
+        if [l.strip() for l in lines[i:i + 3]] == [".", ".", "."]:
+            head = "\n".join(lines[:i]).rstrip()
+            return (head + "\n\n" if head else "") + credit + "\n" + "\n".join(lines[i:])
+    return "\n".join(lines).rstrip() + "\n\n" + credit + "\n"
+
+
+def credit_slot(client: str, slot: str) -> bool:
+    """Credits go in the post text, never on the video (operator, 2026-12-11): the slot's caption
+    gets the footage credit of its film, or loses one the film no longer needs. True when the
+    caption changed. A slot with no caption yet is left alone: its writer has not run."""
+    cap = C.client_dir(client) / "posts" / slot / "caption.txt"
+    if not cap.is_file() or not cap.read_text().strip():
+        return False
+    old = cap.read_text()
+    new = with_credit(old, footage_sources(client, slot))
+    if new == old:
+        return False
+    cap.write_text(new)
+    return True
 
 
 def _claude(prompt: str, timeout: int = 10 * 60) -> str:
@@ -209,6 +272,9 @@ Answer with the caption between <caption> and </caption> and nothing else.""")
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[0] == "credit":   # set the footage credit line from the slot's film
+        print("changed" if credit_slot(argv[1], argv[2]) else "as it was")
+        return 0
     if len(argv) == 3 and argv[0] == "write":
         try:
             print(write_for_upload(argv[1], argv[2]))

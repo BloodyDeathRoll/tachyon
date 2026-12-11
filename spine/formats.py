@@ -116,6 +116,7 @@ Read src/lib.tsx and src/films/{fid}.tsx first. Write src/films/{fid}-{ratio}.ts
 - `export {{ SECONDS }} from "./{fid}";` and `export default` a component with no props.
 - Keep every text and UI element inside FORMAT_SAFE({w}, {h}) from ../lib (there is no Instagram
   UI on this format; ignore SAFE[variant]). No text under MIN_TYPE px.
+- No footage credit on the video ("Footage: Pixabay" or any line that names where a clip came from): if the film shows one, leave it out.
 - Footage fills the whole frame. <Phone> takes cx and cy (its centre in the frame) and pose.s for scale.
   The phone is 420x880 at s=1: in every beat the whole phone, including any pose.y move, stays
   inside FORMAT_SAFE; scale it down rather than let it run off an edge.
@@ -178,7 +179,8 @@ and animations. Re-place them for a {w}x{h} frame so the space is used well.
 Write {fdir}/index-{ratio}.html (start from a copy of index.html; it shares the assets in {fdir}/).
 Same contract: window.__film.seek(t) puts everything where it is at t seconds, from t alone. There
 is no Instagram UI on this format: keep every text and UI element inside a {m} px margin all round.
-Footage fills the whole frame. No text under 38 px.
+Footage fills the whole frame. No text under 38 px. No footage credit on the video ("Footage: Pixabay" or
+any line that names where a clip came from): if index.html shows one, leave it out of this version.
 Check it: `.venv/bin/python -m spine.render {fdir} --page index-{ratio}.html --size {w}x{h} --still <seconds> /tmp/{ratio}.png`
 at the start, middle and end of each beat; fix anything cut off or crowded.
 Edit no other file. Do not render, do not commit. End with one line per layout decision."""
