@@ -42,7 +42,7 @@ MOTION = ROOT / "engines" / "remotion" / "motion.yaml"   # tools/motion_catalogu
 RECENT_MOTION = 30   # posts back that a style may not repeat
 PLAN_TIMEOUT = 20 * 60
 FILM_TIMEOUT = 25 * 60
-ALLOWED_PLAN = "Read Glob Grep Write Bash(.venv/bin/python tools/spots.py:*)"
+ALLOWED_PLAN = "Read Glob Grep Write WebSearch Bash(.venv/bin/python tools/spots.py:*)"   # WebSearch: a spot's season
 ALLOWED_FILM = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({R.SAT_PY} tools/spotfilm/sat.py:*) {R.LOOKUPS}"
 DEFAULTS = {"auto": False, "day": "Thursday"}
 
@@ -220,11 +220,18 @@ goes in the post text, and it is added there by itself after the render (spine/c
 Rules: vary pillars and hooks across the week, no two items alike; numbers only from
 product.md; never "comment for the link" (link in bio, rosa.surf on screen, or a first comment
 without a URL); no competitor names.
-Spots: only a spot that has a page in the app (W51 planned Lahinch and Bundoran, Ireland: the app lists no
-Irish spot, and no film could be made). Before a spot goes into a brief, hook or caption, run
-`.venv/bin/python tools/spots.py {client} find <name, town or country>` (one command per call, no pipe): it lists
-each spot's id, place, today's rating and page. A town is not a spot: name one of its listed breaks, as
-the app names it, with its country. No line for it means no page: pick a listed spot instead.
+Spots (operator, 2026-12-11: "choose spots you haven't used before that are pumping right now for
+intermediates and experts"). A video about a spot takes its spot from
+`.venv/bin/python tools/spots.py {client} pumping [country or region]` (one command per call, no pipe) and from
+nowhere else: that list holds only spots no post has used, for intermediate to expert surfers, best
+rated today first. "Pumping right now" is the spot's high season this week, not today's rating: take a
+spot only after WebSearch finds a source (a surf guide's page for that break or its coast) that puts
+the week's month in its best season, and leave out a spot whose sources disagree or say another season.
+A different country for each video where the list allows. Any other spot
+a video names (a story's setting) must have a page and be new: check it with
+`.venv/bin/python tools/spots.py {client} find <name, town or country>`, which ends each line with `new` or
+`used in <post>`. Never a spot marked used, never one with no line (W51 planned Lahinch and Bundoran,
+Ireland: the app lists no Irish spot). A town is not a spot: name the break as the app names it, with its country.
 {CAP.RULES}
 The videos can only use these assets: app captures
 engines/remotion/public/captures/*.png (dark theme) and engines/remotion/public/captures-light/*.png
