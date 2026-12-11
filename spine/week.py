@@ -42,8 +42,8 @@ MOTION = ROOT / "engines" / "remotion" / "motion.yaml"   # tools/motion_catalogu
 RECENT_MOTION = 30   # posts back that a style may not repeat
 PLAN_TIMEOUT = 20 * 60
 FILM_TIMEOUT = 25 * 60
-ALLOWED_PLAN = "Read Glob Grep Write"
-ALLOWED_FILM = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({R.SAT_PY} tools/spotfilm/sat.py:*)"
+ALLOWED_PLAN = "Read Glob Grep Write Bash(.venv/bin/python tools/spots.py:*)"
+ALLOWED_FILM = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({R.SAT_PY} tools/spotfilm/sat.py:*) {R.LOOKUPS}"
 DEFAULTS = {"auto": False, "day": "Thursday"}
 
 
@@ -220,6 +220,11 @@ goes in the post text, and it is added there by itself after the render (spine/c
 Rules: vary pillars and hooks across the week, no two items alike; numbers only from
 product.md; never "comment for the link" (link in bio, rosa.surf on screen, or a first comment
 without a URL); no competitor names.
+Spots: only a spot that has a page in the app (W51 planned Lahinch and Bundoran, Ireland: the app lists no
+Irish spot, and no film could be made). Before a spot goes into a brief, hook or caption, run
+`.venv/bin/python tools/spots.py {client} find <name, town or country>` (one command per call, no pipe): it lists
+each spot's id, place, today's rating and page. A town is not a spot: name one of its listed breaks, as
+the app names it, with its country. No line for it means no page: pick a listed spot instead.
 {CAP.RULES}
 The videos can only use these assets: app captures
 engines/remotion/public/captures/*.png (dark theme) and engines/remotion/public/captures-light/*.png
@@ -400,6 +405,15 @@ def make_slots(client: str, week: str, items: list[dict]) -> list[str]:
 
 
 # ── 3. produce ────────────────────────────────────────────────────────────────
+# a weekly film run has no operator: in W51 (2026-12-11) 9 of 14 writers stopped to ask for a command
+# or a spot id, nobody answered, and no film was written
+NO_OPERATOR = """
+Nobody reads a question and nobody can approve a command: this run has no operator. Only the commands
+named in this prompt run, one per call, from the repo root, with no pipe, `cd`, `&&` or `;`. When a
+command is refused, do not retry it and do not ask: do it with Read, Edit, Write, Glob and Grep, or leave
+that element out. Always finish the film with what you have. A reply that ends in a question leaves no video."""
+
+
 def film_prompt(client: str, slot: str) -> str:
     sd = C.client_dir(client) / "posts" / slot
     fid = film_id(slot)
@@ -430,7 +444,7 @@ goes in the post text, and it is added there by itself after the render (spine/c
 Every text and UI element stays inside SAFE[variant]. Only our messages, large: no on-screen text
 under 38 px (lib MIN_TYPE), no small-caps eyebrow labels, no data attribution, no "Footage" credit.
 Numbers only from clients/{client}/product.md.
-Never "comment for the link".{R.capture_hint(client)}{L.notes_block(client)}
+Never "comment for the link".{R.capture_hint(client)}{NO_OPERATOR}{L.notes_block(client)}
 Do not edit any other file. Run `npx tsc --noEmit -p .` in
 engines/remotion until it passes (you may temporarily add nothing to Root; it is registered for
 you afterwards). You may check frames with a scratch entry only if needed. Do not render, do not commit.{instructions_block(_batch_instructions(client, meta))}"""
@@ -616,7 +630,7 @@ own. If you use <video>, seek it and return a promise that resolves once it has 
 ?variant=reel|story from the URL. Keep every text and button inside the safe box (x 65 to 1015,
 y 285 to 1248 for reel; y 269 to 1248 for story): Instagram's own UI covers the rest. No text under
 38 px. No music or voice in the page; the soundtrack is mixed in afterwards.
-Never "comment for the link".{R.capture_hint(client)} Copy a new capture into {fdir}/ too.{L.notes_block(client)}
+Never "comment for the link".{R.capture_hint(client)} Copy a new capture into {fdir}/ too.{NO_OPERATOR}{L.notes_block(client)}
 Look at your work: `.venv/bin/python -m spine.render {fdir} --still <seconds> {fdir}/.still.png` renders one
 frame (and prints page errors); check several moments and fix what is off. Delete .still.png when
 done. Do not render the video, do not commit, do not edit files outside {fdir}/.{instructions_block(_batch_instructions(client, meta))}"""

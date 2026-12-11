@@ -8,6 +8,8 @@ import { after, before, test } from "node:test";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { RESERVED } from "../src/admin.ts";
+import { igAudio } from "../src/audio.ts";
+import { seal } from "../src/crypto.ts";
 import { bindUser, HttpError } from "../src/index.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -291,4 +293,31 @@ test("an admin invites, adds members and clients; a member cannot", async () => 
 test("logout bumps the epoch: every token dies", async () => {
   assert.equal((await call("POST", "/auth/logout", { as: 2 })).status, 200);
   assert.equal((await call("GET", "/me", { as: 2 })).status, 401);
+});
+
+test("songs for the PC: Instagram's list through the client's connection, members only", async () => {
+  assert.equal((await call("GET", "/api/ig/rosa/audio")).status, 401);
+  const bob = { Authorization: `Bearer ${await tokenFor(2, 1)}` }; // the logout test above bumped bob's epoch
+  assert.equal((await call("GET", "/api/ig/rosa/audio", { headers: bob })).status, 403); // not a member of rosa
+  await env.DB.prepare("UPDATE clients SET token_enc = NULL, ig_user_id = NULL WHERE id = 'rosa'").run();
+  const off = await call("GET", "/api/ig/rosa/audio?q=funk", { as: 1 });
+  assert.deepEqual([off.status, off.data.error], [409, "connect"]); // Instagram not connected
+  const e2 = { ...env, TOKEN_SECRET: "token-secret" };
+  await env.DB.prepare("UPDATE clients SET token_enc = ?, ig_user_id = '178' WHERE id = 'rosa'").bind(await seal("tok", "token-secret")).run();
+  const calls = [];
+  const answers = (body, status = 200) => async (url) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify(body), { status });
+  };
+  const rows = [{ audio_id: "111", title: "A Big Mess", download_url: "https://video-lga3-1.xx.fbcdn.net/a.m4a" }];
+  let r = await igAudio(e2, "rosa", "  surf rock ", answers({ audio: rows }));
+  assert.deepEqual([r.status, await r.json()], [200, { audio: rows }]); // as Instagram gave them: the PC parses
+  assert.match(calls[0], /\/ig_audio\?audio_type=music&user_id=178&search_query=surf\+rock&access_token=tok$/);
+  r = await igAudio(e2, "rosa", null, answers({ data: rows }));
+  assert.deepEqual(await r.json(), { audio: rows });
+  assert.doesNotMatch(calls[1], /search_query/); // no query = trending
+  // Instagram refuses the connection: the reason goes to the PC, not a bare 500
+  const refused = (e) => e instanceof HttpError && e.status === 502 && e.message === "instagram" && /^Graph 190\/null: refused$/.test(e.detail);
+  await assert.rejects(igAudio(e2, "rosa", "x", answers({ error: { code: 190, message: "refused" } }, 400)), refused);
+  await env.DB.prepare("UPDATE clients SET token_enc = NULL, ig_user_id = NULL WHERE id = 'rosa'").run();
 });

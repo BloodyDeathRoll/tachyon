@@ -28,6 +28,7 @@
 //   GET  /api/media/<client>/<slot>/video | cover  -> the file
 //   PUT | GET | DELETE /api/media/<client>/<slot>/video-<ratio>   another format of the reel (formatFile, below)
 //   GET  /api/intake/<client>/<n>                  -> the n-th intake source, an uploaded file (a learn job reads it)
+//   GET  /api/ig/<client>/audio[?q=<search>]       -> {audio} Instagram's songs through the client's connection (src/audio.ts)
 //   POST /api/db/<client>/<op>  {...args}          -> the op's result (src/db.ts: spine/db.py's
 //                                                     methods, for a member of the client)
 //   /api/admin/users | memberships | clients       -> src/admin.ts, admins only
@@ -37,6 +38,7 @@
 // the session's `sub` carries users.id here. An error is {error: <code>, detail?: <sentence>}.
 
 import { admin } from "./admin.ts";
+import { igAudio } from "./audio.ts";
 import { callback, pick, startUrl } from "./connect.ts";
 import { tick } from "./cron.ts";
 import { OPS } from "./db.ts";
@@ -730,6 +732,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     return media(req, env, user, id(p[2], "client"), id(p[3], "slot"), p[4] ?? "");
   }
   if (p[0] === "api" && p[1] === "intake" && p.length === 4 && req.method === "GET") return intakeFile(req, env, user, id(p[2], "client"), p[3] ?? "");
+  if (p[0] === "api" && p[1] === "ig" && p[3] === "audio" && p.length === 4 && req.method === "GET") {
+    const client = id(p[2], "client");
+    await member(env, user, client);
+    return igAudio(env, client, url.searchParams.get("q"));
+  }
   if (p[0] === "api" && p[1] === "admin") {
     if (!user.admin) throw new HttpError(403, "admin");
     const r = await admin(req, env, p, () => readJson(req), user.id, now);
