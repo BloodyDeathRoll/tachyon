@@ -610,6 +610,94 @@ def test_sync_music_skips_what_the_worker_refuses_and_keys_by_worker(env, monkey
     assert W.sync_music(["rosa"], other) == ["rosa/tracks.json", "rosa/ok.mp3"]   # another Worker gets it all
 
 
+def test_sync_formats_sends_each_format_of_the_current_cut_once_and_takes_a_stale_one_down(env, monkeypatch):
+    sd = env / "clients" / "rosa" / "posts" / "s"
+    sd.mkdir()
+    old = time.time() - 600
+    (sd / "video.mp4").write_bytes(b"reel")
+    os.utime(sd / "video.mp4", (old - 60, old - 60))
+    (sd / "video-16x9.mp4").write_bytes(b"wide")
+    os.utime(sd / "video-16x9.mp4", (old, old))
+    (sd / "video-1x1.mp4").write_bytes(b"square, from an older cut")
+    os.utime(sd / "video-1x1.mp4", (old - 120, old - 120))
+    f = fake(monkeypatch, (200, {"key": "k"}))
+    assert W.sync_formats(["rosa", "acme"], CFG) == ["rosa/s 16:9"]
+    method, url, body, headers = f.calls[0]
+    assert (method, url, body) == ("PUT", "http://w/api/media/rosa/s/video-16x9", b"wide")
+    assert headers["X-sha256"] == hashlib.sha256(b"wide").hexdigest() and headers["Content-type"] == "video/mp4"
+    assert W.sync_formats(["rosa"], CFG) == [] and len(f.calls) == 1   # sent: not again
+    # the reel is cut again: the format is of an older cut now, so it comes down
+    (sd / "video.mp4").write_bytes(b"reel v2")
+    f = fake(monkeypatch, (200, {"ok": True}))
+    assert W.sync_formats(["rosa"], CFG) == ["rosa/s 16:9 taken down"]
+    assert f.calls[0][:2] == ("DELETE", "http://w/api/media/rosa/s/video-16x9")
+    assert W.sync_formats(["rosa"], CFG) == [] and len(f.calls) == 1
+    # made again from the new cut, but still being written: next round. `only` (its job just ended) sends it now
+    (sd / "video-16x9.mp4").write_bytes(b"wide v2")
+    assert W.sync_formats(["rosa"], CFG) == []
+    assert W.sync_formats(["rosa"], CFG, "other") == []
+    f = fake(monkeypatch, (200, {"key": "k2"}))
+    assert W.sync_formats(["rosa"], CFG, "s") == ["rosa/s 16:9"]
+    assert f.calls[0][2] == b"wide v2"
+    f = fake(monkeypatch, (200, {"key": "k3"}))
+    assert W.sync_formats(["rosa"], {**CFG, "api": "http://other"}, "s") == ["rosa/s 16:9"]   # another Worker gets its own
+
+
+def test_sync_formats_keeps_an_old_file_here_and_a_refused_one_until_it_changes(env, monkeypatch):
+    sd = env / "clients" / "rosa" / "posts" / "s"
+    sd.mkdir()
+    (sd / "video.mp4").write_bytes(b"reel")
+    long_ago = time.time() - W.FORMAT_KEEP - 3600
+    os.utime(sd / "video.mp4", (long_ago - 60, long_ago - 60))
+    (sd / "video-16x9.mp4").write_bytes(b"wide")
+    os.utime(sd / "video-16x9.mp4", (long_ago, long_ago))
+    f = fake(monkeypatch)
+    assert W.sync_formats(["rosa"], CFG) == [] and f.calls == []   # the Worker has dropped one this old: not sent again
+    recent = time.time() - 600
+    os.utime(sd / "video-16x9.mp4", (recent, recent))
+    f = fake(monkeypatch, (507, {"error": "storage"}))   # R2 near its cap: the reels first
+    assert W.sync_formats(["rosa"], CFG) == []
+    f = fake(monkeypatch, (404, {"error": "slot"}))      # tried again; no such post online: not until the file changes
+    assert W.sync_formats(["rosa"], CFG) == [] and len(f.calls) == 1
+    f = fake(monkeypatch)
+    assert W.sync_formats(["rosa"], CFG) == [] and f.calls == []
+    (sd / "video-16x9.mp4").unlink()   # a refused one that is gone was never up: nothing to take down
+    assert W.sync_formats(["rosa"], CFG) == [] and f.calls == []
+    with pytest.raises(R.RemoteError):   # a refused sign-in is the loop's to hear
+        (sd / "video-16x9.mp4").write_bytes(b"wide v2")
+        os.utime(sd / "video-16x9.mp4", (recent, recent))
+        fake(monkeypatch, (401, {"error": "session"}))
+        W.sync_formats(["rosa"], CFG)
+
+
+def test_a_formats_job_sends_its_formats_before_it_reports_done(env, monkeypatch):
+    sd = env / "clients" / "rosa" / "posts" / "s"
+    sd.mkdir()
+    (sd / "video.mp4").write_bytes(b"reel")
+    past = time.time() - 60
+    os.utime(sd / "video.mp4", (past, past))
+    monkeypatch.setattr(W, "sync_videos", lambda clients, cfg, only=None: [])
+
+    cuts = []
+
+    def render(cmd, **kw):
+        cuts.append(1)
+        (sd / "video-16x9.mp4").write_bytes(b"wide %d" % len(cuts))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    job = {"id": 5, "kind": "formats", "client": "rosa", "slot_id": "s", "payload": {"argv": ["spine.formats", "make", "rosa", "s", "16x9"]}}
+    f = fake(monkeypatch, (200, job), (200, {"key": "k"}), (200, {"ok": True}))
+    assert W.once(CFG, runner=render) is True
+    assert [(c[0], c[1]) for c in f.calls] == [("GET", "http://w/api/jobs/next?host=pc-a"), ("PUT", "http://w/api/media/rosa/s/video-16x9"),
+                                              ("POST", "http://w/api/jobs/5/done")]
+    assert f.calls[1][2] == b"wide 1"
+    # an upload that fails does not fail the job: the loop's sync sends it later
+    f = fake(monkeypatch, (200, job), (507, {"error": "storage"}), (200, {"ok": True}))
+    assert W.once(CFG, runner=render) is True
+    assert [(c[0], c[1]) for c in f.calls][1:] == [("PUT", "http://w/api/media/rosa/s/video-16x9"), ("POST", "http://w/api/jobs/5/done")]
+    assert f.calls[2][2]["result"]["returncode"] == 0
+
+
 def test_sync_videos_sends_the_story_cut_once(env, monkeypatch):
     sd = env / "clients" / "rosa" / "posts" / "s1"
     sd.mkdir(parents=True)

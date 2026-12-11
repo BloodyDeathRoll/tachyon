@@ -1,7 +1,7 @@
 // The Worker's own storage cap: R2 itself has none.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bucketBytes, roomFor, STORAGE_CAP } from "../src/quota.ts";
+import { bucketBytes, FORMAT_HEADROOM, roomFor, STORAGE_CAP } from "../src/quota.ts";
 
 function fakeBucket(sizes, pageSize = 2) {
   return {
@@ -38,4 +38,12 @@ test("an upload past the cap is refused with 507 and writes nothing", async (t) 
   const req = new Request("https://x/api/media/rosa/w45-1/video", { method: "PUT", body: "abc", headers: { "Content-Length": "3" } });
   await assert.rejects(media(req, { DB: env.DB, MEDIA: full }, alice, "rosa", "w45-1", "video"), (e) => e.status === 507);
   assert.equal(puts, 0);
+  // a format leaves FORMAT_HEADROOM for the reels: refused in a bucket a reel would still fit in
+  const near = { ...full, list: async () => ({ objects: [{ size: STORAGE_CAP - FORMAT_HEADROOM }], truncated: false }) };
+  const fmt = () => new Request("https://x/api/media/rosa/w45-1/video-16x9", { method: "PUT", body: "abc", headers: { "Content-Length": "3" } });
+  await assert.rejects(media(fmt(), { DB: env.DB, MEDIA: near }, alice, "rosa", "w45-1", "video-16x9"), (e) => e.status === 507);
+  assert.equal(puts, 0);
+  const reel = new Request("https://x/api/media/rosa/w45-1/video", { method: "PUT", body: "abc", headers: { "Content-Length": "3" } });
+  assert.equal((await media(reel, { DB: env.DB, MEDIA: { ...near, delete: async () => {} } }, alice, "rosa", "w45-1", "video")).status, 200);
+  assert.equal(puts, 1);
 });

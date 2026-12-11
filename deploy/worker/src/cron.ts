@@ -20,6 +20,7 @@ export const PUBLISH_LEASE_MS = 55_000; // a minute's work; a crashed minute fre
 export const PUBLISH_COST = 20; // subrequests a client's step may need: the leases, the reads, the Graph calls
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const GRACE_MS = DAY_MS; // an object this young may belong to an upload whose row is not written yet
+export const FORMAT_KEEP_MS = 30 * DAY_MS; // a reel's other formats (post_formats) stay this long: R2's free 10 GB holds the reels first (spine/worker.py FORMAT_KEEP)
 export const AUTO_HOUR_UTC = 7; // the crontab ran `week auto` at 07:00 local; here 07:00 UTC
 export const PICKUP_MINUTE = 17; // the crontab's insights hour: `17 * * * *`
 export const PICKUP_COST = 4; // the list, the posts, the captions; each link or import then checks its own cost
@@ -38,11 +39,13 @@ export async function releaseLease(env: { DB: D1Database }, name: string, holder
 
 /** Delete every R2 object no post names in r2_key or cover_key, once it is a day old. Any
     unpublished post keeps its file, in any state; a published one lost its r2_key at publish.
-    A client's avatar (`<client>/avatar.png`) and music library (`<client>/music/`) are kept. */
+    A client's avatar (`<client>/avatar.png`) and music library (`<client>/music/`) are kept.
+    A reel's other formats (post_formats) are kept FORMAT_KEEP_MS: the row goes first, its file with the rest. */
 export async function sweep(env: { DB: D1Database; MEDIA: R2Bucket }, now: number): Promise<{ deleted: string[]; kept: number }> {
+  await env.DB.prepare("DELETE FROM post_formats WHERE created_at < ?").bind(now - FORMAT_KEEP_MS).run();
   const referenced = new Set(
     (
-      await env.DB.prepare("SELECT r2_key AS k FROM posts WHERE r2_key IS NOT NULL UNION SELECT cover_key FROM posts WHERE cover_key IS NOT NULL UNION SELECT story_key FROM posts WHERE story_key IS NOT NULL").all<{ k: string }>()
+      await env.DB.prepare("SELECT r2_key AS k FROM posts WHERE r2_key IS NOT NULL UNION SELECT cover_key FROM posts WHERE cover_key IS NOT NULL UNION SELECT story_key FROM posts WHERE story_key IS NOT NULL UNION SELECT r2_key FROM post_formats").all<{ k: string }>()
     ).results.map((r) => r.k),
   );
   // shortcut: one list() page of 1,000 objects; past that, keep the cursor in the sweep lease row and go on next minute
@@ -119,7 +122,7 @@ export async function tick(raw: CronEnv, now: number, fetcher: Fetcher = fetch, 
       await releaseLease(env, name, holder);
     }
   }
-  if (budget.has(6) && (await takeLease(env, "sweep", holder, now, DAY_MS))) {
+  if (budget.has(7) && (await takeLease(env, "sweep", holder, now, DAY_MS))) {
     // held for a day: the next sweep is tomorrow's, whatever happens here
     try {
       out.sweep = await sweep(env, now);

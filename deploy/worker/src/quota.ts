@@ -3,6 +3,9 @@
 // the covers pickup writes without this check (each <= 10 MB, deleted after publish).
 
 export const STORAGE_CAP = 8 * 1024 ** 3;
+// a reel's other format is a convenience (a file to post by hand elsewhere): it never takes the room
+// a reel waiting to publish needs, so it is refused while the bucket is this close to the cap
+export const FORMAT_HEADROOM = 1024 ** 3;
 
 /** Bytes in the bucket now: one Class A list (and one subrequest) per 1000 objects.
  *  shortcut: lists the whole bucket per upload, fine while published media is deleted;

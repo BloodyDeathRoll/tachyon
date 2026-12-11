@@ -158,6 +158,42 @@ test("media: a video uploads under a random key, a replacement deletes the old o
   assert.equal((await put(1, "w45-2", "cover")).status, 200); // a cover may change after publish
 });
 
+test("media: a reel's other format goes up, downloads with a name, is replaced, taken down, and outlives publish", async () => {
+  const bytes = new TextEncoder().encode("wide cut");
+  const sha = "b".repeat(64);
+  const put = (as, slot, name) =>
+    call("PUT", `/api/media/rosa/${slot}/${name}`, { as, raw: bytes, headers: { "Content-Length": String(bytes.length), "X-Sha256": sha } });
+  assert.equal((await put(2, "w45-1", "video-16x9")).status, 403); // not a member
+  assert.equal((await put(1, "w45-9", "video-16x9")).status, 404); // no such post
+  assert.equal((await put(1, "w45-1", "video-9x16")).status, 404); // not a format
+  assert.equal((await call("GET", "/api/media/rosa/w45-2/video-16x9", { as: 1 })).status, 404); // none yet
+  const first = await put(1, "w45-2", "video-16x9"); // w45-2 is published: a format is for posting by hand elsewhere
+  assert.equal(first.status, 200);
+  assert.match(first.data.key, /^rosa\/w45-2\/[0-9a-f]{32}\.mp4$/);
+  const row = await env.DB.prepare("SELECT r2_key, sha, size FROM post_formats WHERE client = 'rosa' AND slot_id = 'w45-2' AND ratio = '16x9'").first();
+  assert.deepEqual(row, { r2_key: first.data.key, sha, size: bytes.length });
+  assert.equal((await call("GET", `/ig/${first.data.key}`)).status, 404); // never on the public address
+  const play = await call("GET", "/api/media/rosa/w45-2/video-16x9", { as: 1 });
+  assert.equal(play.status, 200);
+  assert.equal(play.data, "wide cut");
+  assert.equal(play.headers.get("Content-Type"), "video/mp4");
+  assert.equal(play.headers.get("Content-Disposition"), null); // the player's src
+  const dl = await call("GET", "/api/media/rosa/w45-2/video-16x9?dl=1", { as: 1 });
+  assert.equal(dl.headers.get("Content-Disposition"), 'attachment; filename="rosa-w45-2-16x9.mp4"');
+  assert.equal((await call("GET", "/api/media/rosa/w45-2/video-16x9", { as: 2 })).status, 403);
+  const second = await put(1, "w45-2", "video-16x9");
+  assert.notEqual(second.data.key, first.data.key);
+  assert.equal(await env.MEDIA.get(first.data.key), null); // the replaced file is gone
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM post_formats").first()).n, 1);
+  assert.equal((await call("PUT", "/api/media/rosa/w45-2/video-16x9", { as: 1 })).status, 411);
+  assert.equal((await call("DELETE", "/api/media/rosa/w45-2/video-16x9", { as: 2 })).status, 403);
+  assert.equal((await call("DELETE", "/api/media/rosa/w45-2/video-16x9", { as: 1 })).status, 200);
+  assert.equal(await env.MEDIA.get(second.data.key), null);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM post_formats").first()).n, 0);
+  assert.equal((await call("DELETE", "/api/media/rosa/w45-2/video-16x9", { as: 1 })).status, 200); // already gone: nothing to do
+  assert.equal((await call("GET", "/api/media/rosa/w45-2/video-16x9", { as: 1 })).status, 404);
+});
+
 test("/ig/<key> serves a waiting video without sign-in, and nothing else", async () => {
   const bytes = new TextEncoder().encode("0123456789");
   const up = await call("PUT", "/api/media/rosa/w45-1/video", { as: 1, raw: bytes, headers: { "Content-Length": "10" } });
