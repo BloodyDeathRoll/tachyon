@@ -11,6 +11,7 @@ export interface UserRow {
   picture: string | null;
   admin: number;
   session_epoch: number;
+  host_epoch: number;
   created_at: number;
   last_seen_at: number | null;
 }

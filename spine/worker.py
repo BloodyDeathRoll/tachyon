@@ -7,9 +7,11 @@
 On start the host registers with the clients whose assets/ folder it holds. It polls
 GET /api/jobs/next every 60 s; a claimed job runs here (`python -m <argv>` from the job's
 payload, checked against ARGV below, or the upload, spec, track and learn jobs) with a heartbeat every
-60 s, then done or fail is reported. A lapsed or revoked session stops the loop (exit 3):
-run `login` again. The crontab's `week auto` entry stays until the Worker's cron enqueues
-it (phase 4).
+60 s, then done or fail is reported. The `run` command never ends: once registered the PC swaps the session
+token `login` saved for a token of its own (POST /api/hosts/token), which the dashboard's Sign
+out does not end, and while the Worker refuses its sign-in it asks again every minute, so it is
+back at work the moment the token counts again or `login` wrote a new one. The crontab's
+`week auto` entry stays until the Worker's cron enqueues it (phase 4).
 
 Around a job: the client's brand text and the slot's text files come down from D1 first (the
 Worker's pages edit them there), the status file the local dashboard would have written before
@@ -19,6 +21,7 @@ the job wrote go back up, so the Worker's pages and publisher read the new cut's
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -53,6 +56,8 @@ ARGV = {"plan": ("spine.week", "prepare"), "auto": ("spine.week", "auto"), "prod
         "revise": ("spine.revise", "run"), "formats": ("spine.formats", "make"), "caption": ("spine.caption", "write")}
 NO_SLOT = {"plan", "auto"}
 PULL_WAIT = 5   # seconds between pull tries: a blip, not a minute
+TOKEN_LEFT = 90 * 24 * 3600   # seconds: this PC's token is swapped for a new one with less life left (it is minted for 180 days)
+TOLD = 3600     # seconds between the log's lines on a refused sign-in, and between asks for this PC's own token
 MAKES_VIDEO = {"produce", "revise", "formats"}   # kinds after which the slot's video.mp4 is reported
 
 
@@ -85,6 +90,33 @@ def caps() -> list[str]:
 def register(cfg: dict) -> dict:
     """POST /api/hosts; {"clients": [...], "dropped": [...]} (dropped: folders here that this user is no member of)."""
     return R.call("POST", "/api/hosts", {"id": host_id(cfg), "name": socket.gethostname(), "clients": host_clients(), "caps": caps()}, cfg=cfg)
+
+
+def claims(token: str) -> dict | None:
+    """What a Worker token says of itself ({"sub", "exp" in ms, "ep", "k"}), read without checking
+    it; None for anything else."""
+    parts = token.split(".")
+    if len(parts) != 3 or parts[0] != "v1":
+        return None
+    try:
+        said = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except ValueError:
+        return None
+    return said if isinstance(said, dict) else None
+
+
+def renew(cfg: dict, now: float | None = None) -> bool:
+    """This PC's own token (POST /api/hosts/token, for a registered PC) in place of the session
+    token `login` saved, or of its own one running out. A session token dies when its user signs
+    out of the dashboard; the PC's does not. Kept in `cfg` and in worker.json. True when swapped."""
+    said = claims(cfg.get("token") or "")
+    if not said:
+        return False
+    if said.get("k") == "h" and float(said.get("exp") or 0) / 1000 - (time.time() if now is None else now) > TOKEN_LEFT:
+        return False
+    cfg["token"] = R.call("POST", "/api/hosts/token", {"host": host_id(cfg)}, cfg=cfg)["token"]
+    R.keep_token(cfg["token"])
+    return True
 
 
 def login(api: str, token: str | None = None) -> Path:
@@ -499,12 +531,29 @@ def once(cfg: dict, *, runner=subprocess.run, sleep=time.sleep) -> bool:
     return True
 
 
+def own_token(cfg: dict) -> None:
+    """`renew`, from the loop: a Worker that cannot give the token now (an older one has no such
+    route) does not keep the PC from its jobs; a refused sign-in is the loop's to hear."""
+    try:
+        if renew(cfg):
+            say("this PC's own token saved: signing out of the dashboard does not stop it")
+    except R.RemoteError as e:
+        if e.status == 401:
+            raise
+        say(f"this PC's own token not given: {e}")
+
+
 def run(cfg: dict, *, sleep=time.sleep) -> int:
+    """Register, then poll until the Worker refuses the sign-in (3). `serve` keeps it up."""
     reg = register(cfg)
     say(f"host {host_id(cfg)} registered: clients {reg['clients']}" + (f", not a member of {reg['dropped']}" if reg.get("dropped") else ""))
     held = host_clients()
+    asked = None
     while True:
         try:
+            if asked is None or time.monotonic() - asked >= TOLD:
+                asked = time.monotonic()
+                own_token(cfg)
             if host_clients() != held:   # a learn job made a client's folder here: this PC holds it now
                 reg, held = register(cfg), host_clients()
                 say(f"registered again: clients {reg['clients']}")
@@ -514,13 +563,36 @@ def run(cfg: dict, *, sleep=time.sleep) -> int:
                 sleep(POLL)
         except R.RemoteError as e:
             if e.status == 401:
-                say("session expired or revoked: run `python -m spine.worker login <api>` again")
                 return 3
             say(f"worker error: {e}")
             sleep(POLL)
         except OSError as e:   # the network: try again next minute
             say(f"network: {e}")
             sleep(POLL)
+
+
+def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> None:
+    """`run`, for good (the systemd unit's command): nothing ends it but a stop. A refused sign-in
+    is asked again every minute with worker.json read anew, so the PC is back at work, with no
+    restart, as soon as its token counts again or `login` wrote a new one. Until then the
+    dashboard's pages say this PC is not answering."""
+    told = None
+    while True:
+        refused = False
+        try:
+            run(cfg, sleep=sleep)
+            refused = True   # `run` ends on a refused sign-in only
+        except R.RemoteError as e:   # its first register
+            refused = e.status == 401
+            if not refused:
+                say(f"worker error: {e}")
+        except OSError as e:
+            say(f"network: {e}")
+        if refused and (told is None or clock() - told >= TOLD):
+            told = clock()
+            say("the Worker refuses this PC's sign-in: asking again every minute. If it stays refused: python -m spine.worker login <api>")
+        sleep(POLL)
+        cfg = R.config() or cfg
 
 
 def main(argv: list[str]) -> int:
@@ -531,7 +603,8 @@ def main(argv: list[str]) -> int:
     if not cfg:
         print("no Worker configured: python -m spine.worker login <api-url>"); return 2
     if argv == ["run"]:
-        return run(cfg)
+        serve(cfg)
+        return 0
     if argv == ["once"]:
         register(cfg)
         once(cfg)

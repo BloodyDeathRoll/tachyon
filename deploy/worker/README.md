@@ -42,6 +42,9 @@ A client made on `/admin/clients` starts at `setup` and has one page, `/<client>
 An existing D1 needs `migrations-0004-client-status.sql` once, then `npm run db:remote`, both
 before the deploy.
 
+A D1 created before `users.host_epoch` (a PC's own token, which the dashboard's Sign out does not
+end) needs `migrations-0005-host-epoch.sql` once, before the deploy.
+
 ## Run without an account
 
 ```sh

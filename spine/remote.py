@@ -44,6 +44,15 @@ def save_config(cfg: dict) -> Path:
     return p
 
 
+def keep_token(token: str) -> None:
+    """This PC's new token into worker.json, for every process that reads it (the jobs, the cron).
+    Not when TACHYON_API stands in for the file."""
+    p = home() / "worker.json"
+    if os.environ.get("TACHYON_API") is not None or not p.exists():
+        return
+    save_config({**json.loads(p.read_text()), "token": token})
+
+
 class RemoteError(RuntimeError):
     """The Worker answered with an error: `status`, `error` (the short code), `detail` (a sentence or None)."""
 

@@ -24,6 +24,7 @@
 import { clientRow, type Ctx } from "../db.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
+import { pcDown } from "../jobs.ts";
 import { clientsOf, member, type UserRow } from "../members.ts";
 import { disconnect, renderAccount } from "./account.ts";
 import { noClient, renderAdmin } from "./admin.ts";
@@ -61,8 +62,9 @@ async function pageOf(env: Page["env"], user: UserRow, client: string, now: numb
   const info = (await clientRow(c)) as unknown as ClientInfo;
   const mine = await clientsOf(env, user);
   const nav = (await env.DB.prepare(`SELECT id, name FROM clients WHERE id IN (${mine.map(() => "?").join(", ")}) ORDER BY name`).bind(...mine).all<{ id: string; name: string }>()).results;
-  const page = { env, c, user, client: info, nav, now };
+  const page: Page = { env, c, user, client: info, nav, now };
   if (gate && info.status !== "active") throw new NotActive(page);
+  if (gate) page.pc = await pcDown(env.DB, client, now); // the client's own pages: is a PC there to make what they ask for
   return page;
 }
 

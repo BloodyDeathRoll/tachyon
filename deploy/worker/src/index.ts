@@ -11,6 +11,8 @@
 //   GET  /m/<client>/<slot>/video | cover          -> the file, for the pages' player (cookie ok)
 //   GET  /me                                       -> {profile, admin, clients}
 //   POST /auth/logout                              -> {ok}      revokes every session
+//   POST /api/hosts/token {host}                   -> {token} a registered PC's own token: it
+//                                                     outlives the dashboard's Sign out
 //   POST /api/hosts    {id, name, clients, caps}   -> {clients} a PC registers; clients it is
 //                                                     not a member of are dropped
 //   GET  /login                                    -> the sign-in page: Google, then the session
@@ -30,7 +32,7 @@
 //   /api/admin/users | memberships | clients       -> src/admin.ts, admins only
 //
 // Authenticated routes take `Authorization: Bearer <session>` (the PCs) or the `s`
-// cookie (the browser). session.ts and google.ts are Rosa's (deploy/user-api), unchanged;
+// cookie (the browser). session.ts and google.ts are Rosa's (deploy/user-api), session.ts with a PC token's `k` added;
 // the session's `sub` carries users.id here. An error is {error: <code>, detail?: <sentence>}.
 
 import { admin } from "./admin.ts";
@@ -39,13 +41,13 @@ import { tick } from "./cron.ts";
 import { OPS } from "./db.ts";
 import { TokenError, verifyIdToken, type GoogleClaims } from "./google.ts";
 import { HttpError, json } from "./http.ts";
-import { insertJob, JOB_KINDS } from "./jobs.ts";
+import { HOST_SEEN_MS, insertJob, JOB_KINDS } from "./jobs.ts";
 import { clientsOf, member, type UserRow } from "./members.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
 import { esc } from "./pages/shell.ts";
 import { roomFor } from "./quota.ts";
-import { mint, SESSION_TTL_MS, verify } from "./session.ts";
+import { mint, SESSION_TTL_MS, verify, type Session } from "./session.ts";
 
 export { HttpError };
 export type { UserRow };
@@ -70,6 +72,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // the Free-plan request body limit (docs/CLOUDFLARE-PLAN.md, limits)
 const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000;
 const JOB_LEASE_MS = 5 * 60 * 1000; // a running job silent this long goes back to the queue
+const PC_TOKENS_SINCE = Date.UTC(2026, 10, 26); // a PC signed in before this holds a session token (current(), below): one did, on 2026-11-25
 const ID = /^[\w-]{1,64}$/; // client, slot and host ids
 const JOBS_LIST = 50;
 const MEDIA = {
@@ -203,18 +206,32 @@ function cookie(req: Request, name: string): string {
   return "";
 }
 
+/** Whether a signed token still counts. A browser's session lives by users.session_epoch, which
+    Sign out bumps. A PC's own token (k "h", POST /api/hosts/token) lives by users.host_epoch and
+    counts on the API in the Authorization header only (`api`): signing out of the dashboard leaves
+    the PCs at work, and no browser rides on a PC's token. A PC signed in before PC tokens existed
+    holds a session token: by host_epoch it still registers and swaps it for its own (`swap`: those
+    two routes, spine/worker.py renew), and nothing more. */
+function current(s: Session, row: UserRow, api: boolean, swap: boolean): boolean {
+  if (s.k === "h") return api && s.ep === row.host_epoch;
+  if (s.ep === row.session_epoch) return true;
+  return swap && s.ep === row.host_epoch && s.exp - SESSION_TTL_MS < PC_TOKENS_SINCE;
+}
+
 /** The signed-in user for this request, or a 401. The cookie counts only for the browser
     pages: the API (the PCs' routes, a GET of which claims a job) takes the header alone, so
     no cross-site navigation can act through a signed-in browser. Touches last_seen_at at
     most every 5 min. */
 async function auth(req: Request, env: Env, ctx: ExecutionContext, now: number, path: string): Promise<UserRow> {
   const h = req.headers.get("Authorization") ?? "";
-  const token = h.startsWith("Bearer ") ? h.slice(7).trim() : path.startsWith("/api/") ? "" : cookie(req, COOKIE);
+  const header = h.startsWith("Bearer ");
+  const token = header ? h.slice(7).trim() : path.startsWith("/api/") ? "" : cookie(req, COOKIE);
   if (!token) throw new HttpError(401, "auth");
   const session = await verify(token, env.SESSION_SECRET, now);
   if (!session) throw new HttpError(401, "auth");
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(Number(session.sub)).first<UserRow>();
-  if (!row || row.session_epoch !== session.ep) throw new HttpError(401, "auth");
+  const api = header && path.startsWith("/api/");
+  if (!row || !current(session, row, api, api && (path === "/api/hosts" || path === "/api/hosts/token"))) throw new HttpError(401, "auth");
   if (now - (row.last_seen_at ?? 0) > LAST_SEEN_THROTTLE_MS) {
     ctx.waitUntil(env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(now, row.id).run());
   }
@@ -256,11 +273,21 @@ async function signIn(req: Request, env: Env, now: number): Promise<Response> {
 
 // ── hosts and jobs ────────────────────────────────────────────────────────────
 
-/** The caller's host row, or a 404 (another user's host id is a 404 too). */
-async function hostOf(env: Env, user: UserRow, hostId: unknown): Promise<HostRow> {
+/** The caller's host row, or a 404 (another user's host id is a 404 too). Every call is the PC
+    itself asking (a poll, a job's heartbeat or report), so it notes last_seen, at most every
+    HOST_SEEN_MS: the pages say when a PC stopped answering (src/jobs.ts pcDown). */
+async function hostOf(env: Env, user: UserRow, hostId: unknown, now: number): Promise<HostRow> {
   const row = await env.DB.prepare("SELECT * FROM hosts WHERE id = ? AND user = ?").bind(id(hostId, "host"), user.id).first<HostRow>();
   if (!row) throw new HttpError(404, "host");
+  if (now - row.last_seen > HOST_SEEN_MS) await env.DB.prepare("UPDATE hosts SET last_seen = ? WHERE id = ?").bind(now, row.id).run();
   return row;
+}
+
+/** POST /api/hosts/token {host}: a registered PC's own token. It lives by users.host_epoch, so the
+    dashboard's Sign out does not stop the PC; the PC asks again before it runs out. */
+async function hostToken(req: Request, env: Env, user: UserRow, now: number): Promise<Response> {
+  await hostOf(env, user, (await readJson(req)).host, now);
+  return json(200, { token: await mint({ sub: String(user.id), exp: now + SESSION_TTL_MS, ep: user.host_epoch, k: "h" }, env.SESSION_SECRET) });
 }
 
 async function registerHost(req: Request, env: Env, user: UserRow, now: number): Promise<Response> {
@@ -284,11 +311,8 @@ async function registerHost(req: Request, env: Env, user: UserRow, now: number):
 /** Claim the oldest open job for one of the host's clients. The claim is one
     conditional UPDATE: it holds only if `meta.changes` is 1 (D1 has no locks). A
     running job whose lease ran out counts as open again. */
-async function nextJob(url: URL, env: Env, ctx: ExecutionContext, user: UserRow, now: number): Promise<Response> {
-  const host = await hostOf(env, user, url.searchParams.get("host"));
-  if (now - host.last_seen > LAST_SEEN_THROTTLE_MS) {
-    ctx.waitUntil(env.DB.prepare("UPDATE hosts SET last_seen = ? WHERE id = ?").bind(now, host.id).run());
-  }
+async function nextJob(url: URL, env: Env, user: UserRow, now: number): Promise<Response> {
+  const host = await hostOf(env, user, url.searchParams.get("host"), now);
   const mine = await clientsOf(env, user); // re-read: a removed member's PC stops at once
   const clients = parseList(host.clients).filter((c) => mine.includes(c));
   // a learn job is for a client no PC holds yet: any of the user's PCs that runs claude takes it
@@ -324,7 +348,7 @@ async function enqueue(req: Request, env: Env, user: UserRow, now: number): Prom
   const payload = body.payload == null ? null : JSON.stringify(body.payload);
   if (kind === "pc") {   // a PC's own render: running from the start, held by that PC, never handed out
     if (!slot) throw new HttpError(400, "slot_id");
-    const host = await hostOf(env, user, body.host);
+    const host = await hostOf(env, user, body.host, now);
     const r = await env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, payload, by, state, holder, until, created_at, updated_at) VALUES ('pc', ?, ?, ?, ?, 'running', ?, ?, ?, ?)")
       .bind(client, slot, payload, user.id, host.id, now + JOB_LEASE_MS, now, now).run();
     return json(200, { id: r.meta.last_row_id });
@@ -338,7 +362,7 @@ async function enqueue(req: Request, env: Env, user: UserRow, now: number): Prom
     result's `media` ({path, sha, size}) says the slot's video is on this host. */
 async function updateJob(req: Request, env: Env, user: UserRow, jobId: number, action: string, now: number): Promise<Response> {
   const body = await readJson(req);
-  const host = await hostOf(env, user, body.host);
+  const host = await hostOf(env, user, body.host, now);
   const result = body.result == null ? null : JSON.stringify(body.result);
   const sets: Record<string, [string, unknown[]]> = {
     heartbeat: ["until = ?, result = COALESCE(?, result)", [now + JOB_LEASE_MS, result]], // a learn job reports its progress in `result`
@@ -641,10 +665,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     return res;
   }
   if (path === "/api/hosts" && req.method === "POST") return registerHost(req, env, user, now);
+  if (path === "/api/hosts/token" && req.method === "POST") return hostToken(req, env, user, now);
   if (p[0] === "static" && p[1] === "avatar" && p.length === 3 && req.method === "GET") return avatarImage(env, user, p[2]!.replace(/\.png$/, ""));
   if (p[0] === "api" && p[1] === "avatar" && p.length === 3 && req.method === "PUT") return avatarUpload(req, env, user, p[2]!);
   if (p[0] === "api" && p[1] === "music" && p.length === 4 && req.method === "PUT") return musicUpload(req, env, user, p[2]!, p[3]!);
-  if (path === "/api/jobs/next" && req.method === "GET") return nextJob(url, env, ctx, user, now);
+  if (path === "/api/jobs/next" && req.method === "GET") return nextJob(url, env, user, now);
   if (path === "/api/jobs" && req.method === "GET") return listJobs(url, env, user);
   if (path === "/api/jobs" && req.method === "POST") return enqueue(req, env, user, now);
   if (p[0] === "api" && p[1] === "jobs" && p.length === 4 && /^\d{1,12}$/.test(p[2] ?? "") && req.method === "POST") {

@@ -6,7 +6,7 @@
 // (ui.gen.ts and public/static, written by `python -m spine.review.export_ui`).
 
 import type { Ctx, PostRow } from "../db.ts";
-import { working, type JobRow } from "../jobs.ts";
+import { working, type JobRow, type PcDown } from "../jobs.ts";
 import type { UserRow } from "../members.ts";
 import { CSS as LOCAL_CSS, DTP_JS, ICONS as LOCAL_ICONS, LOCK_JS, PV_JS, SEG_JS } from "./ui.gen.ts";
 
@@ -34,6 +34,7 @@ export interface Page {
   client: ClientInfo;
   nav: { id: string; name: string }[]; // the switcher: the user's clients only
   now: number;
+  pc?: PcDown | null; // the PC that makes this client's videos is not answering (src/jobs.ts pcDown): every page says so
 }
 
 export const CAPTION_LOCKED = new Set(["PUBLISHING", "PUBLISHED", "MEASURING", "ANALYZED", "MANUAL_HANDOFF"]);
@@ -249,6 +250,20 @@ function avatar(id: string): string {
   return `<img class=av src='/static/avatar/${encodeURIComponent(id)}.png' alt=''>`;
 }
 
+/** The PC that makes the videos is not answering: said at the top of every page of the client, with
+    what is left waiting, so a button that queues work never looks like it is working. */
+export function pcBanner(p: Page): string {
+  const d = p.pc;
+  if (!d) return "";
+  const back = d.seen === null ? "one signs in" : "it answers";
+  const left = d.waiting === 0 ? `Nothing can be made until ${back}.`
+    : d.waiting === 1 ? `1 job is waiting and starts by itself when ${back}.` : `${d.waiting} jobs are waiting and start by themselves when ${back}.`;
+  // one span: the banner is a flex row, and the <time> would stand apart from its sentence
+  if (d.seen === null) return `<div class='banner stop' role=alert><span>No PC holds ${esc(display(p.client).name)}'s files, so nothing is being made. ${left}</span></div>`;
+  const seen = new Date(d.seen).toISOString();
+  return `<div class='banner stop' role=alert><span>The PC that makes the videos (${esc(d.name)}) is not answering: last heard from ${ago(seen, p.now)}, ${when(seen)}. Check that it is on and online. ${left}</span></div>`;
+}
+
 export function shell(p: Page, active: string, body: string, title: string, refresh: number | null = null): Response {
   const d = display(p.client);
   const base = path(p.client.id);
@@ -263,7 +278,7 @@ export function shell(p: Page, active: string, body: string, title: string, refr
 ${refresh ? `<meta http-equiv=refresh content=${refresh}>` : ""}<title>${esc(title)} · ${esc(d.name)} · Tachyon</title><link rel=icon href='/static/icon.svg'><style>${CSS}</style>
 <div class=shell><aside><a class=brand href='/app'><img src='/static/logo.svg' alt='Tachyon'></a>
 <details class=proj><summary>${avatar(p.client.id)}<span><b>${esc(d.name)}</b>${d.handle ? `<small>@${esc(d.handle)}</small>` : ""}</span><span class=chev>${icon("chev", 16)}</span></summary><ul>${others}</ul></details>
-<nav>${nav}</nav><a class='me${active === "account" ? " on" : ""}' href='/account' title='Your account'>${me}<span>${esc(p.user.name?.trim() || p.user.email.split("@")[0]!)}</span></a></aside><main>${body}</main></div>
+<nav>${nav}</nav><a class='me${active === "account" ? " on" : ""}' href='/account' title='Your account'>${me}<span>${esc(p.user.name?.trim() || p.user.email.split("@")[0]!)}</span></a></aside><main>${pcBanner(p)}${body}</main></div>
 <div class=pvm id=pvm hidden><div class=pvbox><video controls playsinline></video><div class=pvbar><a class='btn sec small' id=pvopen href='#'>Open the video page</a><button class='btn dark small' id=pvx>Close</button></div></div></div>
 <script>${TIME_JS}${PV_JS}${SEG_JS}${LOCK_JS}${DTP_JS}</script></html>`;
   return page(html, 200);

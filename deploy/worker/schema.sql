@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS users (
   picture       TEXT,
   admin         INTEGER NOT NULL DEFAULT 0,   -- adds and removes users, members and clients
   session_epoch INTEGER NOT NULL DEFAULT 0,   -- bump = every session token for this user dies
+  host_epoch    INTEGER NOT NULL DEFAULT 0,   -- bump = every PC token for this user dies (signing out leaves it)
   created_at    INTEGER NOT NULL,
   last_seen_at  INTEGER
 );
