@@ -64,6 +64,9 @@ def test_near_is_by_distance_and_a_line_says_the_page(spots):
     assert spots.near(SPOTS, 53.0, -9.4, 120) == []
     assert spots.line("soup-bowl", SPOTS["soup-bowl"]) == "soup-bowl | Soup Bowl, Bathsheba, Barbados | 13.2144,-59.5221 | today FAIR 40 | /spot/soup-bowl"
     assert spots.line("bathsheba-point", SPOTS["bathsheba-point"], 1.6).endswith("| today ? | /spot/bathsheba-point | 2 km")
+    hot = dict(SPOTS["la-graviere"], h=[1.4, 2.0])
+    assert spots.line("la-graviere", hot, used=None, rng=[1, 2]).endswith("| today GOOD 60, 1.4-2 m | intermediate to expert | /spot/la-graviere | new")
+    assert spots.line("la-graviere", hot, 3.2, used="2026-w50-06").endswith("| /spot/la-graviere | used in 2026-w50-06 | 3 km")
 
 
 def test_the_list_is_the_live_index_kept_an_hour(spots):
@@ -84,13 +87,88 @@ def test_the_list_is_the_live_index_kept_an_hour(spots):
 
 def test_a_spot_the_app_lacks_is_said_plainly(spots, monkeypatch, capsys):
     monkeypatch.setattr(spots, "load", lambda client: SPOTS)
+    monkeypatch.setattr(spots, "posts_text", lambda client: {})
     assert spots.main(["rosa", "find", "lahinch"]) == 0
     assert capsys.readouterr().out.startswith('no spot matches "lahinch": it has no page in the app.')
     assert spots.main(["rosa", "near", "53.0", "-9.4"]) == 0
     assert capsys.readouterr().out == "no listed spot within 100 km: ask for a wider circle\n"
     assert spots.main(["rosa", "find", "bathsheba"]) == 0
-    assert capsys.readouterr().out.splitlines()[1].startswith("soup-bowl | Soup Bowl, Bathsheba, Barbados")
-    assert spots.main(["rosa"]) == 2 and spots.main(["rosa", "near", "1"]) == 2
+    assert capsys.readouterr().out.splitlines()[1] == "soup-bowl | Soup Bowl, Bathsheba, Barbados | 13.2144,-59.5221 | today FAIR 40 | /spot/soup-bowl | new"
+    assert spots.main(["rosa"]) == 2 and spots.main(["rosa", "near", "1"]) == 2 and spots.main(["rosa", "find"]) == 2
+
+
+HOT = {   # the operator's rule (2026-12-11): unused, for intermediates and experts; "pumping right now" is the season, not today's rating
+    "coxos": {"name": "Coxos (Ericeira)", "town": "São Lourenço", "country": "Portugal", "rating": 99, "bucket": "FIRING", "h": [1.5, 2.2]},
+    "la-salina": {"name": "La Salina", "town": "La Salina", "country": "Mexico", "rating": 100, "bucket": "FIRING", "h": [1.8, 2.8]},
+    "la-fonda": {"name": "La Fonda", "country": "Mexico", "rating": 98, "bucket": "FIRING"},
+    "la-mision": {"name": "La Misión", "country": "Mexico", "rating": 97, "bucket": "FIRING"},
+    "baja-malibu": {"name": "Baja Malibu", "country": "Mexico", "rating": 96, "bucket": "FIRING"},
+    "rams": {"name": "Rams", "country": "Sri Lanka", "rating": 95, "bucket": "FIRING"},
+    "nolevel": {"name": "No Level", "country": "Fiji", "rating": 94, "bucket": "FIRING"},
+    "jobos": {"name": "Jobos", "country": "Puerto Rico", "rating": 52, "bucket": "GOOD"},
+    "amoreira": {"name": "Amoreira", "country": "Portugal", "rating": 90, "bucket": "FIRING"},
+}
+RANGES = {"rams": [2, 3], "nolevel": None, "jobos": [1, 2]}   # the rest: intermediate to expert
+
+
+def test_used_is_a_post_that_names_the_spot_as_whole_words(spots, tmp_path):
+    sd = tmp_path / "clients" / "rosa" / "posts" / "2026-w50-06"
+    sd.mkdir(parents=True)
+    (sd / "caption.txt").write_text("Coxos, Portugal.\n\nPortugal's best right.")
+    (sd / "meta.json").write_text(json.dumps({"title": "Coxos period"}))
+    (tmp_path / "clients" / "rosa" / "posts" / "empty").mkdir()
+    texts = spots.posts_text("rosa", tmp_path)
+    assert list(texts) == ["2026-w50-06"]
+    assert spots.used_in("coxos", HOT["coxos"], texts) == "2026-w50-06"                 # the bracket is not part of the name
+    assert spots.used_in("la-salina", HOT["la-salina"], texts) is None
+    assert spots.used_in("right", {"name": "Righ"}, texts) is None                       # whole words only
+    assert spots.used_in("best-right", {"name": "Best Right"}, texts) == "2026-w50-06"  # a shared name counts: no repeat
+
+
+def test_pumping_is_unused_and_for_the_clients_surfers_whatever_today_rates(spots):
+    texts = {"2026-w50-06": " coxos portugal "}
+    asked = []
+
+    def level(sid):
+        asked.append(sid)
+        return RANGES.get(sid, [1, 2])
+    got = spots.pumping("rosa", HOT, texts, level=level)
+    # not Coxos (used), not Rams (expert to pro), not a spot with no level, and no fourth spot of one
+    # country. Jobos is in: GOOD today, and today's rating only orders the list (the season decides)
+    assert [sid for sid, _, _ in got] == ["la-salina", "la-fonda", "la-mision", "amoreira", "jobos"]
+    assert "coxos" not in asked and "baja-malibu" not in asked   # no request for a spot already out
+    assert [sid for sid, _, _ in spots.pumping("rosa", HOT, texts, "mexico", level=level)] == ["la-salina", "la-fonda", "la-mision", "baja-malibu"]
+    assert [sid for sid, _, _ in spots.pumping("rosa", HOT, texts, "puerto rico", level=level)] == ["jobos"]
+    assert spots.pumping("rosa", HOT, texts, "fiji", level=level) == []
+    assert spots.fits([1, 2], (1, 2)) and spots.fits([1, 1], (1, 2))
+    assert not spots.fits([1, 3], (1, 2)) and not spots.fits([0, 2], (1, 2)) and not spots.fits(None, (1, 2))
+
+
+def test_a_spots_level_comes_from_its_own_record_and_is_kept(spots):
+    asked = []
+
+    def opener(req, timeout):
+        asked.append(req.full_url)
+        return Reply(json.dumps({"spot": {"id": "la-salina", "level": {"range": [1, 2], "why": []}}}).encode())
+    assert spots.level_of("rosa", "la-salina", opener, now=1000.0) == [1, 2]
+    assert asked == ["https://rosa-data-opal.vercel.app/data/spots/la-salina.json"]
+    assert spots.level_of("rosa", "la-salina", opener, now=1000.0 + spots.LEVEL_KEEP - 1) == [1, 2] and len(asked) == 1
+    assert spots.level_of("rosa", "bare", lambda req, timeout: Reply(b'{"spot": {"id": "bare"}}'), now=1000.0) is None   # the app holds none
+    assert spots.level_text([1, 2]) == "intermediate to expert" and spots.level_text([2, 2]) == "expert" and spots.level_text(None) == "level ?"
+
+
+def test_pumping_prints_the_rule_when_nothing_fits(spots, monkeypatch, capsys):
+    monkeypatch.setattr(spots, "load", lambda client: HOT)
+    monkeypatch.setattr(spots, "posts_text", lambda client: {"2026-w50-06": " coxos "})
+    monkeypatch.setattr(spots, "level_of", lambda client, sid: RANGES.get(sid, [1, 2]))
+    assert spots.main(["rosa", "pumping"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "la-salina | La Salina, Mexico | None,None | today FIRING 100, 1.8-2.8 m | intermediate to expert | /spot/la-salina | new"
+    assert len(out) == 5 and all(o.endswith("| new") for o in out)
+    assert spots.main(["rosa", "pumping", "fiji"]) == 0
+    assert capsys.readouterr().out == 'no unused spot for intermediate to expert surfers in "fiji": try another place\n'
+    assert spots.main(["rosa", "find", "coxos"]) == 0
+    assert capsys.readouterr().out.strip().endswith("| /spot/coxos | used in 2026-w50-06")
 
 
 def test_country_view_cuts_sat_pys_box_and_writes_the_picture(country, tmp_path):
@@ -126,6 +204,7 @@ def test_country_view_refuses_an_error_page_and_bad_numbers(country, tmp_path):
 def test_every_film_writer_may_run_both_lookups(allowed):
     got = R.tools(allowed)
     assert "Bash(.venv/bin/python tools/spots.py:*)" in got and "Bash(.venv/bin/python tools/spotfilm/country.py:*)" in got
+    assert "WebSearch" in got   # a replacement spot's season comes from a source
 
 
 def test_the_planner_checks_its_spots_against_the_app():
@@ -133,7 +212,11 @@ def test_the_planner_checks_its_spots_against_the_app():
     assert "country.py" not in W.ALLOWED_PLAN and "country.py" not in F.ALLOWED   # only who draws a map
     prompt = W.plan_prompt("rosa", "2099-W02", ["2099-01-12T06:30:00+00:00"], W.ROOT / "x.yaml")
     assert "`.venv/bin/python tools/spots.py rosa find <name, town or country>`" in prompt
-    assert "No line for it means no page: pick a listed spot instead." in prompt
+    assert "`.venv/bin/python tools/spots.py rosa pumping [country or region]`" in prompt and "from\nnowhere else" in prompt
+    assert "Never a spot marked used, never one with no line" in prompt
+    # "pumping right now" is the high season, by a source: the planner can search, and is told what decides
+    assert "WebSearch" in R.tools(W.ALLOWED_PLAN)
+    assert "the spot's high season this week, not today's rating" in prompt and "leave out a spot whose sources disagree" in prompt
 
 
 def test_weekly_film_prompts_name_the_lookups_and_say_nobody_answers(tmp_path, monkeypatch):
@@ -147,5 +230,7 @@ def test_weekly_film_prompts_name_the_lookups_and_say_nobody_answers(tmp_path, m
         assert "`.venv/bin/python tools/spots.py demo find <name, town or country>`" in prompt
         assert "`.venv/bin/python tools/spotfilm/country.py <lat> <lon> <width_km> <out_prefix> [px]`" in prompt
         assert "this run has no operator" in prompt and "A reply that ends in a question leaves no video." in prompt
+        assert "tools/spots.py demo pumping [country or region]" in prompt and "Never replace it with a spot marked used." in prompt
+        assert "in its high season this month, by a source WebSearch finds" in prompt and "not by today's rating" in prompt
     hint = R.capture_hint("demo")   # an edit run has an operator behind it: the lookups, not the rule
     assert "tools/spots.py demo find" in hint and "no operator" not in hint

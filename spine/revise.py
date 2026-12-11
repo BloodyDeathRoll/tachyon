@@ -36,7 +36,7 @@ RENDER_TIMEOUT_MS = 180_000   # delayRender limit; large stock clips took > 28 s
 SAT_PY = Path.home() / ".cache" / "tachyon-sat" / "venv" / "bin" / "python"   # rasterio, for tools/spotfilm/sat.py
 # the app's spot list and the country view of a map film: without them a film writer stopped to ask for
 # a command nobody could approve, and a weekly run wrote 9 of 14 films not at all (W51, 2026-12-11)
-LOOKUPS = "Bash(.venv/bin/python tools/spots.py:*) Bash(.venv/bin/python tools/spotfilm/country.py:*)"
+LOOKUPS = "WebSearch Bash(.venv/bin/python tools/spots.py:*) Bash(.venv/bin/python tools/spotfilm/country.py:*)"   # WebSearch: a spot's season
 ALLOWED = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}"
 # engine "html" (Claude's own HTML film, spine/render.py): Playwright lives in the venv, not in the cron/dashboard python
 VENV_PY = str(ROOT / ".venv" / "bin" / "python") if (ROOT / ".venv" / "bin" / "python").exists() else sys.executable
@@ -80,9 +80,12 @@ def lookup_hint(client: str) -> str:
     return f"""
 Spots: only a spot that has a page in the app. Look it up before you use it:
 `.venv/bin/python tools/spots.py {client} find <name, town or country>` (or `near <lat> <lon> [km]`) lists
-each spot's id, place, lat,lon, today's rating and page (/spot/<id>). A town is not a spot: take one of
-its listed breaks and name it as the app does, with its country. A spot the list lacks has no page: use
-the nearest listed spot that fits the brief and name that one.
+each spot's id, place, lat,lon, today's rating, page (/spot/<id>) and `new` or `used in <post>`. A town is
+not a spot: take one of its listed breaks and name it as the app does, with its country. When the brief's
+spot has no line (no page in the app), replace it with one from
+`.venv/bin/python tools/spots.py {client} pumping [country or region]`: spots no post has used, for
+intermediate to expert surfers. Take one in its high season this month, by a source WebSearch finds
+(a surf guide's page for that break or its coast), not by today's rating. Never replace it with a spot marked used.
 Maps: the country or continent view is `.venv/bin/python tools/spotfilm/country.py <lat> <lon> <width_km> <out_prefix> [px]`
 (NASA Blue Marble, writes <out_prefix>.jpg). The close view is
 `{SAT_PY} tools/spotfilm/sat.py <lat> <lon> <width_km> <out_prefix> [px]`, a real satellite pass: keep it to
