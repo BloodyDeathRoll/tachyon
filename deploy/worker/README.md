@@ -45,6 +45,9 @@ before the deploy.
 A D1 created before `users.host_epoch` (a PC's own token, which the dashboard's Sign out does not
 end) needs `migrations-0005-host-epoch.sql` once, before the deploy.
 
+A D1 created before `post_formats` (a reel's other formats, for the video page's tabs and downloads)
+needs `npm run db:remote` once, before the deploy.
+
 ## Run without an account
 
 ```sh

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { Budget } from "../src/budget.ts";
-import { DAY_MS, enqueueAuto, sweep, takeLease, tick } from "../src/cron.ts";
+import { DAY_MS, enqueueAuto, FORMAT_KEEP_MS, sweep, takeLease, tick } from "../src/cron.ts";
 import { open, seal } from "../src/crypto.ts";
 import { iso, OPS, setState } from "../src/db.ts";
 import { containerParams, dropVideo, publishClient } from "../src/publish.ts";
@@ -247,6 +247,17 @@ test("the token seal round-trips and refuses another secret", async () => {
   assert.equal(await open(s, "k1"), "EAAB...");
   await assert.rejects(open(s, "k2"));
   await assert.rejects(open("junk", "k1"));
+});
+
+test("the sweep keeps a reel's other format for FORMAT_KEEP_MS, then drops its row and its file", async () => {
+  const now = Date.now();
+  await env.MEDIA.put("rosa/w2/fmt.mp4", "x");
+  await env.DB.prepare("INSERT INTO post_formats (client, slot_id, ratio, r2_key, sha, size, created_at) VALUES ('rosa', 'w2', '16x9', 'rosa/w2/fmt.mp4', NULL, 1, ?)").bind(now).run();
+  assert.ok(!(await sweep(env, now + FORMAT_KEEP_MS - 1000)).deleted.includes("rosa/w2/fmt.mp4")); // days old, still named by its row
+  assert.ok(await env.MEDIA.head("rosa/w2/fmt.mp4"));
+  assert.ok((await sweep(env, now + FORMAT_KEEP_MS + 1000)).deleted.includes("rosa/w2/fmt.mp4"));
+  assert.equal(await env.MEDIA.head("rosa/w2/fmt.mp4"), null);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM post_formats").first()).n, 0);
 });
 
 test("the sweep keeps a client's avatar and music library, whatever their age", async () => {

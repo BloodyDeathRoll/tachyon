@@ -151,7 +151,22 @@ test("the video page: the caption, the R2 player until publish, the permalink af
   assert.match(story.text, /src='\/m\/rosa\/a1\/story'/);
   assert.match(story.text, /Download story/);
   assert.match(story.text, /Story UI/);
+  // another format a PC sent up: its tab after Story, its own shape, no Instagram overlay, its Download
+  await env.DB.prepare("INSERT INTO post_formats (client, slot_id, ratio, r2_key, sha, size, created_at) VALUES ('rosa', 'a1', '16x9', 'rosa/a1/w.mp4', NULL, 1, 0)").run();
+  const tabs = await call("GET", "/rosa/v/a1");
+  assert.match(tabs.text, /class='on'>Reel<\/a><a href='\/rosa\/v\/a1\?as=story' class=''>Story<\/a><a href='\/rosa\/v\/a1\?as=16x9' class=''>16:9<\/a><\/div>/);
+  assert.match(tabs.text, /Download reel/);
+  const wide = await call("GET", "/rosa/v/a1?as=16x9");
+  assert.match(wide.text, /<a href='\/rosa\/v\/a1\?as=16x9' class='on'>16:9<\/a>/);
+  assert.match(wide.text, /style='aspect-ratio:16\/9' src='\/m\/rosa\/a1\/video-16x9'/);
+  assert.match(wide.text, /href='\/m\/rosa\/a1\/video-16x9\?dl=1' download>.*Download 16:9<\/a>/);
+  assert.doesNotMatch(wide.text, /Reel UI|Download reel/);
+  assert.match(wide.text, /Generate new version/);
+  assert.match((await call("GET", "/rosa/v/a1?as=1x1")).text, /Download reel/); // a format that is not there: the reel
   await env.DB.prepare("UPDATE posts SET story_key = NULL WHERE slot_id = 'a1'").run();
+  const noStory = await call("GET", "/rosa/v/a1");
+  assert.match(noStory.text, /class='on'>Reel<\/a><a href='\/rosa\/v\/a1\?as=16x9' class=''>16:9<\/a><\/div>/); // no story cut: Reel and the format
+  await env.DB.prepare("DELETE FROM post_formats").run();
   const live = await call("GET", "/rosa/v/p1");
   assert.match(live.text, /https:\/\/instagram\.com\/reel\/m1/);
   assert.doesNotMatch(live.text, /\/m\/rosa\/p1\/video/);

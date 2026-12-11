@@ -26,6 +26,7 @@
 //                                                     {path, sha, size} records the file on the host
 //   PUT  /api/media/<client>/<slot>/video | cover  body = the file, X-Sha256 -> {key}
 //   GET  /api/media/<client>/<slot>/video | cover  -> the file
+//   PUT | GET | DELETE /api/media/<client>/<slot>/video-<ratio>   another format of the reel (formatFile, below)
 //   GET  /api/intake/<client>/<n>                  -> the n-th intake source, an uploaded file (a learn job reads it)
 //   POST /api/db/<client>/<op>  {...args}          -> the op's result (src/db.ts: spine/db.py's
 //                                                     methods, for a member of the client)
@@ -46,7 +47,7 @@ import { clientsOf, member, type UserRow } from "./members.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
 import { esc } from "./pages/shell.ts";
-import { roomFor } from "./quota.ts";
+import { FORMAT_HEADROOM, roomFor } from "./quota.ts";
 import { mint, SESSION_TTL_MS, verify, type Session } from "./session.ts";
 
 export { HttpError };
@@ -81,6 +82,7 @@ const MEDIA = {
   story: { ext: "mp4", type: "video/mp4", column: "story_key" },
 } as const;
 const SHA_COLUMN: Record<string, string> = { video: "r2_sha", story: "story_sha" };
+const FORMAT_NAME = /^video-(1x1|4x5|2x3|16x9)$/; // spine/formats.py RATIOS
 // slice c: the web-app manifest (docs/CLOUDFLARE-PLAN.md, "Dashboard") and its icon, the only
 // static files here. Colours are the shell's --side and --ground. Public: a manifest is fetched
 // without the cookie unless the link says use-credentials (MDN, crossorigin), and it holds nothing.
@@ -517,7 +519,56 @@ async function publicVideo(req: Request, env: Env, key: string): Promise<Respons
   return req.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
 }
 
+/** Another format of a reel (spine/formats.py's video-<ratio>.mp4), sent up by the PC that made it:
+ *  the video page's tab and its Download (src/pages/video.ts). Unlike the reel it is kept after
+ *  publish, the formats are for posting by hand elsewhere, until the sweep drops it (src/cron.ts,
+ *  FORMAT_KEEP_MS). A newer one replaces it. DELETE: the PC takes down one made from an older cut. */
+async function formatFile(req: Request, env: { DB: D1Database; MEDIA: R2Bucket }, client: string, slot: string, ratio: string): Promise<Response> {
+  const post = await env.DB.prepare("SELECT 1 AS ok FROM posts WHERE client = ? AND slot_id = ?").bind(client, slot).first();
+  if (!post) throw new HttpError(404, "slot");
+  const old = await env.DB.prepare("SELECT r2_key AS key FROM post_formats WHERE client = ? AND slot_id = ? AND ratio = ?").bind(client, slot, ratio).first<{ key: string }>();
+  if (req.method === "GET") {
+    if (!old) throw new HttpError(404, "file");
+    const res = await serve(req, env.MEDIA, old.key, MEDIA.video.type);
+    // the page's Download (?dl=1, as app.py's): a file with a name; the player's own src has none
+    if (new URL(req.url).searchParams.get("dl")) res.headers.set("Content-Disposition", `attachment; filename="${client}-${slot}-${ratio}.mp4"`); // ids are [\w-]: nothing to escape
+    return res;
+  }
+  if (req.method === "DELETE") {
+    if (old) {
+      await env.DB.prepare("DELETE FROM post_formats WHERE client = ? AND slot_id = ? AND ratio = ? AND r2_key = ?").bind(client, slot, ratio, old.key).run();
+      await env.MEDIA.delete(old.key).catch(() => {}); // the sweep gets it otherwise
+    }
+    return json(200, { ok: true });
+  }
+  if (req.method !== "PUT") throw new HttpError(405, "method");
+  const len = Number(req.headers.get("Content-Length"));
+  if (!req.body || !Number.isInteger(len) || len <= 0) throw new HttpError(411, "length");
+  if (len > MAX_UPLOAD_BYTES) throw new HttpError(413, "size");
+  if (!(await roomFor(env.MEDIA, len + FORMAT_HEADROOM))) throw new HttpError(507, "storage");
+  const key = `${client}/${slot}/${hex32()}.mp4`;
+  await env.MEDIA.put(key, req.body, { httpMetadata: { contentType: MEDIA.video.type } });
+  const sha = /^[0-9a-f]{64}$/.exec(req.headers.get("X-Sha256") ?? "")?.[0] ?? null;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO post_formats (client, slot_id, ratio, r2_key, sha, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (client, slot_id, ratio) DO UPDATE SET r2_key = excluded.r2_key, sha = excluded.sha, size = excluded.size, created_at = excluded.created_at",
+    )
+      .bind(client, slot, ratio, key, sha, len, Date.now())
+      .run();
+  } catch (e) {
+    await env.MEDIA.delete(key).catch(() => {}); // no row points at it
+    throw e;
+  }
+  if (old) await env.MEDIA.delete(old.key).catch(() => {}); // unreferenced now
+  return json(200, { key });
+}
+
 export async function media(req: Request, env: { DB: D1Database; MEDIA: R2Bucket }, user: UserRow, client: string, slot: string, name: string): Promise<Response> {
+  const format = FORMAT_NAME.exec(name);
+  if (format) {
+    await member(env, user, client);
+    return formatFile(req, env, client, slot, format[1]!);
+  }
   const kind = MEDIA[name as keyof typeof MEDIA];
   if (!kind) throw new HttpError(404, "not found");
   await member(env, user, client);

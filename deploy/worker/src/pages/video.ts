@@ -24,6 +24,7 @@ import {
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
 
 const RATIOS: Record<string, string> = { "1x1": "1:1", "4x5": "4:5", "2x3": "2:3", "16x9": "16:9" }; // spine/formats.py LABEL
+const RATIO_ORDER = ["1x1", "4x5", "2x3", "16x9"]; // spine/formats.py RATIOS
 const CAPTION_MAX = 2200;
 const LOCKED = "too late: it is already publishing or live";
 
@@ -36,13 +37,15 @@ interface Slot {
   first: string;
   jobs: Record<string, JobRow>;
   host: string | null; // the PC that holds video.mp4 (the media table)
+  formats: string[]; // the reel's other formats a PC sent up (post_formats), in RATIO_ORDER
 }
 
 async function load(p: Page, slot: string): Promise<Slot> {
   const row = await post(p.c, slot);
   const f = await files(p.c, slot);
   const m = await p.env.DB.prepare("SELECT host FROM media WHERE client = ? AND slot_id = ? LIMIT 1").bind(p.client.id, slot).first<{ host: string }>();
-  return { p, slot, row, meta: parseJson(f["meta.json"]), caption: (f["caption.txt"] ?? "").trim(), first: (f["first_comment.txt"] ?? "").trim(), jobs: await slotJobs(p.env.DB, p.client.id, slot), host: m?.host ?? null };
+  const fm = new Set((await p.env.DB.prepare("SELECT ratio FROM post_formats WHERE client = ? AND slot_id = ?").bind(p.client.id, slot).all<{ ratio: string }>()).results.map((r) => r.ratio));
+  return { p, slot, row, meta: parseJson(f["meta.json"]), caption: (f["caption.txt"] ?? "").trim(), first: (f["first_comment.txt"] ?? "").trim(), jobs: await slotJobs(p.env.DB, p.client.id, slot), host: m?.host ?? null, formats: RATIO_ORDER.filter((r) => fm.has(r)) };
 }
 
 /** The job making the video (app.py's revise.json): one still at work wins over a newer one that failed or was
@@ -93,7 +96,7 @@ async function previewSlot(p: Page, slot: string): Promise<string | null> {
   return previewSlots(await takenSlots(p.c), unslotted, p.client.grants, p.now)[slot] ?? null;
 }
 
-function mediaUrl(s: Slot, name: "video" | "cover" | "story"): string {
+function mediaUrl(s: Slot, name: string): string { // video | cover | story | video-<ratio>
   return `/m/${encodeURIComponent(s.p.client.id)}/${encodeURIComponent(s.slot)}/${name}`;
 }
 
@@ -103,8 +106,6 @@ function mediaUrl(s: Slot, name: "video" | "cover" | "story"): string {
 function popup(trigger: string, box: string): string {
   return `<div class=pop>${trigger}<div class=rgm hidden>${box}</div><script>(()=>{const w=document.currentScript.parentElement,m=w.querySelector('.rgm');w.querySelector('[data-open]').addEventListener('click',e=>{e.preventDefault();m.hidden=false;const f=m.querySelector('textarea,input:not([type=hidden]),button');if(f)f.focus();});m.addEventListener('click',e=>{if(m.querySelector('.busy'))return;if(e.target===m||e.target.closest('[data-close]'))m.hidden=true;});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!m.querySelector('.busy'))m.hidden=true;});})();</script></div>`;
 }
-
-const RATIO_ORDER = ["1x1", "4x5", "2x3", "16x9"]; // spine/formats.py RATIOS
 
 /** app.py formats_button(): Generate new version, the other formats a PC lays out and renders. */
 function formatsButton(s: Slot): string {
@@ -120,20 +121,28 @@ function formatsButton(s: Slot): string {
   return popup(`<button type=button class='btn plain' data-open>Generate new version</button>`, box);
 }
 
-/** app.py's player block: the Reel/Story switch, the cut, the safe-zone overlay, Generate new version, Download, Show what Instagram covers. */
-function player(s: Slot, asStory: boolean): string {
-  const story = asStory && !!s.row.story_key;
+/** app.py's player block: the Reel/Story/formats switch, the cut, the safe-zone overlay, Generate new version, Download, Show what Instagram covers. */
+function player(s: Slot, as: string | null): string {
+  const base = path(s.p.client.id, s.slot);
+  const canFmt = !(s.meta.upload && !((s.meta.film ?? {}) as Json).source); // an upload until its first edit
+  const opts: [string, string, string][] = [["reel", "Reel", base], ...(s.row.story_key ? [["story", "Story", `${base}?as=story`] as [string, string, string]] : []), ...s.formats.map((r) => [r, RATIOS[r]!, `${base}?as=${r}`] as [string, string, string])];
+  const cur = as && opts.some((o) => o[0] === as) ? as : "reel";
+  const seg = opts.length > 1 ? `<div class='seg fmtseg'>${opts.map(([k, lab, h]) => `<a href='${h}' class='${k === cur ? "on" : ""}'>${lab}</a>`).join("")}</div>` : "";
+  if (cur !== "reel" && cur !== "story") {
+    // another format (app.py's is_fmt): its own shape, no safe zones (they are Instagram's), its own Download
+    const url = mediaUrl(s, `video-${cur}`);
+    return `${seg}<div class=frame id=frame><video controls playsinline preload=metadata style='aspect-ratio:${RATIOS[cur]!.replace(":", "/")}' src='${url}'></video></div><div class=pctl><span>${canFmt ? formatsButton(s) : ""}</span><a class='btn sec' href='${url}?dl=1' download>${icon("download", 16)}Download ${RATIOS[cur]}</a></div>`;
+  }
+  const story = cur === "story";
   const ui = "<div class=ui><i style='top:0;height:14%'></i><i style='bottom:0;height:35%'></i>"
     + (story ? "" : "<b style='left:0;right:0;top:14.84%;bottom:14.84%'></b><span style='top:15.4%'>Feed 4:5 crop</span>")
     + `<span style='top:1%'>${story ? "Story" : "Reel"} UI</span><span style='bottom:1%'>${story ? "Reply bar" : "Caption · buttons"}</span></div>`;
   const poster = s.row.cover_key ? ` poster='${mediaUrl(s, "cover")}'` : "";
-  const base = path(s.p.client.id, s.slot);
   // a song being mixed in: the old cut dimmed, not playable, under a spinner until the new one is up
   const mix = open_(s.jobs.track);
   const fr = mix ? "<div class='frame mixing' id=frame>" : "<div class=frame id=frame>";
   const ctl = mix ? "" : "controls ";
   const spin = mix ? "<div class=mixspin role=status aria-label='Mixing the song in'><i></i></div>" : "";
-  const seg = s.row.story_key ? `<div class='seg fmtseg'><a href='${base}' class='${story ? "" : "on"}'>Reel</a><a href='${base}?as=story' class='${story ? "on" : ""}'>Story</a></div>` : "";
   let frame: string;
   if (story) {
     frame = `${fr}<video ${ctl}playsinline preload=metadata${poster} style='aspect-ratio:9/16' src='${mediaUrl(s, "story")}'></video>${ui}${spin}</div>`;
@@ -149,7 +158,6 @@ function player(s: Slot, asStory: boolean): string {
   }
   const dls = story ? `<a class='btn sec' href='${mediaUrl(s, "story")}' download>${icon("download", 16)}Download story</a>`
     : s.row.r2_key ? `<a class='btn sec' href='${mediaUrl(s, "video")}' download>${icon("download", 16)}Download reel</a>` : "";
-  const canFmt = !(s.meta.upload && !((s.meta.film ?? {}) as Json).source); // an upload until its first edit
   return `${seg}${frame}<div class=pctl><span>${canFmt ? formatsButton(s) : ""}</span>${dls}</div><hr class=pdiv><label class='chk big'><input type=checkbox onchange="document.getElementById('frame').classList.toggle('showui',this.checked)">Show what Instagram covers</label>`;
 }
 
@@ -365,7 +373,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
   right.push(`<div class=links>${links.join("")}</div>`);
 
   const err = (q.get("err") ?? "").slice(0, 400);
-  const body = `<a class=back href='${path(p.client.id)}'>${icon("back", 16)}Overview</a>${err ? `<div class='banner stop' role=alert>Not done: ${esc(err)}</div>` : ""}<h1>${esc(title)} <span class=hno>${esc(slotNo(slot).filter(Boolean).join(" · "))}</span></h1><p class=sub>${whenLine}</p><div class=vpage><div class=player>${player(s, q.get("as") === "story")}</div><div class='stack c2'>${blocks.join("")}</div><div class='stack c3'>${right.join("")}</div></div>`;
+  const body = `<a class=back href='${path(p.client.id)}'>${icon("back", 16)}Overview</a>${err ? `<div class='banner stop' role=alert>Not done: ${esc(err)}</div>` : ""}<h1>${esc(title)} <span class=hno>${esc(slotNo(slot).filter(Boolean).join(" · "))}</span></h1><p class=sub>${whenLine}</p><div class=vpage><div class=player>${player(s, q.get("as"))}</div><div class='stack c2'>${blocks.join("")}</div><div class='stack c3'>${right.join("")}</div></div>`;
   const writing = open_(jobs.caption) && !s.caption;
   // a job that waits on a PC that is not answering: the page still comes back by itself, without flickering under the notice
   const refresh = cls === "busy" || publishing(row, p.now) ? 15 : open_(jobs.formats) || writing ? (p.pc ? 30 : 5) : null;
@@ -668,6 +676,7 @@ export async function act(p: Page, slot: string, action: string, form: FormData,
       if (row.cover_key) await p.env.MEDIA.delete(row.cover_key).catch(() => {});
       await p.env.DB.batch([
         p.env.DB.prepare("DELETE FROM post_files WHERE client = ? AND slot_id = ?").bind(p.client.id, slot),
+        p.env.DB.prepare("DELETE FROM post_formats WHERE client = ? AND slot_id = ?").bind(p.client.id, slot), // their files go with the next sweep
         p.env.DB.prepare("DELETE FROM posts WHERE client = ? AND slot_id = ?").bind(p.client.id, slot),
       ]);
       return redirect(path(p.client.id));

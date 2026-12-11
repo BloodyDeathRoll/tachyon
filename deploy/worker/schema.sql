@@ -247,3 +247,13 @@ CREATE TABLE IF NOT EXISTS media (             -- which PC holds which file
   size    INTEGER,
   PRIMARY KEY (client, slot_id, host)
 );
+CREATE TABLE IF NOT EXISTS post_formats (      -- a reel's other formats in R2 (spine/formats.py), for the video page's tabs and downloads
+  client     TEXT NOT NULL,
+  slot_id    TEXT NOT NULL,
+  ratio      TEXT NOT NULL,                     -- 1x1 | 4x5 | 2x3 | 16x9
+  r2_key     TEXT NOT NULL,
+  sha        TEXT,                              -- sha256 of the file, as the PC that sent it computed it
+  size       INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,                  -- ms, when it was sent up: the sweep drops it FORMAT_KEEP_MS later (src/cron.ts)
+  PRIMARY KEY (client, slot_id, ratio)
+);
