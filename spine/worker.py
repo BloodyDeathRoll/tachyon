@@ -332,55 +332,59 @@ def sync_formats(clients: list[str], cfg: dict, only: str | None = None) -> list
     remembers what went), and one this PC sent whose reel was re-cut since, or whose file is gone,
     is taken down. A file older than FORMAT_KEEP stays here: the Worker has dropped it by then.
     `only`: that post alone, at once (its formats job just ended, nothing is mid-render).
-    "client/slot ratio" sent or taken down."""
+    "client/slot ratio" sent."""
     try:
         state = json.loads(_formats_sent().read_text())
     except (OSError, ValueError):
         state = {}
     sent = state.setdefault(cfg["api"], {})   # per Worker, as the music library
     out, before, settle = [], json.dumps(sent, sort_keys=True), 0 if only else SETTLE
-    for client in clients:
-        posts = C.client_dir(client) / "posts"
-        dirs = [posts / only] if only else sorted(posts.iterdir()) if posts.is_dir() else []
-        have = {f"{client}/{sd.name}/{r}": F.path(client, sd.name, r) for sd in dirs if sd.is_dir() for r in F.ready(client, sd.name)}
-        for key, p in have.items():
-            slot, ratio = key.split("/")[1:]
-            age = time.time() - p.stat().st_mtime
-            if age < settle or age > FORMAT_KEEP:
+    try:
+        for client in clients:
+            posts = C.client_dir(client) / "posts"
+            if not posts.is_dir():   # the folder is not there now (a disk not mounted): nothing is known gone
                 continue
-            sha = _sha(p)
-            if sent.get(key) in (sha, f"refused:{sha}"):
-                continue
-            try:
-                R.call("PUT", f"/api/media/{client}/{slot}/video-{ratio}", raw=p.read_bytes(), cfg=cfg,
-                       headers={"Content-Type": "video/mp4", "X-Sha256": sha}, timeout=600)
-            except R.RemoteError as e:   # 507: R2 is near its cap, the reels come first; next round
-                if e.status == 401 or (e.status >= 500 and e.status != 507):
-                    raise
-                if (client, slot, f"video-{ratio}", e.status) not in _warned:
-                    _warned.add((client, slot, f"video-{ratio}", e.status))
-                    say(f"{client}/{slot}: {F.LABEL[ratio]} not sent ({e})")
-                if e.status in (400, 404, 413):   # refused for what it is (no such post online, too big): not again until it changes
-                    sent[key] = f"refused:{sha}"
-                continue
-            sent[key] = sha
-            out.append(f"{client}/{slot} {F.LABEL[ratio]}")
-        for key in [k for k in sent if k.split("/")[0] == client and k not in have and (not only or k.split("/")[1] == only)]:
-            slot, ratio = key.split("/")[1:]
-            if not sent[key].startswith("refused:"):
+            dirs = [posts / only] if only else sorted(posts.iterdir())
+            have = {f"{client}/{sd.name}/{r}": F.path(client, sd.name, r) for sd in dirs if sd.is_dir() for r in F.ready(client, sd.name)}
+            for key, p in have.items():
+                slot, ratio = key.split("/")[1:]
+                age = time.time() - p.stat().st_mtime
+                if age < settle or age > FORMAT_KEEP:
+                    continue
+                sha = _sha(p)
+                if sent.get(key) in (sha, f"refused:{sha}"):
+                    continue
                 try:
-                    R.call("DELETE", f"/api/media/{client}/{slot}/video-{ratio}", cfg=cfg)
-                except R.RemoteError as e:
-                    if e.status == 401 or e.status >= 500:
+                    R.call("PUT", f"/api/media/{client}/{slot}/video-{ratio}", raw=p.read_bytes(), cfg=cfg,
+                           headers={"Content-Type": "video/mp4", "X-Sha256": sha}, timeout=600)
+                except R.RemoteError as e:   # 507: R2 is near its cap, the reels come first; next round
+                    if e.status == 401 or (e.status >= 500 and e.status != 507):
                         raise
-                    if e.status != 404:   # 404: the post is gone online, and its formats with it
-                        say(f"{client}/{slot}: {F.LABEL[ratio]} not taken down ({e})")
-                        continue
-                out.append(f"{client}/{slot} {F.LABEL[ratio]} taken down")
-            del sent[key]
-    if json.dumps(sent, sort_keys=True) != before:
-        _formats_sent().parent.mkdir(parents=True, exist_ok=True)
-        _formats_sent().write_text(json.dumps(state, indent=1))
+                    if (client, slot, f"video-{ratio}", e.status) not in _warned:
+                        _warned.add((client, slot, f"video-{ratio}", e.status))
+                        say(f"{client}/{slot}: {F.LABEL[ratio]} not sent ({e})")
+                    if e.status in (400, 404, 413):   # refused for what it is (no such post online, too big): not again until it changes
+                        sent[key] = f"refused:{sha}"
+                    continue
+                sent[key] = sha
+                out.append(f"{client}/{slot} {F.LABEL[ratio]}")
+            for key in [k for k in sent if k.split("/")[0] == client and k not in have and (not only or k.split("/")[1] == only)]:
+                slot, ratio = key.split("/")[1:]
+                if not sent[key].startswith("refused:"):
+                    try:
+                        R.call("DELETE", f"/api/media/{client}/{slot}/video-{ratio}", cfg=cfg)
+                    except R.RemoteError as e:
+                        if e.status == 401 or e.status >= 500:
+                            raise
+                        if e.status != 404:   # 404: the post is gone online, and its formats with it
+                            say(f"{client}/{slot}: {F.LABEL[ratio]} not taken down ({e})")
+                            continue
+                    say(f"{client}/{slot} {F.LABEL[ratio]}: taken down (not of the current cut)")
+                del sent[key]
+    finally:   # what went before an error is remembered: a 40 MB file is not sent twice
+        if json.dumps(sent, sort_keys=True) != before:
+            _formats_sent().parent.mkdir(parents=True, exist_ok=True)
+            _formats_sent().write_text(json.dumps(state, indent=1))
     return out
 
 

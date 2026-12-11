@@ -629,7 +629,7 @@ def test_sync_formats_sends_each_format_of_the_current_cut_once_and_takes_a_stal
     # the reel is cut again: the format is of an older cut now, so it comes down
     (sd / "video.mp4").write_bytes(b"reel v2")
     f = fake(monkeypatch, (200, {"ok": True}))
-    assert W.sync_formats(["rosa"], CFG) == ["rosa/s 16:9 taken down"]
+    assert W.sync_formats(["rosa"], CFG) == []
     assert f.calls[0][:2] == ("DELETE", "http://w/api/media/rosa/s/video-16x9")
     assert W.sync_formats(["rosa"], CFG) == [] and len(f.calls) == 1
     # made again from the new cut, but still being written: next round. `only` (its job just ended) sends it now
@@ -663,11 +663,23 @@ def test_sync_formats_keeps_an_old_file_here_and_a_refused_one_until_it_changes(
     assert W.sync_formats(["rosa"], CFG) == [] and f.calls == []
     (sd / "video-16x9.mp4").unlink()   # a refused one that is gone was never up: nothing to take down
     assert W.sync_formats(["rosa"], CFG) == [] and f.calls == []
-    with pytest.raises(R.RemoteError):   # a refused sign-in is the loop's to hear
-        (sd / "video-16x9.mp4").write_bytes(b"wide v2")
-        os.utime(sd / "video-16x9.mp4", (recent, recent))
-        fake(monkeypatch, (401, {"error": "session"}))
+    # a refused sign-in is the loop's to hear, and what went up before it is remembered
+    (sd / "video-16x9.mp4").write_bytes(b"wide v2")
+    os.utime(sd / "video-16x9.mp4", (recent, recent))
+    s2 = env / "clients" / "rosa" / "posts" / "t"
+    s2.mkdir()
+    for name, at in (("video.mp4", recent - 60), ("video-1x1.mp4", recent)):
+        (s2 / name).write_bytes(b"x")
+        os.utime(s2 / name, (at, at))
+    f = fake(monkeypatch, (200, {"key": "k"}), (401, {"error": "session"}))
+    with pytest.raises(R.RemoteError):
         W.sync_formats(["rosa"], CFG)
+    f = fake(monkeypatch, (200, {"key": "k"}))
+    assert W.sync_formats(["rosa"], CFG) == ["rosa/t 1:1"] and len(f.calls) == 1   # s went up before the 401: not again
+    # the posts folder not there (a disk not mounted): nothing is taken down
+    (env / "clients" / "rosa" / "posts").rename(env / "clients" / "rosa" / "posts.away")
+    f = fake(monkeypatch)
+    assert W.sync_formats(["rosa"], CFG) == [] and f.calls == []
 
 
 def test_a_formats_job_sends_its_formats_before_it_reports_done(env, monkeypatch):
