@@ -127,6 +127,20 @@ def test_the_footage_credit_is_a_line_of_the_post_text_right_above_the_dots(clie
     assert (sd / "caption.txt").read_text() == GOOD
 
 
+def test_a_clip_from_the_footage_tools_ledger_is_pixabay_footage_when_the_film_plays_it(client, tmp_path):
+    # W51-04: the ledger is {file: id} and names no library, the film's source names none either
+    sd = _film(tmp_path / "demo", "w4", '<video id="v" src="coast.mp4" muted></video>')
+    (sd / "film" / "pixabay.json").write_text(json.dumps({"coast.mp4": 207527}))
+    assert K.footage_sources("demo", "w4") == ["Pixabay"]
+    assert K.credit_slot("demo", "w4") is True and "\n\nFootage: Pixabay\n.\n.\n.\n" in (sd / "caption.txt").read_text()
+    # a clip that was fetched and is not in the film earns no credit; a broken ledger is no ledger
+    sd = _film(tmp_path / "demo", "w5", "<h1>Only the app.</h1>")
+    (sd / "film" / "pixabay.json").write_text(json.dumps({"coast.mp4": 207527}))
+    assert K.footage_sources("demo", "w5") == []
+    (sd / "film" / "pixabay.json").write_text("{")
+    assert K.footage_sources("demo", "w5") == []
+
+
 def test_a_film_without_stock_footage_gets_no_credit_and_an_unwritten_caption_is_left_alone(client, tmp_path):
     sd = _film(tmp_path / "demo", "w2", "<h1>Only the app.</h1>")
     assert K.footage_sources("demo", "w2") == []

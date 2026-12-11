@@ -128,7 +128,9 @@ def lint(text: str) -> list[str]:
 
 def footage_sources(client: str, slot: str) -> list[str]:
     """The stock libraries the slot's film takes footage from, read from what the film maker leaves:
-    the film's source (its header names the footage), SOURCES.md and pixabay.json in the film's folder."""
+    the film's source (its header names the footage), SOURCES.md, and pixabay.json in the film's folder:
+    tools/footage.py's ledger of the clips it fetched, {file: Pixabay id}, which names no library (W51-04
+    played a Pixabay clip and got no credit). A ledger clip the film's source plays is Pixabay footage."""
     sd = C.client_dir(client) / "posts" / slot
     try:
         film = json.loads((sd / "meta.json").read_text()).get("film") or {}
@@ -136,8 +138,14 @@ def footage_sources(client: str, slot: str) -> list[str]:
         film = {}
     files = [ROOT / film["source"]] if film.get("source") else []
     fdir = ROOT / film["dir"] if film.get("dir") else sd / "film"
-    files += [fdir / "SOURCES.md", fdir / "pixabay.json"]
+    files += [fdir / "SOURCES.md"]
     text = "\n".join(f.read_text(errors="ignore") for f in files if f.is_file())
+    try:
+        ledger = json.loads((fdir / "pixabay.json").read_text())
+    except (OSError, ValueError):
+        ledger = {}
+    if isinstance(ledger, dict) and any(str(clip) in text for clip in ledger):
+        text += "\nPixabay"
     return [name for name in STOCK if re.search(rf"\b{name}\b", text, re.I)]
 
 
