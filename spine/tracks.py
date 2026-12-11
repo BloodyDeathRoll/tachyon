@@ -25,6 +25,7 @@ from pathlib import Path
 import yaml
 
 from . import clients as C
+from . import remote as R
 
 ROOT = Path(__file__).resolve().parent.parent
 MUSIC_LUFS = -14.0     # music alone (Instagram normalises to about -14)
@@ -107,12 +108,18 @@ def _ig_parse(rows: list[dict]) -> list[dict]:
 
 
 def _ig_fetch(client: str, query: str | None, graph=None) -> list[dict]:
-    from .publisher.graph import Graph
-    g = graph or Graph(C.token(client))
-    params = {"audio_type": "music", "user_id": C.load_grants(client)["ig_user_id"]}
-    if query:
-        params["search_query"] = query
-    res = g.get("ig_audio", **params)
+    if graph is None and R.config():
+        # online: the Worker asks Instagram with the client's connection (deploy/worker/src/audio.ts).
+        # This PC's own token is not used: it was refused on 2026-12-11 and W51 lost its music.
+        from urllib.parse import quote
+        res = R.call("GET", f"/api/ig/{client}/audio" + (f"?q={quote(query)}" if query else ""))
+    else:
+        from .publisher.graph import Graph
+        g = graph or Graph(C.token(client))
+        params = {"audio_type": "music", "user_id": C.load_grants(client)["ig_user_id"]}
+        if query:
+            params["search_query"] = query
+        res = g.get("ig_audio", **params)
     rows = (res.get("audio") or res.get("data")) if isinstance(res, dict) else res   # API returns {"audio": [...]}
     return _ig_parse(rows or [])
 

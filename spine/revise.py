@@ -34,11 +34,14 @@ REMOTION = ROOT / "engines" / "remotion"
 EDIT_TIMEOUT = 25 * 60
 RENDER_TIMEOUT_MS = 180_000   # delayRender limit; large stock clips took > 28 s to fetch
 SAT_PY = Path.home() / ".cache" / "tachyon-sat" / "venv" / "bin" / "python"   # rasterio, for tools/spotfilm/sat.py
-ALLOWED = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*)"
+# the app's spot list and the country view of a map film: without them a film writer stopped to ask for
+# a command nobody could approve, and a weekly run wrote 9 of 14 films not at all (W51, 2026-12-11)
+LOOKUPS = "Bash(.venv/bin/python tools/spots.py:*) Bash(.venv/bin/python tools/spotfilm/country.py:*)"
+ALLOWED = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}"
 # engine "html" (Claude's own HTML film, spine/render.py): Playwright lives in the venv, not in the cron/dashboard python
 VENV_PY = str(ROOT / ".venv" / "bin" / "python") if (ROOT / ".venv" / "bin" / "python").exists() else sys.executable
 ALLOWED_HTML = ("Read Edit Write Glob Grep Bash(cp:*) Bash(mkdir:*) Bash(ls:*) Bash(.venv/bin/python -m spine.render:*) "
-                f"Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*)")
+                f"Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}")
 
 
 def tools(allowed: str) -> list[str]:
@@ -68,7 +71,22 @@ engines/remotion/public/captures (dark) or captures-light (light), take it from 
 `.venv/bin/python -m spine.capture {client} --shot <name> <path> [--theme light] [--at <lat>,<lon>] --out engines/remotion/public/captures`
 (`--out .../captures-light` for light). <path> is the app route (/charts, /map, /spot/<id>, ...);
 --at sets the phone's location, and Charts and Map open on it (e.g. --at 25,-80 for the Americas).
-Read the new PNG before you use it."""
+Read the new PNG before you use it.{lookup_hint(client)}"""
+
+
+def lookup_hint(client: str) -> str:
+    """What a film writer needs and has no other way to get: the app's spots and the wide map.
+    Each was a film not written in W51 (2026-12-11)."""
+    return f"""
+Spots: only a spot that has a page in the app. Look it up before you use it:
+`.venv/bin/python tools/spots.py {client} find <name, town or country>` (or `near <lat> <lon> [km]`) lists
+each spot's id, place, lat,lon, today's rating and page (/spot/<id>). A town is not a spot: take one of
+its listed breaks and name it as the app does, with its country. A spot the list lacks has no page: use
+the nearest listed spot that fits the brief and name that one.
+Maps: the country or continent view is `.venv/bin/python tools/spotfilm/country.py <lat> <lon> <width_km> <out_prefix> [px]`
+(NASA Blue Marble, writes <out_prefix>.jpg). The close view is
+`{SAT_PY} tools/spotfilm/sat.py <lat> <lon> <width_km> <out_prefix> [px]`, a real satellite pass: keep it to
+100 km wide or less (a 140 km pass timed out) and use country.py for anything wider."""
 
 
 def now() -> str:

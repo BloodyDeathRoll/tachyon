@@ -147,3 +147,22 @@ def test_a_known_song_comes_from_the_newest_list(client):
         "_error": "x",
     }))
     assert T._ig_known("demo")["ig:555"]["preview"] == "https://cdn/fresh.m4a"
+
+
+def test_online_the_songs_come_through_the_worker_not_this_pcs_token(client, monkeypatch):
+    """W51 (2026-12-11): the PC's own Instagram token was refused, every list went stale and no song
+    could be downloaded. Online, the Worker asks with the client's connection."""
+    from spine import remote as R
+    monkeypatch.setenv("TACHYON_API", "https://w.example")
+    monkeypatch.setattr(C, "token", lambda name: pytest.fail("the PC's token is not used online"))
+    asked = []
+    monkeypatch.setattr(R, "call", lambda method, path, **k: asked.append((method, path)) or {"audio": [ROW]})
+    assert [t["id"] for t in T.ig_tracks("demo", "surf rock & roll")] == ["ig:987"]
+    assert [t["preview"] for t in T.ig_tracks("demo")] == ["https://cdn/x.mp3"]
+    assert asked == [("GET", "/api/ig/demo/audio?q=surf%20rock%20%26%20roll"), ("GET", "/api/ig/demo/audio")]
+    # the Worker's refusal is the picker's reason, and the list fails soft
+    def refused(method, path, **k):
+        raise R.RemoteError(502, "instagram", "Graph 190/None: refused")
+    monkeypatch.setattr(R, "call", refused)
+    assert T.ig_tracks("demo", "funk") == []
+    assert T.last_error("demo") == "502 instagram: Graph 190/None: refused"
