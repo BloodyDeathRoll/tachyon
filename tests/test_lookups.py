@@ -200,6 +200,65 @@ def test_country_view_refuses_an_error_page_and_bad_numbers(country, tmp_path):
             country.fetch(bad[0], bad[1], bad[2], tmp_path / "c", bad[3], opener=lambda req, timeout: pytest.fail("not asked"))
 
 
+
+
+@pytest.fixture
+def sat(country):   # country.py puts tools/spotfilm on the path and imports sat
+    import sat
+    return sat
+
+
+def test_sat_reads_the_files_own_smaller_copy_when_the_picture_is_coarse(sat):
+    ten = [2, 4, 8, 16]                                    # a 10 m band's overviews: 20, 40, 80, 160 m
+    assert sat.overview_level(10, ten, 42.9) == 1          # a 60 km picture 1400 px wide: the 40 m copy, not the full file
+    assert sat.overview_level(10, ten, 66.7) == 1
+    assert sat.overview_level(10, ten, 390) == 3           # the copy the passes are compared on
+    assert sat.overview_level(10, ten, 20) == 0
+    assert sat.overview_level(10, ten, 10) is None         # a 24 km picture 2400 px wide needs the full size
+    assert sat.overview_level(10, [], 500) is None
+
+
+def test_sat_has_two_hosts_and_takes_esas_offset_off_the_raw_one(sat):
+    pc, aws = sat.SOURCES
+    assert (pc["name"], pc["nir"], pc["raw"]) == ("planetary-computer", "B08", True) and pc["token"]
+    assert (aws["name"], aws["nir"], aws["raw"], aws["token"]) == ("earth-search", "nir", False, None)
+    new, old = {"properties": {"s2:processing_baseline": "05.12"}}, {"properties": {"s2:processing_baseline": "03.01"}}
+    assert sat.boa_offset(pc, new) == 1000 and sat.boa_offset(pc, old) == 0
+    assert sat.boa_offset(aws, new) == 0                   # Earth Search took it out already
+    assert "GDAL_HTTP_LOW_SPEED_LIMIT" in sat.GDAL and "GDAL_HTTP_LOW_SPEED_TIME" in sat.GDAL   # a crawling host is given up
+
+
+def test_sat_passes_group_a_days_tiles_whatever_the_host_calls_the_satellite(sat):
+    def item(i, day, platform, cloud):
+        return {"id": i, "properties": {"datetime": f"{day}T01:46:51Z", "platform": platform, "eo:cloud_cover": cloud}}
+    asked = []
+
+    def opener(req, timeout):
+        asked.append((req.full_url, json.loads(req.data)))
+        return Reply(json.dumps({"features": [item("a", "2026-05-17", "Sentinel-2C", 9), item("b", "2026-03-01", "sentinel-2b", 4),
+                                              item("c", "2026-05-17", "sentinel-2c", 11)]}).encode())
+    ps = sat.passes(35.55, 134.25, 60, stac="https://host.test/search", opener=opener)
+    assert [[f["id"] for f in fs] for fs in ps] == [["b"], ["a", "c"]]   # least cloudy first; one pass per day and satellite
+    url, body = asked[0]
+    assert url == "https://host.test/search" and body["collections"] == ["sentinel-2-l2a"] and body["query"] == {"eo:cloud_cover": {"lt": 30}}
+
+
+def test_sat_asks_the_next_host_when_one_fails_and_says_so_when_none_gives(sat, monkeypatch, tmp_path, capsys):
+    tried = []
+
+    def fetch_from(source, lat, lon, width_km, out, px):
+        tried.append(source["name"])
+        if source["name"] == "planetary-computer":
+            raise OSError("Read failed")
+        return {"source": source["name"]}
+    monkeypatch.setattr(sat, "fetch_from", fetch_from)
+    assert sat.fetch(35.55, 134.25, 60, tmp_path / "t", 1400) == {"source": "earth-search"}
+    assert tried == ["planetary-computer", "earth-search"] and "sat: planetary-computer: Read failed" in capsys.readouterr().err
+    monkeypatch.setattr(sat, "fetch_from", lambda source, *a: (_ for _ in ()).throw(OSError(f"down {source['name']}")))
+    with pytest.raises(RuntimeError, match="no host gave the picture; planetary-computer: down planetary-computer; earth-search: down earth-search"):
+        sat.fetch(35.55, 134.25, 60, tmp_path / "t", 1400)
+
+
 @pytest.mark.parametrize("allowed", [R.ALLOWED, R.ALLOWED_HTML, W.ALLOWED_FILM])
 def test_every_film_writer_may_run_both_lookups(allowed):
     got = R.tools(allowed)
