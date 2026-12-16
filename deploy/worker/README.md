@@ -51,7 +51,12 @@ Everything else is `deploy/install-pc.ps1`, from the bundle the file fetched:
 - **The sign-in**: the file's code is redeemed for the PC's own token (`POST /pc/link/redeem`,
   the `k: "h"` token of "A PC as a host"). A file works once, within an hour of its download:
   opened later, it opens `/pc/link`, where the signed-in user downloads a new one. No page
-  approves a code a link brings, so a link sent to a member cannot connect another PC.
+  approves a code a link brings, so a link sent to a member cannot connect another PC. The
+  file itself is the sign-in for that hour: whoever opens it connects their PC to the account
+  of the member who downloaded it, so it is not passed on.
+- **What it downloads**: Python, Node.js, FFmpeg, Git and Claude Code come from their makers'
+  own addresses over TLS, with no pinned checksum (as `deploy/setup-pc.sh` and the makers' own
+  installers do). The bundle is checked against the sha256 its admin's upload named.
 - **The keys**: `GEMINI_API_KEY` and `PIXABAY_KEY` are the operator's, held as Worker secrets
   and handed to the PC of a member or an admin (`GET /api/pc/state`), into `app\.env.local`.
 - **The clients**: every client the user is a member of gets its folder (`clients\<c>\assets`,

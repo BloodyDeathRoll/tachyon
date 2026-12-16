@@ -729,7 +729,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   }
   if (path === "/pc/setup.cmd" && req.method === "GET") return setupFile(env, user, url.origin, now);
   if (path === "/api/pc/state" && req.method === "GET") return pcState(env, user);
-  if (path === "/api/pc/bundle" && req.method === "GET") return pcBundle(env);
+  if (path === "/api/pc/bundle" && req.method === "GET") return pcBundle(env, user);
   if (path === "/api/admin/pc/bundle" && req.method === "PUT") {
     if (!user.admin) throw new HttpError(403, "admin");
     return putBundle(req, env);

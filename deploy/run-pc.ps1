@@ -2,7 +2,8 @@
 # (deploy\install-pc.ps1 registers it). It never ends:
 #
 #   python -m spine.pc update     a newer bundle from the Worker, if there is one (spine/pc.py);
-#                                 when what the setup installs changed, deploy\setup-pc.ps1 again
+#                                 when what the setup installs changed it leaves setup.pending, and
+#                                 deploy\setup-pc.ps1 runs again until it ends well: no job before
 #   python -m spine.worker run    the jobs, as this Windows user, under their Claude login; it stops
 #                                 between two jobs when a newer bundle waits (exit 4), and round again
 #
@@ -25,6 +26,7 @@ $Py = Join-Path $TachyonApp ".venv\Scripts\python.exe"
 $Logs = Join-Path $HOME ".tachyon\logs"
 New-Item -ItemType Directory -Force $Logs | Out-Null
 $Log = Join-Path $Logs "launcher.log"
+$Pending = Join-Path $TachyonApp "setup.pending"   # spine/pc.py update leaves it: the setup has to run through again
 function Note($m) { Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format s), $m) -Encoding UTF8 }
 
 # one child, in this console, its output in a file of its own; its exit code
@@ -40,9 +42,15 @@ while ($true) {
   $u = Run "update" $Py @("-X", "utf8", "-m", "spine.pc", "update")
   if ($u -eq 10 -or $u -eq 11) { Note "a newer bundle installed (exit $u)" }
   elseif ($u -ne 0) { Note "no update this time (exit $u, see update-err.log)" }
-  if ($u -eq 11) {
+  if (Test-Path $Pending) {
     $s = Run "setup" "powershell.exe" @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$(Join-Path $PSScriptRoot 'setup-pc.ps1')`"", "-SkipTask", "-SkipKeys")
-    Note "what the bundle installs changed: setup-pc.ps1 again (exit $s)"
+    if ($s -eq 0) { Remove-Item $Pending -Force; Note "what the bundle installs changed: setup-pc.ps1 again (done)" }
+    else {
+      # new code on the old installs is not run: the mark stays, and the setup is tried again
+      Note "what the bundle installs changed: setup-pc.ps1 failed (exit $s, see setup-err.log); no job is taken, again in 5 minutes"
+      Start-Sleep -Seconds 300
+      continue
+    }
   }
   $code = Run "worker" $Py @("-X", "utf8", "-m", "spine.worker", "run")
   Note "the job loop ended (exit $code)"

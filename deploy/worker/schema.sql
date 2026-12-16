@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS hosts (             -- a PC running spine/worker.py
   caps      TEXT NOT NULL DEFAULT '[]',        -- json: render, voice, claude
   last_seen INTEGER NOT NULL                   -- written at most every 5 min
 );
-CREATE TABLE IF NOT EXISTS pc_links (          -- a PC being connected (src/pc.ts): a one-time code a signed-in user approved
+CREATE TABLE IF NOT EXISTS pc_links (          -- a PC being connected (src/pc.ts): the one-time code in a setup file its user downloaded
   code       TEXT PRIMARY KEY,                 -- sha256 of the code, hex: the code itself is in the setup file or on the PC only
   user       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL,                 -- unix ms

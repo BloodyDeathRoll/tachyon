@@ -3,7 +3,8 @@ the Worker hands out, not a git checkout, and nobody types anything on it.
 
     python -m spine.pc sync      # the keys into .env.local, a folder for each of the user's clients
     python -m spine.pc update    # a newer bundle, if the Worker has one: 0 none, 10 updated,
-                                 # 11 updated and what it installs changed (run the setup again)
+                                 # 11 updated and what it installs changed: setup.pending is left
+                                 # at the root until the setup has run again and ended well
     python -m spine.pc status    # this bundle's version, and the Worker's
 
 The mark of such a PC is bundle.json at the root ({"version", "files", "deps"}, written by
@@ -33,6 +34,7 @@ from . import remote as R
 
 ROOT = Path(__file__).resolve().parent.parent
 MARK = ROOT / "bundle.json"
+PENDING = "setup.pending"   # at the root: what the bundle installs changed and the setup has not run through since (deploy/run-pc.ps1)
 UPDATE = 4          # spine.worker's exit code: a newer bundle waits
 UPDATED, DEPS = 10, 11   # `update`'s exit codes
 KEYS = ("GEMINI_API_KEY", "PIXABAY_KEY")   # the only names taken from the Worker into .env.local
@@ -65,7 +67,7 @@ def keep_keys(keys: dict, path: Path | None = None) -> list[str]:
     """The Worker's keys into .env.local: a line per name, every other line left as it is. The
     names that changed."""
     path = path or env_file()
-    want = {k: str(v).strip() for k, v in keys.items() if k in KEYS and v and "\n" not in str(v)}
+    want = {k: str(v).strip() for k, v in keys.items() if k in KEYS and v and "\n" not in str(v) and "\r" not in str(v)}
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -155,10 +157,17 @@ def update(cfg: dict | None = None) -> int:
         return 0
     data = R.call("GET", "/api/pc/bundle", cfg=cfg, timeout=600, parse=False)
     if hashlib.sha256(data).hexdigest() != st["bundle"].get("sha"):
-        raise RuntimeError("the bundle is not the file its sha names: not installed")
+        # damaged on the way, or a newer bundle was put between the two requests: the next round asks again
+        raise RuntimeError("the bundle is not the file its sha names: not installed (a newer one may just have been put; the next round fetches it)")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        deps = json.loads(z.read("bundle.json")).get("deps")
+    if deps != before.get("deps"):
+        # said before the new bundle.json is written: a setup that fails, or a PC switched off
+        # here, leaves the mark, and the launcher runs the setup until it ends well
+        (ROOT / PENDING).write_text(f"{before.get('deps')} -> {deps}\n", encoding="utf-8")
     new = unpack(data)
     print(f"bundle {before.get('version') or '(none)'} -> {new.get('version')}", flush=True)
-    return DEPS if new.get("deps") != before.get("deps") else UPDATED
+    return DEPS if deps != before.get("deps") else UPDATED
 
 
 def main(argv: list[str]) -> int:

@@ -1,5 +1,5 @@
 // A member's Windows PC, connected with one file (src/pc.ts, src/pages/pc.ts): the setup file
-// and its one-time code, the code approved in the browser when the file's ran out, what the PC
+// and its one-time code, the page that hands out a new file when that code ran out, what the PC
 // is handed (its token, its clients, the keys, the bundle) and the Account page's list.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -65,7 +65,7 @@ test("Connect this PC: the file carries the Worker's address and a code that is 
   assert.equal((await mf.dispatchFetch("http://t/account", { headers: { Cookie: `s=${got.json.token}` }, redirect: "manual" })).status, 302);
 });
 
-test("a code nobody approved, a malformed one and one that ran out give no token", async () => {
+test("a code no file carries, a malformed one and one that ran out give no token", async () => {
   assert.equal((await call("POST", "/pc/link/redeem", { body: { code: "0".repeat(32) } })).status, 404);
   assert.equal((await call("POST", "/pc/link/redeem", { body: { code: "nope" } })).status, 400);
   assert.equal((await call("POST", "/pc/link/redeem", { body: {} })).status, 400);
@@ -167,4 +167,17 @@ test("the Account page: Connect this PC, the old token link for a Linux PC, and 
   // another user's PCs are not this one's
   assert.match((await call("GET", "/account/pcs", { as: 2 })).text, /No PC connected yet\./);
   assert.match((await call("GET", "/account", { as: 1 })).text, /<b>WORK-PC<\/b>/);
+});
+
+test("the code is a member's or an admin's to fetch; a code that did its job goes with the next file", async () => {
+  // bob can sign in but works for no client: the private code is not his to download
+  assert.equal((await call("GET", "/api/pc/bundle", { token: await session(2) })).status, 403);
+  assert.equal((await call("GET", "/api/pc/bundle", { token: await session(1) })).status, 200);
+  assert.equal((await call("GET", "/api/pc/bundle", { token: await session(3) })).status, 200);
+  const code = codeOf((await call("GET", "/pc/setup.cmd", { as: 1 })).text);
+  assert.equal((await call("POST", "/pc/link/redeem", { body: { code } })).status, 200);
+  assert.ok(await env.DB.prepare("SELECT 1 FROM pc_links WHERE code = ? AND used_at IS NOT NULL").bind(sha(code)).first());
+  await call("GET", "/pc/setup.cmd", { as: 1 });
+  assert.equal(await env.DB.prepare("SELECT 1 FROM pc_links WHERE code = ?").bind(sha(code)).first(), null);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM pc_links WHERE used_at IS NOT NULL").first()).n, 0);
 });

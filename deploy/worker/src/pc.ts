@@ -8,14 +8,17 @@
 //                                (k "h", as POST /api/hosts/token mints it); 404 until approved
 //   GET  /pc/link                signed in: a setup file whose code ran out or was used opens
 //                                this page, which hands out a new file (src/pages/pc.ts)
-//   GET  /api/pc/state           the PC asks at every start and every hour -> {bundle, clients, keys}
-//   GET  /api/pc/bundle          the PC-side code as a zip (the repository is private)
+//   GET  /api/pc/state           the PC asks at every start and every hour
+//                                -> {bundle, clients, keys}
+//   GET  /api/pc/bundle          the PC-side code as a zip (the repository is private): for a
+//                                member or an admin
 //   PUT  /api/admin/pc/bundle    an admin: a new bundle (deploy/bundle-pc.py), X-Version, X-Sha256
 //
 // A code is 128 random bits, kept as its sha256 (pc_links), good once and for an hour, and bound
 // to the user who downloaded its file. Only that download makes a code: no page approves a code
-// a link brings, so a link sent to a member cannot connect somebody else's PC to their account. The keys a PC needs for the voice-over and the footage are
-// the operator's, held as Worker secrets and handed to a member's PC: nobody types a key.
+// a link brings, so a link sent to a member cannot connect somebody else's PC to their account.
+// The keys a PC needs for the voice-over and the footage are the operator's, held as Worker
+// secrets and handed to a member's PC: nobody types a key.
 
 import { HttpError, json } from "./http.ts";
 import type { UserRow } from "./members.ts";
@@ -44,11 +47,11 @@ async function sha(text: string): Promise<string> {
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** A code for `user`, good until now + ttl. Codes that ran out go with every new one. */
+/** A code for `user`, good until now + ttl. Codes that ran out or were used go with every new one. */
 async function approve(env: { DB: D1Database }, user: UserRow, code: string, ttl: number, now: number): Promise<void> {
   if (!CODE.test(code)) throw new HttpError(400, "code");
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM pc_links WHERE expires_at < ?").bind(now),
+    env.DB.prepare("DELETE FROM pc_links WHERE expires_at < ? OR used_at IS NOT NULL").bind(now), // ran out, or done its one job
     env.DB.prepare("INSERT INTO pc_links (code, user, expires_at) VALUES (?, ?, ?) ON CONFLICT(code) DO NOTHING").bind(await sha(code), user.id, now + ttl),
   ]);
 }
@@ -132,7 +135,19 @@ function Hex($n) {
   -join ($b | ForEach-Object { $_.ToString("x2") })
 }
 function Redeem($code) {
-  try { return (Call "POST" "/pc/link/redeem" $null @{ code = $code }).token } catch { return $null }
+  # null: the code is not good (any more). Anything else is not the code's fault: no network, the Worker down
+  try { return (Call "POST" "/pc/link/redeem" $null @{ code = $code }).token }
+  catch {
+    $r = $_.Exception.Response
+    if ($r -and [int]$r.StatusCode -eq 404) { return $null }
+    throw "Tachyon could not be reached. Check the internet connection, then open the setup file again. ($($_.Exception.Message))"
+  }
+}
+function NewHostId() {
+  $n = ($env:COMPUTERNAME -replace "[^A-Za-z0-9_-]+", "-").Trim("-")
+  if (-not $n) { $n = "pc" }
+  if ($n.Length -gt 50) { $n = $n.Substring(0, 50) }
+  return "$n-" + (Hex 3)
 }
 try {
   if (-not $Api) { throw "This file has no Tachyon address in it. Download it again from your Account page." }
@@ -140,15 +155,19 @@ try {
   Status "working" "Connecting this PC to Tachyon"
   $CfgDir = Join-Path $HOME ".tachyon"
   $CfgFile = Join-Path $CfgDir "worker.json"
-  $Token = $null; $HostId = $null
+  $Token = $null; $HostId = $null; $Saved = $null
   if (Test-Path $CfgFile) {
-    # set up before: the PC's token still counts, so the file's code is not needed
     try {
       $old = Get-Content -Raw $CfgFile | ConvertFrom-Json
-      if ($old.api -eq $Api -and $old.token) { Call "GET" "/api/pc/state" $old.token $null | Out-Null; $Token = $old.token; $HostId = $old.host }
-    } catch { Note "the saved sign-in is not good any more: $_" }
+      if ($old.api -eq $Api -and $old.token) { $Saved = $old; $HostId = $old.host }
+    } catch { Note "the saved sign-in cannot be read: $_" }
   }
-  if (-not $Token -and $env:TACHYON_SETUP_CODE) { $Token = Redeem $env:TACHYON_SETUP_CODE }
+  # the file's code first: the file is its downloader's, whoever connected this PC before
+  if ($env:TACHYON_SETUP_CODE) { $Token = Redeem $env:TACHYON_SETUP_CODE }
+  if (-not $Token -and $Saved) {
+    # the code was used (this file, opened again): the PC's own sign-in still counts
+    try { Call "GET" "/api/pc/state" $Saved.token $null | Out-Null; $Token = $Saved.token } catch { Note "the saved sign-in is not good any more: $_" }
+  }
   if (-not $Token) {
     # the file's code ran out or was used (a file works once, within an hour of its download):
     # only a new file from the signed-in Account page connects this PC, never a code made here
@@ -156,16 +175,20 @@ try {
     if (-not $Quiet) { Start-Process "$Api/pc/link" }
     throw "This setup file can no longer be used: it works once, within an hour of its download. A new one is on the page that just opened in your browser. Download it and open it."
   }
-  if (-not $HostId) {
-    $n = ($env:COMPUTERNAME -replace "[^A-Za-z0-9_-]+", "-").Trim("-")
-    if (-not $n) { $n = "pc" }
-    if ($n.Length -gt 50) { $n = $n.Substring(0, 50) }
-    $HostId = "$n-" + (Hex 3)
-  }
+  if (-not $HostId) { $HostId = NewHostId }
   New-Item -ItemType Directory -Force $CfgDir | Out-Null
   [IO.File]::WriteAllText($CfgFile, (@{ api = $Api; token = $Token; host = $HostId } | ConvertTo-Json))
   # the Account page lists it from now on: "Setting up" until its job loop registers what it can do
-  try { Call "POST" "/api/hosts" $Token @{ id = $HostId; name = $env:COMPUTERNAME; clients = @(); caps = @() } | Out-Null } catch { Note "not listed yet: $_" }
+  try { Call "POST" "/api/hosts" $Token @{ id = $HostId; name = $env:COMPUTERNAME; clients = @(); caps = @() } | Out-Null }
+  catch {
+    $r = $_.Exception.Response
+    if ($r -and [int]$r.StatusCode -eq 409) {
+      # this PC's name on the list is another member's (they connected it before): a name of its own for this one
+      $HostId = NewHostId
+      [IO.File]::WriteAllText($CfgFile, (@{ api = $Api; token = $Token; host = $HostId } | ConvertTo-Json))
+      try { Call "POST" "/api/hosts" $Token @{ id = $HostId; name = $env:COMPUTERNAME; clients = @(); caps = @() } | Out-Null } catch { Note "not listed yet: $_" }
+    } else { Note "not listed yet: $_" }
+  }
   Note "signed in as host $HostId"
 
   Status "working" "Downloading Tachyon"
@@ -176,7 +199,11 @@ try {
   $sha = [Security.Cryptography.SHA256]::Create()
   $in = [IO.File]::OpenRead($Zip)
   try { $got = ([BitConverter]::ToString($sha.ComputeHash($in)) -replace "-", "").ToLower() } finally { $in.Dispose(); $sha.Dispose() }
-  if ($got -ne $state.bundle.sha) { throw "The download is damaged (its checksum does not match). Try again." }
+  if ($got -ne $state.bundle.sha) {
+    # a newer version may have been put between the two requests: ask once more what the newest is
+    $state = Call "GET" "/api/pc/state" $Token $null
+    if ($got -ne $state.bundle.sha) { throw "The download is damaged (its checksum does not match). Try again." }
+  }
   New-Item -ItemType Directory -Force $App | Out-Null
   & "$env:SystemRoot\System32\tar.exe" -xf $Zip -C $App
   if ($LASTEXITCODE -ne 0) { throw "Could not unpack Tachyon (tar exit $LASTEXITCODE)." }
@@ -213,8 +240,10 @@ export async function state(env: PcEnv, user: UserRow): Promise<Response> {
   });
 }
 
-/** GET /api/pc/bundle: the zip, for anyone signed in (a PC with its token). */
-export async function bundle(env: PcEnv): Promise<Response> {
+/** GET /api/pc/bundle: the zip, for a member's or an admin's PC. The code is private: somebody
+    who can sign in but works for no client has no use for it. */
+export async function bundle(env: PcEnv, user: UserRow): Promise<Response> {
+  if (!user.admin && !(await env.DB.prepare("SELECT 1 FROM memberships WHERE user = ? LIMIT 1").bind(user.id).first())) throw new HttpError(403, "member");
   const obj = await env.MEDIA.get(BUNDLE_KEY);
   if (!obj) throw new HttpError(404, "bundle");
   return new Response(obj.body, {

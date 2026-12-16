@@ -119,6 +119,20 @@ def test_update_says_when_what_the_setup_installs_changed(pc, monkeypatch):
     v2 = bundle("v2", {"spine/a.py": "a2"}, deps="d2")
     fake(monkeypatch, (200, {"bundle": {"version": "v2", "sha": hashlib.sha256(v2).hexdigest()}}), (200, v2))
     assert P.update(CFG) == P.DEPS
+    # the mark for the launcher: the setup runs again until it ends well (deploy/run-pc.ps1 removes it then)
+    assert (pc / P.PENDING).read_text(encoding="utf-8") == "d1 -> d2\n"
+
+
+def test_an_update_that_installs_the_same_leaves_no_mark(pc, monkeypatch):
+    v2 = bundle("v2", {"spine/a.py": "a2"})
+    fake(monkeypatch, (200, {"bundle": {"version": "v2", "sha": hashlib.sha256(v2).hexdigest()}}), (200, v2))
+    assert P.update(CFG) == P.UPDATED
+    assert not (pc / P.PENDING).exists()
+
+
+def test_a_key_with_a_line_break_of_either_kind_is_not_written(pc):
+    assert P.keep_keys({"GEMINI_API_KEY": "g\rX=1", "PIXABAY_KEY": "p\nY=2"}, pc / ".env.local") == []
+    assert not (pc / ".env.local").exists()
 
 
 def test_a_damaged_or_hostile_bundle_is_not_installed(pc, monkeypatch):
