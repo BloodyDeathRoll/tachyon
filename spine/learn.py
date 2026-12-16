@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 
 from . import clients as C
+from . import plat
 from . import remote as R
 from . import revise as RV
 
@@ -58,13 +59,13 @@ def fetch_sources(client: str, payload: dict, cfg: dict | None = None) -> list[s
             d.mkdir(parents=True, exist_ok=True)
             p = d / (str(s["n"]) + "-" + re.sub(r"[^\w.-]+", "_", str(s["file"]))[-100:])
             p.write_bytes(R.call("GET", f"/api/intake/{client}/{s['n']}", cfg=cfg, timeout=600, parse=False))
-            lines.append(f"- {s.get('type', 'Document')}: the file {p.relative_to(ROOT) if p.is_relative_to(ROOT) else p}")
+            lines.append(f"- {s.get('type', 'Document')}: the file {plat.sh(p.relative_to(ROOT) if p.is_relative_to(ROOT) else p)}")
     return lines
 
 
 def prompt(client: str, payload: dict, sources: list[str], handle: str | None) -> str:
     d = work_dir(client)
-    rel = d.relative_to(ROOT) if d.is_relative_to(ROOT) else d
+    rel = plat.sh(d.relative_to(ROOT) if d.is_relative_to(ROOT) else d)   # as a prompt writes a path, on Windows too
     answers = "\n".join(f"- {q} {a}" for q, a in (payload.get("answers") or {}).items())
     changes = str(payload.get("changes") or "").strip()
     again = f"""
@@ -104,7 +105,7 @@ soon as its part is done (the operator watches them appear):
 Rules for the six section files:
 - No heading: the text only. Short paragraphs; a list as lines that start with "- ".
 - Every fact carries a source number like [3]. End each file with its sources, one per line:
-  "[3] https://… · read {date.today().strftime('%-d %b %Y')}". Numbers run on from one file to the next.
+  "[3] https://… · read {date.today().strftime(plat.fmt('%-d %b %Y'))}". Numbers run on from one file to the next.
 - Anything you could not source is marked [assumed] and listed under Open questions.
 - Plain words, as you would tell the operator. One page in total across the six.
 
@@ -163,9 +164,20 @@ def assemble(client: str, name: str) -> tuple[str, str]:
 
 def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) -> None:
     """One `claude -p` run with its output in `log`; killed when `stop` is set or the time is up."""
-    with log.open("w") as out:
-        p = subprocess.Popen(["claude", "-p", text, "--allowedTools", *RV.tools(ALLOWED), "--permission-mode", "acceptEdits"],
-                             cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
+    with log.open("w", encoding="utf-8") as out:
+        cmd, kw = plat.call(["claude", "-p", text, "--allowedTools", *RV.tools(ALLOWED), "--permission-mode", "acceptEdits"])
+        # utf-8 said outright: a worker started without PYTHONUTF8=1 would send the prompt as cp1252
+        p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **({"stdin": subprocess.PIPE, "text": True, "encoding": "utf-8"} if kw else {}))
+        if kw:   # the prompt on stdin (spine/plat.py call)
+            try:   # claude may end before it reads the prompt: its exit code and its log say why, not the pipe
+                p.stdin.write(kw["input"])
+            except OSError:
+                pass
+            finally:
+                try:
+                    p.stdin.close()   # flushes what is left: the same pipe, the same answer
+                except OSError:
+                    pass
         end = time.monotonic() + timeout
         while p.poll() is None:
             if stop.is_set() or time.monotonic() > end:
@@ -174,7 +186,7 @@ def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) 
                 raise Stopped("stopped") if stop.is_set() else RuntimeError(f"claude ran past {timeout // 60} minutes")
             time.sleep(1)
     if p.returncode != 0:
-        raise RuntimeError(f"claude failed: {log.read_text(errors='replace').strip()[-400:]}")
+        raise RuntimeError(f"claude failed: {log.read_text(encoding='utf-8', errors='replace').strip()[-400:]}")
 
 
 def run(client: str, payload: dict, report, cfg: dict | None = None, *, runner=claude, watch: float = WATCH) -> dict:

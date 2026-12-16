@@ -85,10 +85,10 @@ def _check_slot(client: str, at: str) -> str:
 def _claim(client: str, at: str, title: str, engine: str) -> tuple[str, str]:
     """Check the slot and book it (folder + post row) in one step, under a lock, so two adds can
     never take the same slot or id."""
-    import fcntl
+    from . import plat
     d = C.client_dir(client)
-    with open(d / ".add.lock", "w") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+    with open(d / ".add.lock", "a") as lk:
+        plat.lock(lk)
         at = _check_slot(client, at)
         slot = new_slot(client, at)
         db = DB.for_client(d)

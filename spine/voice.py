@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 from . import clients as C
+from . import plat
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,7 +45,7 @@ Every word crisp and clear. The name "Rosa" is said ROH-zah: a long O as in "ros
 
 #### TRANSCRIPT
 """
-DIA_PY = Path.home() / ".cache" / "tachyon-tts" / "venv" / "bin" / "python"   # Python 3.12 + torch + dia
+DIA_PY = plat.venv_python(Path.home() / ".cache" / "tachyon-tts" / "venv")   # Python 3.12 + torch + dia
 DEFAULT_VOICE = ROSTER[0]
 SPEED = 1.08
 START = 0.5          # seconds into the video the voice starts
@@ -155,7 +156,7 @@ def _gemini(model: str, name: str, text: str, out: Path) -> None:
     with urllib.request.urlopen(req, timeout=180) as r:
         pcm = _pcm_only(base64.b64decode(json.load(r)["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]))
     raw = out.with_name(f".gemini-raw-{out.stem}.wav")
-    venv = ROOT / ".venv" / "bin" / "python"   # vo_clean needs numpy, which the repo venv has (not the Dia one)
+    venv = plat.venv_python(ROOT / ".venv")   # vo_clean needs numpy, which the repo venv has (not the Dia one)
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", str(raw)],
                        input=pcm, check=True)
