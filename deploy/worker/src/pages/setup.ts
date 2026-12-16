@@ -16,7 +16,7 @@
 import { HttpError } from "../http.ts";
 import { insertJob, type JobRow } from "../jobs.ts";
 import { roomFor } from "../quota.ts";
-import { esc, parseJson, path, redirect, shell, type Json, type Page } from "./shell.ts";
+import { esc, icon, parseJson, path, redirect, shell, type Json, type Page } from "./shell.ts";
 
 /** The stages of the study: key, name, what it is. spine/learn.py reports progress by key. */
 export const STAGES: [string, string, string][] = [
@@ -257,28 +257,212 @@ function learningPage(p: Page, i: Intake, job: JobRow | null): string {
 <div class=side><section class=card><h2>Live</h2><div class=log>${log}</div></section></div></div>`;
 }
 
-async function filePage(p: Page, i: Intake, view: string): Promise<string> {
+// ── the file, edited by the client ────────────────────────────────────────────
+
+const ANSWERS = "Answers from the operator";
+const CORRECTED = "Corrected by the client";
+const CORRECTED_NOTE = "The client read the summary of this file and corrected it. Where a section above disagrees with these points, these points win.";
+const DROPPED = "Removed or reworded by the client (do not use):";
+const OWN = "Added by the client"; // the edit form's spare section, for a fact that fits no other
+
+/** industry-short.md from its parts (parseShort's inverse). */
+export function writeShort(s: Short): string {
+  const tiles = s.tiles.filter((t) => t.points.length).map((t) => `## ${t.title}\n${t.points.map((x) => `- ${x}`).join("\n")}`);
+  const qs = s.questions.length ? [`## Open questions\n${s.questions.map((q) => `- ${q}`).join("\n")}`] : [];
+  return `${[s.line, ...tiles, ...qs].filter(Boolean).join("\n\n")}\n`;
+}
+
+interface Sec {
+  title: string;
+  body: string;
+}
+
+/** industry.md without the two sections this page writes (the client's corrections, the
+    answers): what was learned, byte for byte; and the points the client struck so far. */
+function learnedOf(text: string): { learned: string; corrected: boolean; dropped: string[] } {
+  const keep: string[] = [];
+  const dropped: string[] = [];
+  let corrected = false;
+  let skip = "";
+  let inDropped = false;
+  for (const raw of text.split("\n")) {
+    if (raw.startsWith("## ")) {
+      const t = raw.slice(3).trim();
+      skip = t === ANSWERS || t === CORRECTED ? t : "";
+      if (t === CORRECTED) corrected = true;
+      inDropped = false;
+    }
+    if (!skip) keep.push(raw);
+    else if (skip === CORRECTED) {
+      const l = raw.trim();
+      if (l === DROPPED) inDropped = true;
+      else if (inDropped && /^[-*] /.test(l)) dropped.push(l.slice(2).trim());
+    }
+  }
+  return { learned: keep.join("\n").trimEnd(), corrected, dropped };
+}
+
+/** The learned text in sections: what stands before the first `## `, then each section. */
+function sectionsOf(learned: string): { pre: string; secs: Sec[] } {
+  const parts = learned.split(/^## /m);
+  const pre = (parts.shift() ?? "").trimEnd();
+  return {
+    pre,
+    secs: parts.map((part) => {
+      const nl = part.indexOf("\n");
+      return { title: (nl < 0 ? part : part.slice(0, nl)).trim(), body: nl < 0 ? "" : part.slice(nl + 1).trim() };
+    }),
+  };
+}
+
+/** industry.md: the learned text, then the client's corrected summary (once they corrected
+    anything), then their answers: a weekly plan reads this file, so an edit has to be in it. */
+function joinLong(learned: string, s: Short, corrected: boolean, dropped: string[], answers: Record<string, string>): string {
+  const out = [learned.trimEnd()];
+  if (corrected) {
+    const tiles = s.tiles.map((t) => `${t.title}:\n${t.points.map((x) => `- ${x}`).join("\n")}`);
+    const gone = dropped.length ? [`${DROPPED}\n${dropped.map((x) => `- ${x}`).join("\n")}`] : [];
+    out.push([`## ${CORRECTED}`, CORRECTED_NOTE, `In one line: ${s.line}`, ...tiles, ...gone].join("\n\n"));
+  }
+  const given = Object.entries(answers).filter(([, a]) => a);
+  if (given.length) out.push(`## ${ANSWERS}\n\n${given.map(([q, a]) => `- ${q} ${a}`).join("\n")}`);
+  return `${out.filter(Boolean).join("\n\n")}\n`;
+}
+
+const oneLine = (v: unknown, max = 600): string => (typeof v === "string" ? v : "").replace(/\s+/g, " ").trim().replace(/^[#*\-\s]+/, "").slice(0, max).trim();
+const lines = (v: unknown, max: number): string => (typeof v === "string" ? v : "").replace(/\r\n?/g, "\n").trim().slice(0, max);
+
+/** What the file page's form holds, written to both files: the edited summary or the edited
+    sections (`edit` = short | long), the answers. True when anything changed. */
+async function applyFile(p: Page, form: FormData, i: Intake): Promise<boolean> {
+  const [long, short] = await Promise.all([fileText(p, LONG), fileText(p, SHORT)]);
+  if (!long) throw new HttpError(400, "file", "there is no industry file yet: learn again");
+  const s0 = parseShort(short?.text ?? "");
+  const s1: Short = { line: s0.line, tiles: s0.tiles.map((t) => ({ title: t.title, points: [...t.points] })), questions: [...s0.questions] };
+  const edit = text(form, "edit", 8);
+  if (edit === "short") {
+    s1.line = oneLine(form.get("line")) || s0.line;
+    s1.tiles = [];
+    for (let k = 0; k < Math.min(Number(text(form, "tiles", 3)) || 0, 40); k++) {
+      const title = oneLine(form.get(`t${k}`), 80);
+      const points = [...new Set(form.getAll(`p${k}`).map((x) => oneLine(x)).filter(Boolean))].slice(0, 40);
+      if (title && points.length) s1.tiles.push({ title, points });
+    }
+  }
+  // the answers: one given before may be changed or emptied (its question is open again), an open question answered
+  const before = JSON.stringify(i.answers);
+  const was = form.getAll("ea");
+  form.getAll("eq").forEach((q, n) => {
+    if (typeof q !== "string" || !(q in i.answers)) return;
+    const a = oneLine(was[n], 300);
+    if (a) i.answers[q] = a;
+    else {
+      delete i.answers[q];
+      if (!s1.questions.includes(q)) s1.questions.push(q);
+    }
+  });
+  s0.questions.forEach((q, n) => {
+    const a = oneLine(form.get(`a${n}`), 300);
+    if (a) i.answers[q] = a;
+  });
+  s1.questions = s1.questions.filter((q) => !i.answers[q]);
+  // the long file: its sections as edited, else as they are
+  const had = learnedOf(long.text);
+  let learned = had.learned;
+  if (edit === "long") {
+    const secs: Sec[] = [];
+    for (let k = 0; k < Math.min(Number(text(form, "secs", 3)) || 0, 80); k++) {
+      const title = lines(form.get(`lt${k}`), 120).replace(/\n+/g, " ").replace(/^#+\s*/, ""); // its spacing kept: "1  Ecosystem" is the learned form
+      const body = lines(form.get(`lb${k}`), 40000);
+      if (title && body) secs.push({ title, body });
+    }
+    if (!secs.length) throw new HttpError(400, "file", "the file needs at least one section");
+    learned = [sectionsOf(had.learned).pre, ...secs.map((x) => `## ${x.title}\n\n${x.body}`)].filter(Boolean).join("\n\n");
+  }
+  const sumChanged = s1.line !== s0.line || JSON.stringify(s1.tiles) !== JSON.stringify(s0.tiles);
+  const now = new Set(s1.tiles.flatMap((t) => t.points));
+  const dropped = [...new Set([...had.dropped, ...s0.tiles.flatMap((t) => t.points)])].filter((x) => !now.has(x)); // struck before, or now
+  const nextLong = joinLong(learned, s1, had.corrected || sumChanged, dropped, i.answers);
+  const shortChanged = sumChanged || JSON.stringify(s1.questions) !== JSON.stringify(s0.questions);
+  const longChanged = nextLong.trimEnd() !== long.text.trimEnd();
+  const answersChanged = JSON.stringify(i.answers) !== before;
+  if (answersChanged) await saveIntake(p, i);
+  if (longChanged) await putFile(p, LONG, nextLong);
+  if (shortChanged) await putFile(p, SHORT, writeShort(s1));
+  return shortChanged || longChanged || answersChanged;
+}
+
+/** Edit mode's script: a fact's box grows with its text, × takes a fact out, Add puts an empty
+    one in, and leaving with unsaved edits asks first. Without it the form still works: an
+    emptied box is a removed fact, the last box of a section is the new one. */
+const EDIT_JS = `(()=>{const S='.setup textarea[data-grow]',g=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};let dirty=false,sent=false;
+document.querySelectorAll(S).forEach(g);
+document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches(S))g(e.target);if(e.target.form&&e.target.form.id==='fa')dirty=true});
+document.addEventListener('click',e=>{const r=e.target.closest('[data-rm]'),a=e.target.closest('[data-add]');
+if(r){const li=r.closest('li'),ul=li.parentNode;if(ul.children.length>1)li.remove();else li.querySelector('textarea').value='';dirty=true}
+if(a){const ul=a.previousElementSibling,li=ul.lastElementChild.cloneNode(true),t=li.querySelector('textarea');t.value='';ul.append(li);g(t);t.focus()}});
+document.getElementById('fa').addEventListener('submit',()=>{sent=true});
+addEventListener('beforeunload',e=>{if(dirty&&!sent)e.preventDefault()})})();`;
+
+async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promise<string> {
   const base = `${path(p.client.id)}/setup`;
   const [long, short] = await Promise.all([fileText(p, LONG), fileText(p, SHORT)]);
   const review = p.client.status === "review";
-  const top = review ? head(p, "This is what Tachyon learned. Approve it and the client becomes active.", 3) : `<h1>Industry file</h1><p class=sub>What Tachyon learned about ${esc(p.client.name)}'s industry. Every plan reads it.</p>`;
+  const top = review ? head(p, "This is what Tachyon learned. Edit what is wrong or missing, then save and approve: the client becomes active.", 3) : `<h1>Industry file</h1><p class=sub>What Tachyon learned about ${esc(p.client.name)}'s industry. Every plan reads it.</p>`;
   if (!long) return `${top}<section class=card><h2>No industry file yet</h2>${review ? `<form method=post action='${base}' class=btns><button class='btn pri' name=action value=again>Learn again</button></form>` : ""}</section>`;
   const s = parseShort(short?.text ?? "");
+  const here = view === "long" ? `${base}?view=long` : base;
   const sources = new Set(long.text.split("\n").map((l) => /^\[(\d+)\]/.exec(l.trim())?.[1]).filter(Boolean)).size;
-  const seg = `<div class='seg sm'><a href='${base}'${view === "long" ? "" : " class=on"}>Short</a><a href='${base}?view=long'${view === "long" ? " class=on" : ""}>Long</a></div>`;
-  const actions = review
-    ? `<div class=btns><button class='btn sec' form=fa name=action value=again>Learn again</button><button type=button class='btn sec' onclick='document.getElementById("chg").showModal()'>Ask for changes</button><button class='btn pri' form=fa name=action value=approve>Approve and activate</button></div>`
+  const seg = edit
+    ? "<span class='tag need'>Editing</span>"
+    : `<div class='seg sm'><a href='${base}'${view === "long" ? "" : " class=on"}>Short</a><a href='${base}?view=long'${view === "long" ? " class=on" : ""}>Long</a></div>`;
+  const redo = review && !edit
+    ? `<div class=btns><button class='btn sec' form=fa name=action value=again>Learn again</button><button type=button class='btn sec' onclick='document.getElementById("chg").showModal()'>Ask for changes</button></div>`
     : "";
-  const body = view === "long"
-    ? longView(long.text)
-    : `<div class=oneline><small>In one line</small><p>${esc(s.line)}</p></div><div class=sum>${s.tiles.map((t) => `<div class=tile><div class=row><b>${esc(t.title)}</b><a href='${base}?view=long#s-${slug(t.title)}'>Read more</a></div><ul>${t.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>`;
-  const qs = review && s.questions.length
-    ? `<section class=card><h2>${s.questions.length === 1 ? "One thing" : `${s.questions.length} things`} Tachyon could not find</h2><p class=hint>Answer now, or approve and answer later. Marked as assumed in the file until then.</p>${s.questions.map((q, n) => `<label class=q><span>${esc(q)}</span><input type=text form=fa name=a${n} maxlength=300 value='${esc(i.answers[q] ?? "")}' placeholder='Your answer'></label>`).join("")}</section>`
-    : "";
-  const dialog = review
+  const fact = (k: number, x: string) => `<li><textarea form=fa name=p${k} rows=1 dir=auto maxlength=600 data-grow placeholder='Add a fact' aria-label='Fact'>${esc(x)}</textarea><button type=button class=xb data-rm aria-label='Remove this fact' title='Remove this fact'>&times;</button></li>`;
+  let body: string;
+  if (edit && view === "long") {
+    const { secs } = sectionsOf(learnedOf(long.text).learned);
+    const box = (x: Sec, k: number) => `<div class=lsec><input type=text form=fa name=lt${k} maxlength=120 value='${esc(x.title)}' placeholder='New section: its title' aria-label='Section title'><textarea form=fa name=lb${k} dir=auto data-grow rows=${x.body ? 6 : 3} placeholder='What Tachyon should know. Leave empty to add nothing.' aria-label='Section text'>${esc(x.body)}</textarea></div>`;
+    body = `<p class=hint>Change any section. Empty a section to remove it; the last box adds a new one. Lines like [1] https://… are the sources.</p><div class=led>${[...secs, { title: "", body: "" }].map(box).join("")}</div><input type=hidden form=fa name=secs value=${secs.length + 1}><input type=hidden form=fa name=edit value=long>`;
+  } else if (edit) {
+    const tiles = s.tiles.some((t) => t.title === OWN) ? s.tiles : [...s.tiles, { title: OWN, points: [] }];
+    body = `<div class=oneline><small>In one line</small><textarea form=fa name=line rows=2 dir=auto maxlength=600 data-grow aria-label='In one line'>${esc(s.line)}</textarea></div>
+<div class=sum>${tiles.map((t, k) => `<div class='tile ed'><div class=row><b>${esc(t.title === OWN && !t.points.length ? "Anything else" : t.title)}</b></div><input type=hidden form=fa name=t${k} value='${esc(t.title)}'><ul>${[...t.points, ""].map((x) => fact(k, x)).join("")}</ul><button type=button class='btn sec small' data-add>${icon("plus", 14)}Add a fact</button></div>`).join("")}</div><input type=hidden form=fa name=tiles value=${tiles.length}><input type=hidden form=fa name=edit value=short>`;
+  } else if (view === "long") body = longView(long.text);
+  else {
+    // Read more: only for a section the long file has (the client's own section has none)
+    const has = new Set(long.text.split("\n").filter((l) => l.startsWith("## ")).map((l) => slug(l.slice(3).trim())));
+    body = `<div class=oneline><small>In one line</small><p>${esc(s.line)}</p></div><div class=sum>${s.tiles.map((t) => `<div class=tile><div class=row><b>${esc(t.title)}</b>${has.has(slug(t.title)) ? `<a href='${base}?view=long#s-${slug(t.title)}'>Read more</a>` : ""}</div><ul>${t.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>`;
+  }
+  // the open questions: answered in review and while editing; read only otherwise
+  const count = `${s.questions.length === 1 ? "One thing" : `${s.questions.length} things`} Tachyon could not find`;
+  const qs = !s.questions.length
+    ? ""
+    : review || edit
+      ? `<section class=card><h2>${count}</h2><p class=hint>Answer now, or ${review ? "approve and " : ""}answer later. Marked as assumed in the file until then.</p>${s.questions.map((q, n) => `<label class=q><span>${esc(q)}</span><input type=text form=fa name=a${n} dir=auto maxlength=300 value='${esc(i.answers[q] ?? "")}' placeholder='Your answer'></label>`).join("")}</section>`
+      : `<section class=card><h2>${count}</h2><p class=hint>Marked as assumed in the file. Choose Edit to answer.</p><ul class=qa>${s.questions.map((q) => `<li><span>${esc(q)}</span></li>`).join("")}</ul></section>`;
+  const given = Object.entries(i.answers).filter(([q, a]) => a && !s.questions.includes(q));
+  const answers = !given.length
+    ? ""
+    : edit
+      ? `<section class=card><h2>Your answers</h2><p class=hint>Change an answer, or empty it to take it back.</p>${given.map(([q, a]) => `<label class=q><span>${esc(q)}</span><input type=hidden form=fa name=eq value='${esc(q)}'><input type=text form=fa name=ea dir=auto maxlength=300 value='${esc(a)}'></label>`).join("")}</section>`
+      : `<section class=card><h2>Your answers</h2><ul class=qa>${given.map(([q, a]) => `<li><span>${esc(q)}</span><b dir=auto>${esc(a)}</b></li>`).join("")}</ul></section>`;
+  const dialog = review && !edit
     ? `<dialog class=dlg id=chg><form method=post action='${base}' class=rgbox><input type=hidden name=action value=changes><h2>Ask for changes</h2><label>What should Tachyon look at again?<textarea name=changes rows=5 required maxlength=2000 placeholder='e.g. The rules section misses alcohol advertising. Look at wine bars, not cafés.'></textarea></label><div class=btns><button class='btn pri'>Learn again with this</button><button type=button class='btn sec' onclick='this.closest("dialog").close()'>Cancel</button></div></form></dialog>`
     : "";
-  return `${top}<form id=fa method=post action='${base}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date</p></div>${seg}${actions}</div>${body}</section>${qs}${dialog}`;
+  // the buttons, at the foot of the page and always in sight
+  const cancel = `<a class='btn sec' href='${here}'>Cancel</a>`;
+  const editLink = `<a class='btn sec' href='${here}${view === "long" ? "&" : "?"}edit=1'>${icon("edit", 16)}Edit</a>`;
+  const approve = "<button class='btn pri' form=fa name=action value=approve>Save and approve all</button>";
+  const bar = review
+    ? edit
+      ? `<span class=hint>Nothing is saved until you choose.</span>${cancel}<button class='btn sec' form=fa name=action value=save>Save, approve later</button>${approve}`
+      : `<span class=hint>Right as it is? Approve. Something wrong or missing? Edit.</span>${cancel}${editLink}${approve}`
+    : edit
+      ? `<span class=hint>Nothing is saved until you choose.</span>${cancel}<button class='btn pri' form=fa name=action value=save>Save</button>`
+      : `<span class=hint>Change, add or remove anything here at any time.</span>${editLink}`;
+  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}`;
 }
 
 export async function renderSetup(p: Page, q: URLSearchParams): Promise<Response> {
@@ -286,7 +470,7 @@ export async function renderSetup(p: Page, q: URLSearchParams): Promise<Response
   const st = p.client.status;
   const title = st === "active" ? "Industry file" : "New client";
   if (st === "learning") return shell(p, "setup", `<div class='adm setup'>${learningPage(p, i, await learnJob(p))}</div>`, title, 5);
-  const body = st === "setup" ? formPage(p, i) : await filePage(p, i, q.get("view") === "long" ? "long" : "short");
+  const body = st === "setup" ? formPage(p, i) : await filePage(p, i, q.get("view") === "long" ? "long" : "short", q.get("edit") === "1");
   return shell(p, "setup", `<div class='adm setup'>${body}</div>`, title);
 }
 
@@ -332,22 +516,6 @@ async function applyForm(p: Page, form: FormData, i: Intake, action: string): Pr
   }
 }
 
-/** The answers typed under the open questions: kept with the intake; on approval written
-    into both files, so every plan reads them. */
-async function answer(p: Page, form: FormData, i: Intake, write: boolean): Promise<void> {
-  const short = await fileText(p, SHORT);
-  const qs = parseShort(short?.text ?? "").questions;
-  const given = qs.map((q, n) => [q, text(form, `a${n}`, 300)] as const).filter(([, a]) => a);
-  for (const [q, a] of given) i.answers[q] = a;
-  if (given.length) await saveIntake(p, i);
-  if (!write || !given.length) return;
-  const long = await fileText(p, LONG);
-  const block = `\n\n## Answers from the operator\n\n${given.map(([q, a]) => `- ${q} ${a}`).join("\n")}\n`;
-  if (long) await putFile(p, LONG, long.text.trimEnd() + block);
-  const asked = new Set(given.map(([q]) => q));
-  if (short) await putFile(p, SHORT, short.text.split("\n").filter((l) => !asked.has(l.trim().replace(/^[-*] /, ""))).join("\n"));
-}
-
 export async function setupPost(p: Page, req: Request): Promise<Response> {
   // an unreadable body is refused: read as an empty form it would save every field empty
   const form = await req.formData().catch(() => {
@@ -373,14 +541,22 @@ export async function setupPost(p: Page, req: Request): Promise<Response> {
     else await p.env.DB.prepare("UPDATE clients SET status = 'setup' WHERE id = ? AND status = 'learning'").bind(p.client.id).run();
     return redirect(back);
   }
+  if ((st === "review" || st === "active") && action === "save") {
+    const changed = await applyFile(p, form, i);
+    const view = new URL(req.url).searchParams.get("view") === "long" ? "?view=long" : "";
+    return redirect(back + view, changed ? (st === "review" ? "draft" : "saved") : "same");
+  }
   if (st === "review" && action === "approve") {
-    if (!(await fileText(p, LONG))) throw new HttpError(400, "file", "there is no industry file to approve: learn again");
-    await answer(p, form, i, true);
+    await applyFile(p, form, i);
     await p.env.DB.prepare("UPDATE clients SET status = 'active' WHERE id = ? AND status = 'review'").bind(p.client.id).run();
-    return redirect(p.user.admin ? `/admin/clients?active=${encodeURIComponent(p.client.id)}` : path(p.client.id));
+    return redirect(p.user.admin ? `/admin/clients?active=${encodeURIComponent(p.client.id)}` : path(p.client.id), "approved");
   }
   if (st === "review" && action === "again") {
-    await answer(p, form, i, false);
+    // the answers typed so far go with the study, and stay in the boxes
+    const qs = parseShort((await fileText(p, SHORT))?.text ?? "").questions;
+    const given = qs.map((q, n) => [q, text(form, `a${n}`, 300)] as const).filter(([, a]) => a);
+    for (const [q, a] of given) i.answers[q] = a;
+    if (given.length) await saveIntake(p, i);
     await enqueue(p, i, "review");
     return redirect(back);
   }
