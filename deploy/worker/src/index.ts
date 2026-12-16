@@ -32,6 +32,8 @@
 //   POST /api/db/<client>/<op>  {...args}          -> the op's result (src/db.ts: spine/db.py's
 //                                                     methods, for a member of the client)
 //   /api/admin/users | memberships | clients       -> src/admin.ts, admins only
+//   GET  /pc/setup.cmd, /pc/boot.ps1, POST /pc/link/redeem, GET /api/pc/state | bundle,
+//   PUT  /api/admin/pc/bundle                      -> src/pc.ts: a member's Windows PC, connected with one file
 //
 // Authenticated routes take `Authorization: Bearer <session>` (the PCs) or the `s`
 // cookie (the browser). session.ts and google.ts are Rosa's (deploy/user-api), session.ts with a PC token's `k` added;
@@ -48,6 +50,7 @@ import { HOST_SEEN_MS, insertJob, JOB_KINDS } from "./jobs.ts";
 import { clientsOf, member, type UserRow } from "./members.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
+import { bootScript, bundle as pcBundle, putBundle, redeem, setupFile, state as pcState } from "./pc.ts";
 import { esc } from "./pages/shell.ts";
 import { FORMAT_HEADROOM, roomFor } from "./quota.ts";
 import { mint, SESSION_TTL_MS, verify, type Session } from "./session.ts";
@@ -66,6 +69,8 @@ export interface Env {
   TOKEN_SECRET: string; // secret: seals the Page tokens (src/crypto.ts)
   MEDIA_PUBLIC_URL: string;
   VERCEL_TOKEN?: string; // secret: the bio link
+  GEMINI_API_KEY?: string; // secret: handed to a member's PC for the voice-over (src/pc.ts)
+  PIXABAY_KEY?: string; // secret: handed to a member's PC for the footage (src/pc.ts)
 }
 
 const COOKIE = "s";
@@ -683,6 +688,9 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (path === "/connect/callback" && req.method === "GET") return callback(env, url, now);
   if (path === "/connect/pick" && req.method === "POST") return pick(env, await req.formData(), now);
   if (path.startsWith("/ig/") && (req.method === "GET" || req.method === "HEAD")) return publicVideo(req, env, path.slice(4));
+  // a PC being connected (src/pc.ts): its first script, and the one-time code for its own token
+  if (path === "/pc/boot.ps1" && req.method === "GET") return bootScript();
+  if (path === "/pc/link/redeem" && req.method === "POST") return redeem(env, await readJson(req), now);
 
   const p = path.split("/").slice(1);
   let user: UserRow;
@@ -716,6 +724,13 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     const res = json(200, { ok: true });
     res.headers.append("Set-Cookie", gone);
     return res;
+  }
+  if (path === "/pc/setup.cmd" && req.method === "GET") return setupFile(env, user, url.origin, now);
+  if (path === "/api/pc/state" && req.method === "GET") return pcState(env, user);
+  if (path === "/api/pc/bundle" && req.method === "GET") return pcBundle(env);
+  if (path === "/api/admin/pc/bundle" && req.method === "PUT") {
+    if (!user.admin) throw new HttpError(403, "admin");
+    return putBundle(req, env);
   }
   if (path === "/api/hosts" && req.method === "POST") return registerHost(req, env, user, now);
   if (path === "/api/hosts/token" && req.method === "POST") return hostToken(req, env, user, now);

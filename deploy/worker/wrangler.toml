@@ -21,7 +21,8 @@ META_APP_ID = "1497581085764373"
 # own /ig route streams it from the private bucket while it waits to publish (src/index.ts).
 MEDIA_PUBLIC_URL = "https://tachyon.os2.workers.dev/ig"
 # Secrets, NOT here: `npx wrangler secret put SESSION_SECRET`, `... GOOGLE_CLIENT_SECRET`,
-# `... META_APP_SECRET`, `... TOKEN_SECRET` (seals the Page tokens), `... VERCEL_TOKEN` (the bio link).
+# `... META_APP_SECRET`, `... TOKEN_SECRET` (seals the Page tokens), `... VERCEL_TOKEN` (the bio link),
+# `... GEMINI_API_KEY` and `... PIXABAY_KEY` (handed to a member's PC, src/pc.ts).
 
 [triggers]
 # The one Cron Trigger, every minute: publish steps, then the daily sweep (src/cron.ts).
