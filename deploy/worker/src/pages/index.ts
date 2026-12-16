@@ -72,6 +72,15 @@ async function pageOf(env: Page["env"], user: UserRow, client: string, now: numb
 
 /** The page for this request, or null when the path is not a page. */
 export async function pages(req: Request, env: Page["env"], ctx: ExecutionContext, user: UserRow, url: URL, now: number, fetcher: Fetcher = fetch): Promise<Response | null> {
+  // the note the last action left (shell.ts redirect): the page that shows it also clears it
+  const flash = /(?:^|;\s*)flash=([a-z]+)/.exec(req.headers.get("Cookie") ?? "")?.[1];
+  if (flash) env = { ...env, FLASH: flash };
+  const res = await pagesOf(req, env, ctx, user, url, now, fetcher);
+  if (flash && res?.status === 200 && (res.headers.get("Content-Type") ?? "").startsWith("text/html")) res.headers.append("Set-Cookie", "flash=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+  return res;
+}
+
+async function pagesOf(req: Request, env: Page["env"], ctx: ExecutionContext, user: UserRow, url: URL, now: number, fetcher: Fetcher): Promise<Response | null> {
   try {
     return await routes(req, env, ctx, user, url, now, fetcher);
   } catch (e) {

@@ -47,7 +47,7 @@ import { OPS } from "./db.ts";
 import { TokenError, verifyIdToken, type GoogleClaims } from "./google.ts";
 import { HttpError, json } from "./http.ts";
 import { HOST_SEEN_MS, insertJob, JOB_KINDS } from "./jobs.ts";
-import { clientsOf, member, type UserRow } from "./members.ts";
+import { clientsOf, member, servedBy, type UserRow } from "./members.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
 import { bootScript, bundle as pcBundle, putBundle, redeem, setupFile, state as pcState } from "./pc.ts";
@@ -303,7 +303,7 @@ async function registerHost(req: Request, env: Env, user: UserRow, now: number):
   const body = await readJson(req);
   const hostId = id(body.id, "id");
   const name = typeof body.name === "string" && body.name.length <= 100 ? body.name : hostId;
-  const mine = await clientsOf(env, user);
+  const mine = await servedBy(env, user); // a folder of a client whose jobs go to its own members' PCs is dropped
   const asked = strings(body.clients);
   const clients = asked.filter((c) => mine.includes(c));
   const r = await env.DB.prepare(
@@ -322,9 +322,11 @@ async function registerHost(req: Request, env: Env, user: UserRow, now: number):
     running job whose lease ran out counts as open again. */
 async function nextJob(url: URL, env: Env, user: UserRow, now: number): Promise<Response> {
   const host = await hostOf(env, user, url.searchParams.get("host"), now);
-  const mine = await clientsOf(env, user); // re-read: a removed member's PC stops at once
+  // re-read: a removed member's PC stops at once. A client's jobs go to its members' PCs (their
+  // Claude login pays for them); an admin's PC takes them only for a client with no members
+  const mine = await servedBy(env, user);
   const clients = parseList(host.clients).filter((c) => mine.includes(c));
-  // a learn job is for a client no PC holds yet: any of the user's PCs that runs claude takes it
+  // a learn job is for a client no PC holds yet: any of those PCs that runs claude takes it
   const learn = parseList(host.caps).includes("claude") ? mine : [];
   if (clients.length === 0 && learn.length === 0) return new Response(null, { status: 204 });
   const marks = (list: string[]) => list.map(() => "?").join(",") || "NULL";

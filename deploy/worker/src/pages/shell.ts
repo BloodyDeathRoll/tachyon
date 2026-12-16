@@ -7,7 +7,7 @@
 
 import type { Ctx, PostRow } from "../db.ts";
 import { working, type JobRow, type PcDown } from "../jobs.ts";
-import type { UserRow } from "../members.ts";
+import { HOST_SERVES, type UserRow } from "../members.ts";
 import { CSS as LOCAL_CSS, DTP_JS, ICONS as LOCAL_ICONS, LOCK_JS, PV_JS, SEG_JS } from "./ui.gen.ts";
 
 export type Json = Record<string, unknown>;
@@ -28,13 +28,14 @@ export interface ClientInfo {
 
 /** What every page handler gets: the client, its grants, the DB context for the user. */
 export interface Page {
-  env: { DB: D1Database; MEDIA: R2Bucket; TOKEN_SECRET: string };
+  env: { DB: D1Database; MEDIA: R2Bucket; TOKEN_SECRET: string; FLASH?: string }; // FLASH: the note the last action left for this page (redirect, below)
   c: Ctx;
   user: UserRow;
   client: ClientInfo;
   nav: { id: string; name: string }[]; // the switcher: the user's clients only
   now: number;
   pc?: PcDown | null; // the PC that makes this client's videos is not answering (src/jobs.ts pcDown): every page says so
+  about?: string; // the client the note is about, on a page that is no client's own (the admin's list after an approval)
 }
 
 export const CAPTION_LOCKED = new Set(["PUBLISHING", "PUBLISHED", "MEASURING", "ANALYZED", "MANUAL_HANDOFF"]);
@@ -218,6 +219,12 @@ export const CSS = LOCAL_CSS + `
 .setup .tile ul,.setup .doc ul{list-style:none;margin:0;padding:0}.setup .tile li,.setup .doc li{position:relative;padding-left:15px;margin-top:12px;font-size:14.5px;line-height:22px}.setup .tile li:before,.setup .doc li:before{content:"";position:absolute;left:0;top:9px;width:5px;height:5px;border-radius:50%;background:var(--lime)}
 .setup .q{flex-direction:row;align-items:center;gap:20px;margin-top:16px;font-size:14.5px;font-weight:500;color:var(--ink)}.setup .q span{flex:1}.setup .q input{width:min(640px,50%)}@media (max-width:900px){.setup .q{flex-direction:column;align-items:stretch}.setup .q input{width:100%}}
 .setup .doc{display:grid;grid-template-columns:300px minmax(0,1040px);gap:48px;margin-top:24px;align-items:start}@media (max-width:1100px){.setup .doc{grid-template-columns:1fr;gap:20px}}.setup .toc{display:flex;flex-direction:column;gap:4px;position:sticky;top:20px}.setup .toc small{font-size:12.5px;font-weight:500;color:var(--ink3)}.setup .toc a{padding:9px 12px;border-radius:8px;font-size:14px;color:var(--ink2)}.setup .toc a:hover{background:#F3F3F3;color:var(--ink)}
+.setup .cta{position:sticky;bottom:16px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;margin-top:20px;padding:14px 20px;background:#fff;border:1px solid var(--rule);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.12)}.setup .cta .hint{flex:1;min-width:200px;margin:0}.setup .cta .btn{height:44px;padding:0 20px;border-radius:10px;font-size:14.5px;gap:8px}@media (max-width:700px){.setup .cta{max-width:calc(100vw - 32px);padding:12px}.setup .cta .hint{display:none}.setup .cta .btn{flex:1 1 auto;justify-content:center;padding:0 12px}}
+.setup .oneline textarea{display:block;width:100%;margin-top:8px;min-height:0;background:#1E1E1E;border-color:#3A3A3A;color:#fff;font-size:18px;line-height:26px;font-weight:600;resize:none;overflow:hidden}
+.setup .tile.ed li{display:flex;gap:6px;align-items:flex-start;padding-left:0;margin-top:8px}.setup .tile.ed li:before{display:none}.setup .tile.ed textarea{flex:1;min-width:0;min-height:0;background:#fff;padding:9px 12px;resize:none;overflow:hidden}.setup .tile.ed .btn{margin-top:12px;gap:6px}
+.setup .xb{flex:none;width:32px;height:40px;border:0;border-radius:8px;background:none;color:var(--ink3);font-size:20px;line-height:1;cursor:pointer}.setup .xb:hover{background:#FDECEC;color:#C62828}.setup .xb:focus-visible{outline:2px solid var(--lime)}
+.setup .led{display:flex;flex-direction:column;gap:20px;margin-top:20px}.setup .lsec{display:flex;flex-direction:column;gap:8px}.setup .lsec input{font-size:16px;font-weight:600}.setup .lsec textarea{resize:vertical;overflow:hidden}
+.setup .qa{list-style:none;margin:16px 0 0;padding:0}.setup .qa li{display:flex;gap:20px;padding:12px 0;border-top:1px solid var(--rule);font-size:14.5px;line-height:22px}.setup .qa li:first-child{border-top:0}.setup .qa span{flex:1;color:var(--ink2)}.setup .qa b{flex:1;font-weight:600}@media (max-width:900px){.setup .qa li{flex-direction:column;gap:4px}}
 .setup .doc h3{font-size:20px;line-height:26px;margin:32px 0 12px;scroll-margin-top:20px}.setup .doc h3:first-child{margin-top:0}.setup .doc p{margin:0 0 12px;font-size:15px;line-height:25px}.setup .doc p.src{margin:0 0 4px;font-size:13px;line-height:19px;color:var(--ink3);word-break:break-all}.setup .doc ul{margin-bottom:12px}.setup .doc li{font-size:15px;line-height:25px}.setup .doc li:before{top:10px}
 .accts{list-style:none;margin:14px 0 0;padding:0}.accts li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--rule)}.accts li:first-child{border-top:0}
 .accts li>span{flex:1;min-width:0}.accts b,.accts small{display:block}.accts small{color:var(--ink3);font-size:13px}.accts small i{font-style:normal;font-weight:600}.accts small .ok{color:var(--lime-ink)}.accts small .bad{color:#B42318}.accts .btns{margin:0}.acctpage form{margin:0}.acctpage .card>.btns{margin-top:14px}
@@ -278,7 +285,7 @@ export function shell(p: Page, active: string, body: string, title: string, refr
 ${refresh ? `<meta http-equiv=refresh content=${refresh}>` : ""}<title>${esc(title)} · ${esc(d.name)} · Tachyon</title><link rel=icon href='/static/icon.svg'><style>${CSS}</style>
 <div class=shell><aside><a class=brand href='/app'><img src='/static/logo.svg' alt='Tachyon'></a>
 <details class=proj><summary>${avatar(p.client.id)}<span><b>${esc(d.name)}</b>${d.handle ? `<small>@${esc(d.handle)}</small>` : ""}</span><span class=chev>${icon("chev", 16)}</span></summary><ul>${others}</ul></details>
-<nav>${nav}</nav><a class='me${active === "account" ? " on" : ""}' href='/account' title='Your account'>${me}<span>${esc(p.user.name?.trim() || p.user.email.split("@")[0]!)}</span></a></aside><main>${pcBanner(p)}${body}</main></div>
+<nav>${nav}</nav><a class='me${active === "account" ? " on" : ""}' href='/account' title='Your account'>${me}<span>${esc(p.user.name?.trim() || p.user.email.split("@")[0]!)}</span></a></aside><main>${pcBanner(p)}${flashBanner(p)}${body}</main></div>
 <div class=pvm id=pvm hidden><div class=pvbox><video controls playsinline></video><div class=pvbar><a class='btn sec small' id=pvopen href='#'>Open the video page</a><button class='btn dark small' id=pvx>Close</button></div></div></div>
 <script>${TIME_JS}${PV_JS}${SEG_JS}${LOCK_JS}${DTP_JS}</script></html>`;
   return page(html, 200);
@@ -316,8 +323,29 @@ export function errorPage(status: number, message: string, back: string): Respon
   );
 }
 
-export function redirect(to: string): Response {
-  return new Response(null, { status: 303, headers: { Location: to } });
+/** `flash`: a note for the page the browser lands on (FLASH, below): a cookie that page shows
+    once and clears (src/pages/index.ts). */
+export function redirect(to: string, flash?: string): Response {
+  const res = new Response(null, { status: 303, headers: { Location: to } });
+  if (flash) res.headers.append("Set-Cookie", `flash=${flash}; Path=/; Max-Age=60; HttpOnly; Secure; SameSite=Lax`);
+  return res;
+}
+
+/** What an action says once it is done, at the top of the page that follows it. */
+const FLASH: Record<string, [string, string, boolean]> = {
+  approved: ["Saved and approved", "Your data was updated. You can view it under Settings.", true],
+  saved: ["Saved", "Your data was updated. You can view it under Settings.", true],
+  draft: ["Saved", "Your changes are kept. Nothing is approved yet: choose Save and approve all when the file is right.", false],
+  same: ["Nothing to save", "You did not change anything.", false],
+};
+
+function flashBanner(p: Page): string {
+  const key = p.env.FLASH ?? "";
+  if (!Object.hasOwn(FLASH, key)) return ""; // the cookie is the browser's to set: "constructor" is no note
+  const f = FLASH[key]!;
+  const about = p.about ?? p.client.id;
+  const settings = f[2] && about ? `<a class='btn sec small' href='${path(about)}/settings'>Open Settings</a>` : "";
+  return `<div class='banner ok' role=status><span><b>${f[0]}</b>${f[1]}</span>${settings}</div>`;
 }
 
 /** A job's result column: the text of a failure, or the JSON a done job reported. */
@@ -341,7 +369,7 @@ export function jobLine(j: JobRow, now: number): string {
 
 /** The PCs registered for this client and when they last polled. */
 export async function hostsLine(db: D1Database, client: string, now: number): Promise<string> {
-  const rows = (await db.prepare("SELECT name, last_seen FROM hosts WHERE clients LIKE ? ORDER BY last_seen DESC").bind(`%${JSON.stringify(client)}%`).all<{ name: string; last_seen: number }>()).results;
+  const rows = (await db.prepare(`SELECT name, last_seen FROM hosts WHERE clients LIKE ? AND ${HOST_SERVES} ORDER BY last_seen DESC`).bind(`%${JSON.stringify(client)}%`, client, client).all<{ name: string; last_seen: number }>()).results;
   if (!rows.length) return `No PC has registered with ${esc(client)}'s files yet.`;
   return "PCs: " + rows.map((h) => `${esc(h.name)} (seen ${ago(new Date(h.last_seen).toISOString(), now)})`).join(", ");
 }

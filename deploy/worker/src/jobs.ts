@@ -1,6 +1,7 @@
 // A jobs row: local work for a PC that holds the client's files (docs/CLOUDFLARE-PLAN.md,
 // "Jobs and routing"). The API (src/index.ts) and the dashboard pages insert through here.
 // A job's payload carries the exact `python -m` argv spine/worker.py ARGV allows for its kind.
+import { HOST_SERVES } from "./members.ts";
 
 export const JOB_KINDS = new Set(["plan", "auto", "produce", "revise", "formats", "caption", "voice", "upload", "spec", "track", "learn", "pc"]); // pc: work a PC started on its own (a film rebuilt by hand), registered running so the page shows it // learn: the industry study of a new client (spine/learn.py). track: mix an Instagram song picked online (spine/worker.py)
 export const ONCE_KINDS = new Set(["plan", "auto", "produce", "revise", "track", "learn"]); // the same command already waiting or running is the same job (a double click)
@@ -34,8 +35,9 @@ export interface PcDown {
 
 /** null while a PC with the client's files is answering, or none is needed yet. */
 export async function pcDown(db: D1Database, client: string, now: number): Promise<PcDown | null> {
-  const host = await db.prepare("SELECT name, last_seen FROM hosts WHERE EXISTS (SELECT 1 FROM json_each(hosts.clients) WHERE value = ?) ORDER BY last_seen DESC LIMIT 1")
-    .bind(client).first<{ name: string; last_seen: number }>();
+  // a PC that holds the folder but is not the client's to work on (an admin's, once the client has members) does not count
+  const host = await db.prepare(`SELECT name, last_seen FROM hosts WHERE EXISTS (SELECT 1 FROM json_each(hosts.clients) WHERE value = ?) AND ${HOST_SERVES} ORDER BY last_seen DESC LIMIT 1`)
+    .bind(client, client, client).first<{ name: string; last_seen: number }>();
   if (host && now - host.last_seen <= HOST_GONE_MS) return null;
   const open = await db.prepare("SELECT count(*) AS n FROM jobs WHERE client = ? AND kind NOT IN ('pc', 'learn') AND (state = 'queued' OR (state = 'running' AND until < ?))")
     .bind(client, now).first<{ n: number }>();

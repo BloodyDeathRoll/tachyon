@@ -109,5 +109,7 @@ export async function renderAdmin(p: Page, kind: "members" | "clients", req: Req
     return redirect(`/admin/${kind}`);
   }
   if (req.method !== "GET") throw new HttpError(405, "method");
-  return shell(p, kind, kind === "members" ? await members(p) : await clientsPage(p, new URL(req.url).searchParams.get("active")), kind === "members" ? "Members" : "Clients");
+  const active = new URL(req.url).searchParams.get("active");
+  // the note an approval left is about that client, not the one this page happens to stand on
+  return shell({ ...p, about: active && /^[\w-]{1,64}$/.test(active) ? active : "" }, kind, kind === "members" ? await members(p) : await clientsPage(p, active), kind === "members" ? "Members" : "Clients");
 }
