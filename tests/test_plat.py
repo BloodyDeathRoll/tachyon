@@ -52,6 +52,20 @@ def test_call_on_windows_keeps_a_native_claudes_prompt_unless_too_long(monkeypat
     assert plat.call(["claude", "-p", long, "--add-dir", "."]) == (["claude", "-p", "--add-dir", "."], {"input": long})
 
 
+def test_claude_is_found_in_its_installers_folder_when_path_lacks_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(plat, "WINDOWS", True)
+    monkeypatch.setattr(plat.shutil, "which", lambda name: None)
+    monkeypatch.setattr(plat.Path, "home", classmethod(lambda cls: tmp_path))
+    assert plat.which("claude") is None and plat.call(["claude", "--version"]) == (["claude", "--version"], {})
+    own = tmp_path / ".local" / "bin" / "claude.exe"
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"")
+    assert plat.which("claude") == str(own) and plat.which("ffmpeg") is None
+    assert plat.call(["claude", "-p", "hi", "--add-dir", "."]) == ([str(own), "-p", "hi", "--add-dir", "."], {})
+    from spine import worker
+    assert worker.caps() == ["claude"]   # the PC says it can run a study
+
+
 def test_detached_keywords(monkeypatch):
     monkeypatch.setattr(plat, "WINDOWS", False)
     assert plat.detached() == {"start_new_session": True}

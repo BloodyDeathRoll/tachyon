@@ -63,8 +63,16 @@ if (-not $nodeOk) { Winget "OpenJS.NodeJS.LTS" "Node.js LTS" }
 if (-not (Have "claude")) {
   Write-Host "installing Claude Code (native installer, https://claude.ai/install.ps1)"
   Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
-  $env:Path = "$HOME\.local\bin;$env:Path"
-  Refresh-Path; $env:Path = "$HOME\.local\bin;$env:Path"
+  Refresh-Path
+}
+# the installer's folder on the user's PATH, for the logon task and for every new window
+$ClaudeBin = Join-Path $HOME ".local\bin"
+if (Test-Path (Join-Path $ClaudeBin "claude.exe")) {
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (-not (($userPath -split ";") -contains $ClaudeBin)) {
+    [Environment]::SetEnvironmentVariable("Path", (@($userPath, $ClaudeBin) | Where-Object { $_ }) -join ";", "User")
+  }
+  if (-not (($env:Path -split ";") -contains $ClaudeBin)) { $env:Path = "$ClaudeBin;$env:Path" }
 }
 $missing = @("git", "ffmpeg", "ffprobe", "node", "npm", "npx", "claude") | Where-Object { -not (Have $_) }
 if ($missing) { throw "still missing: $($missing -join ', '). Open a new PowerShell (PATH changed) and run this again" }

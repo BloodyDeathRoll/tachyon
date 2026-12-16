@@ -41,6 +41,7 @@ from . import formats as F
 from . import jobs as J
 from . import learn as L
 from . import manual as M
+from . import plat
 from . import remote as R
 from . import revise as RV
 from . import week as WK
@@ -85,7 +86,7 @@ def host_clients() -> list[str]:
 
 
 def caps() -> list[str]:
-    return [cap for cap, tool in (("claude", "claude"), ("render", "ffmpeg")) if shutil.which(tool)]
+    return [cap for cap, tool in (("claude", "claude"), ("render", "ffmpeg")) if plat.which(tool)]
 
 
 def register(cfg: dict) -> dict:

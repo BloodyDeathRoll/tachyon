@@ -80,7 +80,7 @@ jobs:
           $env:TACHYON_HOME = "$env:RUNNER_TEMP\tachyon-home"
           .venv\Scripts\python.exe -m spine.worker run
           if ($LASTEXITCODE -ne 2) { throw "spine.worker run with no sign-in should say so and exit 2, got $LASTEXITCODE" }
-          .venv\Scripts\python.exe -c "from spine import plat, worker; print('caps', worker.caps()); assert plat.WINDOWS and plat.venv_python(__import__('pathlib').Path('.venv')).exists()"
+          .venv\Scripts\python.exe -c "from spine import plat, worker; print('caps', worker.caps()); assert worker.caps() == ['claude', 'render'], 'a PC without both takes no study and no render'; assert plat.WINDOWS and plat.venv_python(__import__('pathlib').Path('.venv')).exists()"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Smoke - ffmpeg and ffprobe

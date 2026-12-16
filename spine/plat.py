@@ -38,6 +38,16 @@ def fmt(f: str) -> str:
     return f.replace("%-", "%#") if WINDOWS else f
 
 
+def which(name: str) -> str | None:
+    """shutil.which, and on Windows also where Claude Code's installer puts claude.exe
+    (%USERPROFILE%\\.local\\bin): a task started at logon may not have that folder on its PATH yet."""
+    found = shutil.which(name)
+    if not found and WINDOWS and name == "claude":
+        own = Path.home() / ".local" / "bin" / "claude.exe"
+        found = str(own) if own.exists() else None
+    return found
+
+
 CMDLINE_MAX = 30_000   # Windows caps a command line at 32,767 characters
 
 
@@ -49,9 +59,9 @@ def call(cmd: list[str]) -> tuple[list[str], dict]:
     or the line is too long) gets the prompt on stdin instead (`claude -p` reads it there)."""
     if not WINDOWS or not cmd:
         return cmd, {}
-    found = shutil.which(cmd[0])
+    found = which(cmd[0])
     shim = bool(found) and not found.lower().endswith(".exe")
-    if shim:
+    if found and (shim or not shutil.which(cmd[0])):   # a shim, or a program PATH does not have
         cmd = [found, *cmd[1:]]
     if ntpath.splitext(ntpath.basename(cmd[0]))[0].lower() == "claude" and len(cmd) > 2 and cmd[1] == "-p":
         if shim or len(subprocess.list2cmdline(cmd)) > CMDLINE_MAX:
