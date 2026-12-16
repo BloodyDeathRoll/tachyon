@@ -45,7 +45,7 @@ import { OPS } from "./db.ts";
 import { TokenError, verifyIdToken, type GoogleClaims } from "./google.ts";
 import { HttpError, json } from "./http.ts";
 import { HOST_SEEN_MS, insertJob, JOB_KINDS } from "./jobs.ts";
-import { clientsOf, member, type UserRow } from "./members.ts";
+import { clientsOf, member, servedBy, type UserRow } from "./members.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
 import { esc } from "./pages/shell.ts";
@@ -298,7 +298,7 @@ async function registerHost(req: Request, env: Env, user: UserRow, now: number):
   const body = await readJson(req);
   const hostId = id(body.id, "id");
   const name = typeof body.name === "string" && body.name.length <= 100 ? body.name : hostId;
-  const mine = await clientsOf(env, user);
+  const mine = await servedBy(env, user); // a folder of a client whose jobs go to its own members' PCs is dropped
   const asked = strings(body.clients);
   const clients = asked.filter((c) => mine.includes(c));
   const r = await env.DB.prepare(
@@ -315,23 +315,14 @@ async function registerHost(req: Request, env: Env, user: UserRow, now: number):
 /** Claim the oldest open job for one of the host's clients. The claim is one
     conditional UPDATE: it holds only if `meta.changes` is 1 (D1 has no locks). A
     running job whose lease ran out counts as open again. */
-/** The clients whose learn jobs `user`'s PCs may take: those they are a member of; for an admin
-    also those with no member at all. An admin's implicit access to every client does not make the
-    admin's PC study a client that has its own people: the study, and then the videos, run on theirs. */
-async function learnable(env: Env, user: UserRow, mine: string[]): Promise<string[]> {
-  const rows = (await env.DB.prepare("SELECT client, user FROM memberships").all<{ client: string; user: number }>()).results;
-  const own = new Set(rows.filter((r) => r.user === user.id).map((r) => r.client));
-  const staffed = new Set(rows.map((r) => r.client));
-  return mine.filter((c) => own.has(c) || (user.admin && !staffed.has(c)));
-}
-
 async function nextJob(url: URL, env: Env, user: UserRow, now: number): Promise<Response> {
   const host = await hostOf(env, user, url.searchParams.get("host"), now);
-  const mine = await clientsOf(env, user); // re-read: a removed member's PC stops at once
+  // re-read: a removed member's PC stops at once. A client's jobs go to its members' PCs (their
+  // Claude login pays for them); an admin's PC takes them only for a client with no members
+  const mine = await servedBy(env, user);
   const clients = parseList(host.clients).filter((c) => mine.includes(c));
-  // a learn job is for a client no PC holds yet: a PC that runs claude takes it, on the client's own
-  // side: a member's PC (their Claude login pays for it), an admin's only for a client with no members
-  const learn = parseList(host.caps).includes("claude") ? await learnable(env, user, mine) : [];
+  // a learn job is for a client no PC holds yet: any of those PCs that runs claude takes it
+  const learn = parseList(host.caps).includes("claude") ? mine : [];
   if (clients.length === 0 && learn.length === 0) return new Response(null, { status: 204 });
   const marks = (list: string[]) => list.map(() => "?").join(",") || "NULL";
   const open = `kind != 'pc' AND (state = 'queued' OR (state = 'running' AND until < ?))`;   // a pc job is its own PC's
