@@ -66,8 +66,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           $out = "$env:RUNNER_TEMP\server.json"
-          Start-Process -FilePath "node" -ArgumentList "test/serve-pc.mjs", "8787" -WorkingDirectory "deploy\worker" -WindowStyle Hidden `
-            -RedirectStandardOutput $out -RedirectStandardError "$env:RUNNER_TEMP\server.err"
+          # started through WMI: the runner ends what a step itself starts when the step ends
+          $node = (Get-Command node).Source
+          $line = "cmd.exe /c `"`"$node`" test/serve-pc.mjs 8787 > `"$out`" 2> `"$env:RUNNER_TEMP\server.err`"`""
+          $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = (Resolve-Path "deploy\worker").Path }
+          if ($made.ReturnValue -ne 0) { throw "the Worker was not started: $($made.ReturnValue)" }
           foreach ($i in 1..90) { if ((Test-Path $out) -and (Get-Item $out).Length -gt 0) { break }; Start-Sleep -Seconds 1 }
           if (-not ((Test-Path $out) -and (Get-Item $out).Length -gt 0)) { Get-Content "$env:RUNNER_TEMP\server.err"; throw "the Worker did not start" }
           $s = Get-Content -Raw $out | ConvertFrom-Json
@@ -184,6 +187,16 @@ jobs:
             Write-Host "---- setup-err.log (tail)"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup-err.log" -Tail 80 -ErrorAction SilentlyContinue
             throw "the setup ended as '$state': $last"
           }
+          # the setup has ended; the job loop it started goes on, with no window
+          $loop = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "run-pc\.ps1" }
+          if (-not $loop) { throw "the job loop is not running after the setup" }
+          $worker = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match "spine\.worker" }
+          if (-not $worker) { throw "spine.worker is not running after the setup" }
+          foreach ($p in @($loop) + @($worker)) {
+            $h = (Get-Process -Id $p.ProcessId).MainWindowHandle
+            Write-Host "$($p.Name) $($p.ProcessId): window $h"
+            if ($h -ne 0) { throw "$($p.Name) has a window on screen" }
+          }
 
       - name: The tools are Tachyon's own, the bundle is this commit's, the venv is built on its Python
         run: |
@@ -225,17 +238,26 @@ jobs:
           Write-Host $pcs
           if ($pcs -notmatch "<i class=ok>Ready</i> . makes the videos of Rosa") { throw "the Account page does not list this PC as ready with its client" }
 
-      - name: It starts at every logon, and runs now with no window
+      - name: It starts at every logon - the task, started as a logon starts it, runs the job loop with no window
         run: |
           $task = Get-ScheduledTask -TaskName "Tachyon worker"
           $a = $task.Actions[0]
           Write-Host "$($a.Execute) $($a.Arguments)"
           if ($a.Arguments -notmatch "run-pc\.ps1" -or $a.Arguments -notmatch "-WindowStyle Hidden") { throw "the task does not start the job loop hidden" }
           if ($task.Triggers[0].CimClass.CimClassName -ne "MSFT_TaskLogonTrigger") { throw "not a logon trigger" }
-          $loop = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "run-pc\.ps1" }
-          if (-not $loop) { throw "the job loop is not running" }
-          $worker = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match "spine\.worker" }
-          if (-not $worker) { throw "spine.worker is not running" }
+          # the runner ended the loop the setup started when that step ended (a member's PC does not)
+          $find = { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "run-pc\.ps1" } }
+          if (-not (& $find)) { Start-ScheduledTask -TaskName "Tachyon worker" }
+          $loop = $null; $worker = $null
+          foreach ($i in 1..30) {
+            $loop = & $find
+            $worker = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match "spine\.worker" }
+            if ($loop -and $worker) { break }
+            Start-Sleep -Seconds 2
+          }
+          Get-ScheduledTaskInfo -TaskName "Tachyon worker" | Format-List LastRunTime, LastTaskResult | Out-String | Write-Host
+          if (-not $loop) { throw "the task did not start the job loop" }
+          if (-not $worker) { Get-Content "$HOME\.tachyon\logs\worker.log" -Tail 20 -ErrorAction SilentlyContinue; throw "spine.worker is not running" }
           foreach ($p in @($loop) + @($worker)) {
             $h = (Get-Process -Id $p.ProcessId).MainWindowHandle
             Write-Host "$($p.Name) $($p.ProcessId): window $h"
@@ -291,6 +313,7 @@ jobs:
 
       - name: Logs
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: installer-logs
