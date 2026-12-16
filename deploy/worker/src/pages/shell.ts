@@ -7,7 +7,7 @@
 
 import type { Ctx, PostRow } from "../db.ts";
 import { working, type JobRow, type PcDown } from "../jobs.ts";
-import type { UserRow } from "../members.ts";
+import { HOST_SERVES, type UserRow } from "../members.ts";
 import { CSS as LOCAL_CSS, DTP_JS, ICONS as LOCAL_ICONS, LOCK_JS, PV_JS, SEG_JS } from "./ui.gen.ts";
 
 export type Json = Record<string, unknown>;
@@ -366,7 +366,7 @@ export function jobLine(j: JobRow, now: number): string {
 
 /** The PCs registered for this client and when they last polled. */
 export async function hostsLine(db: D1Database, client: string, now: number): Promise<string> {
-  const rows = (await db.prepare("SELECT name, last_seen FROM hosts WHERE clients LIKE ? ORDER BY last_seen DESC").bind(`%${JSON.stringify(client)}%`).all<{ name: string; last_seen: number }>()).results;
+  const rows = (await db.prepare(`SELECT name, last_seen FROM hosts WHERE clients LIKE ? AND ${HOST_SERVES} ORDER BY last_seen DESC`).bind(`%${JSON.stringify(client)}%`, client, client).all<{ name: string; last_seen: number }>()).results;
   if (!rows.length) return `No PC has registered with ${esc(client)}'s files yet.`;
   return "PCs: " + rows.map((h) => `${esc(h.name)} (seen ${ago(new Date(h.last_seen).toISOString(), now)})`).join(", ");
 }
