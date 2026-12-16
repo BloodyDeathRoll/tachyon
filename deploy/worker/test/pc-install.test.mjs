@@ -77,22 +77,23 @@ test("a code nobody approved, a malformed one and one that ran out give no token
   assert.equal(await env.DB.prepare("SELECT 1 FROM pc_links WHERE code = ?").bind(sha(code)).first(), null);
 });
 
-test("a PC whose file ran out asks in the browser: the signed-in user approves, the PC gets that user's token", async () => {
+test("a file that ran out: its page hands out a new file and approves nothing, whatever code a link brings", async () => {
   const code = "ab".repeat(16);
-  assert.equal((await call("GET", `/pc/link?code=${code}`)).status, 302); // sign in first, then back here
-  const page = await call("GET", `/pc/link?code=${code}`, { as: 1 });
+  assert.equal((await call("GET", "/pc/link")).status, 302); // sign in first, then back here
+  const page = await call("GET", `/pc/link?code=${code}`, { as: 1 }); // a link somebody sent, with their own code in it
   assert.equal(page.status, 200);
   assert.match(page.text, /<div class=shell><aside>/); // the app's own shell
-  assert.match(page.text, /Connect this PC\?/);
+  assert.match(page.text, /Get a new setup file/);
   assert.match(page.text, /alice@example\.com/);
-  assert.match(page.text, new RegExp(`<form method=post action='/pc/link'><input type=hidden name=code value='${code}'>`));
-  assert.equal((await call("POST", "/pc/link/redeem", { body: { code } })).status, 404); // seen is not approved
-  assert.match((await call("GET", "/pc/link?code=x", { as: 1 })).text, /This link is not complete/);
-  assert.equal((await call("POST", "/pc/link", { as: 1, form: { code: "x" } })).status, 400);
-  const done = await call("POST", "/pc/link", { as: 1, form: { code } });
-  assert.equal(done.status, 200);
-  assert.match(done.text, /This PC is connected/);
-  const got = await call("POST", "/pc/link/redeem", { body: { code } });
+  assert.match(page.text, /<a class='btn pri' href='\/pc\/setup\.cmd' download='Tachyon-Setup\.cmd'>.*?Download the setup file<\/a>/);
+  assert.doesNotMatch(page.text, new RegExp(`<form|Approve|${code}`));
+  // nothing the signed-in user can open or send makes that code good
+  const posted = await call("POST", "/pc/link", { as: 1, form: { code } });
+  assert.ok(posted.status === 404 || posted.status === 405, `POST /pc/link: ${posted.status}`);
+  assert.equal(await env.DB.prepare("SELECT 1 FROM pc_links WHERE code = ?").bind(sha(code)).first(), null);
+  assert.equal((await call("POST", "/pc/link/redeem", { body: { code } })).status, 404);
+  // the new file's own code is the PC's token, as the first file's was
+  const got = await call("POST", "/pc/link/redeem", { body: { code: codeOf((await call("GET", "/pc/setup.cmd", { as: 1 })).text) } });
   assert.equal((await verify(got.json.token, SECRET)).sub, "1");
 });
 
@@ -101,6 +102,7 @@ test("the first script is public and holds no secret", async () => {
   assert.equal(b.status, 200);
   assert.match(b.headers.get("Content-Type"), /^text\/plain/);
   assert.match(b.text, /\/pc\/link\/redeem/);
+  assert.doesNotMatch(b.text, /pc\/link\?code=/); // it never makes a code of its own for somebody to approve
   assert.match(b.text, /deploy\\install-pc\.ps1/);
   assert.doesNotMatch(b.text, /test-gemini-key|test-pixabay-key|test-secret/);
   assert.ok(!b.text.includes("`")); // it is a JS template: a PowerShell backtick would end it

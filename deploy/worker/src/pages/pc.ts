@@ -1,14 +1,11 @@
-// A member's PCs: the list on the Account page, and the page that approves one whose setup
-// file's code ran out (src/pc.ts has the rest: the file, the code, the bundle).
+// A member's PCs: the list on the Account page, and the page a setup file opens when its code
+// ran out (src/pc.ts has the rest: the file, the code, the bundle).
 //
-//   GET  /pc/link?code=<c>   "Connect this PC?" for the signed-in user
-//   POST /pc/link  code      Approve: the PC, which is polling, gets its token
+//   GET  /pc/link   "This setup file can no longer be used": a new one to download
 
 import { HOST_GONE_MS } from "../jobs.ts";
-import { approve, APPROVE_TTL_MS } from "../pc.ts";
 import { ago, esc, icon, shell, type Page } from "./shell.ts";
 
-const CODE = /^[0-9a-f]{32}$/;
 const SETUP_MS = 60 * 60 * 1000; // a PC listed but not at work yet is still setting up for this long
 
 interface HostRow {
@@ -56,20 +53,10 @@ export async function pcCard(p: Page): Promise<string> {
 <p class=hint>Windows 10 or 11. A Linux PC: <a href='/login?pc=1'>link it with a token</a>.</p>${js}</section>`;
 }
 
-/** GET /pc/link?code=: the setup on a PC asks the signed-in user to approve it. */
-export function renderLink(p: Page, code: string | null, done = false): Response {
-  const ok = code !== null && CODE.test(code);
-  const body = done
-    ? `<div class=acctpage><h1>This PC is connected</h1><section class=card><p>Go back to the Tachyon Setup window on your PC: it carries on by itself.</p><div class=btns><a class='btn sec' href='/account'>Account</a></div></section></div>`
-    : !ok
-      ? `<div class=acctpage><h1>Connect a PC</h1><section class=card><p>This link is not complete. Start again from <a href='/account'>your Account page</a>: Connect this PC.</p></section></div>`
-      : `<div class=acctpage><h1>Connect this PC?</h1><section class=card><p>Tachyon Setup on a PC is asking to work for <b>${esc(p.user.email)}</b>: it will make your videos, on your own Claude account.</p><p class=hint>Approve only if you started Tachyon Setup on your own PC just now.</p>
-<div class=btns><form method=post action='/pc/link'><input type=hidden name=code value='${esc(code)}'><button class='btn pri'>Approve</button></form><a class='btn sec' href='/account'>Cancel</a></div></section></div>`;
+/** GET /pc/link: where a setup file sends its user when its code ran out or was used. The page
+    approves nothing: a new file, downloaded by the signed-in user, is the only way in. */
+export function renderLink(p: Page): Response {
+  const body = `<div class=acctpage><h1>Get a new setup file</h1><section class=card><p>The setup file you opened can no longer be used: it works once, within an hour of its download.</p><p class=hint>Download a new one and open it. It connects this PC to <b>${esc(p.user.email)}</b>.</p>
+<div class=btns><a class='btn pri' href='/pc/setup.cmd' download='Tachyon-Setup.cmd'>${icon("link", 16)}Download the setup file</a><a class='btn sec' href='/account'>Account</a></div></section></div>`;
   return shell(p, "account", body, "Connect a PC");
-}
-
-/** POST /pc/link: the code is good for the PC that is polling with it, once, for a few minutes. */
-export async function approveLink(p: Page, form: FormData): Promise<Response> {
-  await approve(p.env, p.user, String(form.get("code") ?? ""), APPROVE_TTL_MS, p.now);
-  return renderLink(p, null, true);
 }

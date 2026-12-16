@@ -49,8 +49,9 @@ Everything else is `deploy/install-pc.ps1`, from the bundle the file fetched:
   served to a signed-in PC (`GET /api/pc/bundle`), unpacked to `%LOCALAPPDATA%\Tachyon\app`.
   `deploy/setup-pc.ps1` then makes the venvs and installs Remotion, as on a checkout.
 - **The sign-in**: the file's code is redeemed for the PC's own token (`POST /pc/link/redeem`,
-  the `k: "h"` token of "A PC as a host"). A file opened after its hour makes a new code and
-  opens `/pc/link?code=...`, where the signed-in user clicks Approve.
+  the `k: "h"` token of "A PC as a host"). A file works once, within an hour of its download:
+  opened later, it opens `/pc/link`, where the signed-in user downloads a new one. No page
+  approves a code a link brings, so a link sent to a member cannot connect another PC.
 - **The keys**: `GEMINI_API_KEY` and `PIXABAY_KEY` are the operator's, held as Worker secrets
   and handed to the PC of a member or an admin (`GET /api/pc/state`), into `app\.env.local`.
 - **The clients**: every client the user is a member of gets its folder (`clients\<c>\assets`,

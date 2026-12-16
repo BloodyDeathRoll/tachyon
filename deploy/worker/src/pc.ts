@@ -6,14 +6,15 @@
 //   GET  /pc/boot.ps1            public, no secret in it: what the file runs first
 //   POST /pc/link/redeem {code}  public, the code is the credential -> {token} the PC's own token
 //                                (k "h", as POST /api/hosts/token mints it); 404 until approved
-//   GET  /pc/link?code=<c>       signed in: "Connect this PC?", for a setup file whose code ran
-//   POST /pc/link  code          out (the PC made a new one and opened this page): Approve
+//   GET  /pc/link                signed in: a setup file whose code ran out or was used opens
+//                                this page, which hands out a new file (src/pages/pc.ts)
 //   GET  /api/pc/state           the PC asks at every start and every hour -> {bundle, clients, keys}
 //   GET  /api/pc/bundle          the PC-side code as a zip (the repository is private)
 //   PUT  /api/admin/pc/bundle    an admin: a new bundle (deploy/bundle-pc.py), X-Version, X-Sha256
 //
-// A code is 128 random bits, kept as its sha256 (pc_links), good once and for a short time, and
-// bound to the user who approved it. The keys a PC needs for the voice-over and the footage are
+// A code is 128 random bits, kept as its sha256 (pc_links), good once and for an hour, and bound
+// to the user who downloaded its file. Only that download makes a code: no page approves a code
+// a link brings, so a link sent to a member cannot connect somebody else's PC to their account. The keys a PC needs for the voice-over and the footage are
 // the operator's, held as Worker secrets and handed to a member's PC: nobody types a key.
 
 import { HttpError, json } from "./http.ts";
@@ -30,7 +31,6 @@ export interface PcEnv {
 
 export const BUNDLE_KEY = ".pc/bundle.zip"; // no client id starts with a dot: never a client's file (src/cron.ts sweep keeps it)
 export const FILE_TTL_MS = 60 * 60 * 1000; // a downloaded setup file: an hour to double-click it
-export const APPROVE_TTL_MS = 10 * 60 * 1000; // a code approved on the page: the PC is polling right now
 const BUNDLE_MAX = 40 * 1024 * 1024;
 const CODE = /^[0-9a-f]{32}$/;
 const KEYS = ["GEMINI_API_KEY", "PIXABAY_KEY"] as const;
@@ -44,8 +44,8 @@ async function sha(text: string): Promise<string> {
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** A code `user` has approved, good until now + ttl. Codes that ran out go with every new one. */
-export async function approve(env: { DB: D1Database }, user: UserRow, code: string, ttl: number, now: number): Promise<void> {
+/** A code for `user`, good until now + ttl. Codes that ran out go with every new one. */
+async function approve(env: { DB: D1Database }, user: UserRow, code: string, ttl: number, now: number): Promise<void> {
   if (!CODE.test(code)) throw new HttpError(400, "code");
   await env.DB.batch([
     env.DB.prepare("DELETE FROM pc_links WHERE expires_at < ?").bind(now),
@@ -53,8 +53,10 @@ export async function approve(env: { DB: D1Database }, user: UserRow, code: stri
   ]);
 }
 
-/** POST /pc/link/redeem {code}: the PC's own token, once. 404 for a code nobody approved (yet),
-    that ran out, or that was used: the PC cannot tell which, and asks again or makes a new one. */
+/** POST /pc/link/redeem {code}: the PC's own token, once. 404 for a code no file carries, that
+    ran out, or that was used: the PC cannot tell which, and sends its user for a new file.
+    The code is marked used before the token is made: an answer lost on the way burns the code,
+    and that PC too asks for a new file (a code good twice would be worse). */
 export async function redeem(env: PcEnv, body: Record<string, unknown>, now: number): Promise<Response> {
   const code = typeof body.code === "string" ? body.code : "";
   if (!CODE.test(code)) throw new HttpError(400, "code");
@@ -69,6 +71,8 @@ export async function redeem(env: PcEnv, body: Record<string, unknown>, now: num
 /** GET /pc/setup.cmd: the file to double-click. Two lines of settings and one that starts
     PowerShell, hidden, on /pc/boot.ps1: nothing in it needs a rebuild, a signature or a build tool. */
 export async function setupFile(env: PcEnv, user: UserRow, origin: string, now: number): Promise<Response> {
+  // the address goes into a .cmd line as it is: only a plain origin does (a quote or a % would be the file's own syntax)
+  if (!/^https?:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new HttpError(400, "origin");
   const code = newCode();
   await approve(env, user, code, FILE_TTL_MS, now);
   const cmd = [
@@ -92,7 +96,7 @@ export async function setupFile(env: PcEnv, user: UserRow, origin: string, now: 
 }
 
 /** GET /pc/boot.ps1: Windows PowerShell 5.1 (on every Windows 10 and 11). The PC's token (the
-    file's code, else a new code the signed-in user approves in the browser), the bundle, then the
+    file's code; a file whose code is not good any more sends its user for a new file), the bundle, then the
     bundle's own deploy/install-pc.ps1. Everything it keeps is under %LOCALAPPDATA%\Tachyon and
     ~/.tachyon; nothing needs an administrator. */
 export function bootScript(): Response {
@@ -146,14 +150,11 @@ try {
   }
   if (-not $Token -and $env:TACHYON_SETUP_CODE) { $Token = Redeem $env:TACHYON_SETUP_CODE }
   if (-not $Token) {
-    # the file's code ran out or was used: a new one, approved by the signed-in user in the browser
-    $code = Hex 16
-    Note "the file's code is not good any more: asking in the browser"
-    Status "working" "Approve this PC in the browser window that opened"
-    Start-Process "$Api/pc/link?code=$code"
-    $until = (Get-Date).AddMinutes(10)
-    while (-not $Token -and (Get-Date) -lt $until) { Start-Sleep -Seconds 3; $Token = Redeem $code }
-    if (-not $Token) { throw "Nobody approved this PC in the browser. Download the file again from your Account page." }
+    # the file's code ran out or was used (a file works once, within an hour of its download):
+    # only a new file from the signed-in Account page connects this PC, never a code made here
+    Note "the file's code is not good any more: a new file is needed"
+    if (-not $Quiet) { Start-Process "$Api/pc/link" }
+    throw "This setup file can no longer be used: it works once, within an hour of its download. A new one is on the page that just opened in your browser. Download it and open it."
   }
   if (-not $HostId) {
     $n = ($env:COMPUTERNAME -replace "[^A-Za-z0-9_-]+", "-").Trim("-")
@@ -231,6 +232,7 @@ export async function putBundle(req: Request, env: PcEnv): Promise<Response> {
   const len = Number(req.headers.get("Content-Length"));
   if (!req.body || !Number.isInteger(len) || len <= 0) throw new HttpError(411, "length");
   if (len > BUNDLE_MAX) throw new HttpError(413, "size");
+  // read whole, to check the sha before anything is stored: 40 MB at most, in a Worker's 128 MB
   const bytes = await req.arrayBuffer();
   if (bytes.byteLength > BUNDLE_MAX) throw new HttpError(413, "size");
   const d = await crypto.subtle.digest("SHA-256", bytes);
