@@ -35,6 +35,7 @@ export interface Page {
   nav: { id: string; name: string }[]; // the switcher: the user's clients only
   now: number;
   pc?: PcDown | null; // the PC that makes this client's videos is not answering (src/jobs.ts pcDown): every page says so
+  about?: string; // the client the note is about, on a page that is no client's own (the admin's list after an approval)
 }
 
 export const CAPTION_LOCKED = new Set(["PUBLISHING", "PUBLISHED", "MEASURING", "ANALYZED", "MANUAL_HANDOFF"]);
@@ -339,9 +340,11 @@ const FLASH: Record<string, [string, string, boolean]> = {
 };
 
 function flashBanner(p: Page): string {
-  const f = FLASH[p.env.FLASH ?? ""];
-  if (!f) return "";
-  const settings = f[2] && p.client.id ? `<a class='btn sec small' href='${path(p.client.id)}/settings'>Open Settings</a>` : "";
+  const key = p.env.FLASH ?? "";
+  if (!Object.hasOwn(FLASH, key)) return ""; // the cookie is the browser's to set: "constructor" is no note
+  const f = FLASH[key]!;
+  const about = p.about ?? p.client.id;
+  const settings = f[2] && about ? `<a class='btn sec small' href='${path(about)}/settings'>Open Settings</a>` : "";
   return `<div class='banner ok' role=status><span><b>${f[0]}</b>${f[1]}</span>${settings}</div>`;
 }
 

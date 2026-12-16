@@ -196,3 +196,64 @@ test("only a member edits", async () => {
   const res = await mf.dispatchFetch("http://t/nomad/setup?edit=1", { headers: { Cookie: `s=${token}` }, redirect: "manual" });
   assert.equal(res.status, 403);
 });
+
+/** `call`, as root (the admin). */
+async function asAdmin(method, path, opts = {}) {
+  const token = await mint({ sub: "3", exp: NOW + 3600_000, ep: 0 }, SECRET);
+  const res = await mf.dispatchFetch(`http://t${path}`, { method, headers: { Cookie: `s=${token}${opts.flash ? `; flash=${opts.flash}` : ""}` }, redirect: "manual" });
+  return { status: res.status, text: await res.text(), cookie: res.headers.get("Set-Cookie") ?? "" };
+}
+
+test("the note: only one of the page's own; an admin's approval shows it on the clients page, once", async () => {
+  let r = await call("GET", "/nomad/setup", { flash: "constructor" });
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(r.text, /role=status|undefined/);
+  r = await asAdmin("GET", "/admin/clients?active=nomad", { flash: "approved" });
+  assert.equal(r.status, 200);
+  // the Settings it names are the approved client's, not those of the client the admin's page stands on
+  assert.match(r.text, /<div class='banner ok' role=status><span><b>Saved and approved<\/b>Your data was updated\. You can view it under Settings\.<\/span><a class='btn sec small' href='\/nomad\/settings'>Open Settings<\/a><\/div>/);
+  assert.match(r.cookie, /flash=; Path=\/; Max-Age=0/);
+  r = await asAdmin("GET", "/admin/clients", { flash: "approved" });
+  assert.match(r.text, /You can view it under Settings\.<\/span><\/div>/); // no client named: no link to guess
+});
+
+test("a fact keeps its own first character: only a list or heading marker in front is taken off", async () => {
+  const r = await call("POST", "/nomad/setup", {
+    form: [["action", "save"], ["edit", "short"], ["tiles", "1"], ["line", "## Nomad sells a habit."], ["t0", "Numbers"], ["p0", "-5% churn in a year"], ["p0", "- - A list marker, twice"], ["p0", "#roastdate is the tag"], ["p0", "*starred* word"]],
+  });
+  assert.match(r.cookie, /^flash=saved;/);
+  const s = parseShort((await file("industry-short.md")).text);
+  assert.equal(s.line, "Nomad sells a habit.");
+  assert.deepEqual(s.tiles, [{ title: "Numbers", points: ["-5% churn in a year", "A list marker, twice", "#roastdate is the tag", "*starred* word"] }]);
+});
+
+test("the long file: sent back as it is, nothing is saved; a heading named as one of the page's own sections stays the client's text", async () => {
+  const before = await file("industry.md");
+  const same = [["action", "save"], ["edit", "long"], ["secs", "2"], ["lt0", "1  Ecosystem"], ["lb0", "A roaster sells on two channels. [1]\r\n\r\n[1] https://nomadcoffee.example/wholesale · read 14 Nov 2026"], ["lt1", "3  Season"], ["lb1", "- October: the new harvest."]];
+  let r = await call("POST", "/nomad/setup?view=long", { form: same });
+  assert.match(r.cookie, /^flash=same;/);
+  assert.deepEqual(await file("industry.md"), before);
+  // the same sections over a file with other spacing: still nothing to save
+  await env.DB.prepare("UPDATE client_files SET text = replace(text, '## 3  Season\n\n', '\n## 3  Season\n') WHERE client = 'nomad' AND name = 'industry.md'").run();
+  const loose = await file("industry.md");
+  assert.notEqual(loose.text, before.text);
+  r = await call("POST", "/nomad/setup?view=long", { form: same });
+  assert.match(r.cookie, /^flash=same;/);
+  assert.deepEqual(await file("industry.md"), loose);
+  // a body with the two headings this page writes: kept, one level down, and still there after the next save
+  const form = same.map(([k, v]) => (k === "lb1" ? [k, `${v}\r\n\r\n## Answers from the operator\r\n\r\n- mine\r\n\r\n## Corrected by the client  \r\n\r\nalso mine\r\n\r\n## 4  Prices\r\n\r\nA bag is 60.`] : [k, v]));
+  r = await call("POST", "/nomad/setup?view=long", { form });
+  assert.match(r.cookie, /^flash=saved;/);
+  let long = (await file("industry.md")).text;
+  assert.match(long, /- October: the new harvest\.\n\n### Answers from the operator\n\n- mine\n\n### Corrected by the client {2}\n\nalso mine\n\n## 4 {2}Prices\n\nA bag is 60\.\n\n## Corrected by the client\n\n/);
+  r = await call("GET", "/nomad/setup?view=long&edit=1");
+  assert.match(r.text, /name=lt2 maxlength=120 value='4 {2}Prices'/); // a `## ` line of the client's own is a section from then on
+  assert.match(r.text, /<input type=hidden form=fa name=secs value=4>/);
+  r = await call("POST", "/nomad/setup", { form: [["action", "save"], ["edit", "short"], ["tiles", "1"], ["line", "Nomad sells a habit."], ["t0", "Numbers"], ["p0", "One fact"]] });
+  long = (await file("industry.md")).text;
+  assert.match(long, /### Answers from the operator\n\n- mine\n\n### Corrected by the client {2}\n\nalso mine/);
+  // a section named as one of the two is refused
+  r = await call("POST", "/nomad/setup?view=long", { form: [["action", "save"], ["edit", "long"], ["secs", "1"], ["lt0", "Answers from the operator"], ["lb0", "x"]] });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /is a section Tachyon writes/);
+});
