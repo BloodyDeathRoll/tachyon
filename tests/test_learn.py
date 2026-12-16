@@ -169,3 +169,34 @@ def test_the_host_runs_a_learn_job_and_reports_progress_on_the_heartbeat(env, mo
 def test_a_client_id_is_never_a_path():
     with pytest.raises(ValueError):
         L.work_dir("../x")
+
+
+def test_an_imported_study_is_read_not_researched(env, monkeypatch):
+    """The page's Import: the payload names the research file; the run reads it, has no web tools,
+    and asks about what the file lacks."""
+    f = FakeWorker((200, b"# Nomad: research file\n"), (200, {"result": True}), (200, {"result": True}))
+    monkeypatch.setattr(R, "opener", f)
+    d = L.work_dir("nomad")
+    seen = {}
+
+    def run(prompt, log, stop, **kw):
+        seen.update(kw, prompt=prompt)
+        writer(d)(prompt, log, stop)
+
+    payload = {"industry": "", "summary": "", "notes": "", "answers": {}, "import": 0,
+               "sources": [{"type": "Research file", "file": "nomad-research.md", "n": 0}]}
+    out = L.run("nomad", payload, lambda p: None, CFG, runner=run)
+    assert out["files"] == ["industry.md", "industry-short.md"]
+    assert (d / "sources" / "0-nomad-research.md").read_bytes() == b"# Nomad: research file\n"
+    assert seen["allowed"] == "Read Glob Grep Write"   # no WebFetch, no WebSearch
+    p = seen["prompt"]
+    assert "- Research file: the file " in p and "0-nomad-research.md" in p
+    assert "Do no research of your own and open no web page." in p
+    assert "one plain\nquestion per gap under Open questions" in p
+    assert "Research on the web" not in p
+    # a study from the web is unchanged: every tool, the web line
+    plain = {}
+    monkeypatch.setattr(R, "opener", FakeWorker((200, b"%PDF menu"), (200, {"result": True}), (200, {"result": True})))
+    L.run("nomad", PAYLOAD, lambda p: None, CFG, runner=lambda prompt, log, stop, **kw: (plain.update(kw, prompt=prompt), writer(d)(prompt, log, stop)))
+    assert "allowed" not in plain and "Research on the web; never write a fact from memory." in plain["prompt"]
+    assert "open no web page" not in plain["prompt"]

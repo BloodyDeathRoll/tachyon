@@ -37,7 +37,7 @@ import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./v
 import { move, renderCalendar } from "./calendar.ts";
 import { newPrompt, upload as newUpload } from "./newvideo.ts";
 import { flag, renderSettings, schedule, sync } from "./settings.ts";
-import { renderSetup, setupPost } from "./setup.ts";
+import { exportSetup, renderSetup, setupPost } from "./setup.ts";
 import { redirect } from "./shell.ts";
 
 const ID = /^[\w-]{1,64}$/;
@@ -118,6 +118,12 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       if (!user.admin) throw new HttpError(403, "admin", "admins only");
       const first = (await clientsOf(env, user))[0];
       return renderAdmin(first ? await pageOf(env, user, first, now) : noClient(env, user, now), kind, req);
+    });
+  }
+  if (parts.length === 3 && kind === "setup" && slot === "export" && req.method === "GET") {
+    return catching(`${path(client)}/setup`, async () => {
+      await member(env, user, client);
+      return exportSetup(await pageOf(env, user, client, now));
     });
   }
   if (parts.length === 2 && kind === "setup" && (req.method === "GET" || req.method === "POST")) {

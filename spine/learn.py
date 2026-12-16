@@ -8,6 +8,11 @@ job's heartbeat, which the page shows). At the end the sections are joined into 
 (long) and industry-short.md (the one line, the points, the open questions), both sent up as
 client files: the operator approves them online, and every weekly plan reads industry.md.
 
+A client may arrive with the study already made (the page's Import: a Tachyon export, or their
+own document). Then the payload's `import` names that source, and the run reads it in place of
+the web: it sorts what the file says into the same files and asks, under Open questions, about
+what the file lacks.
+
 A stopped job (the heartbeat is refused) kills the run.
 """
 
@@ -31,6 +36,7 @@ SECTIONS = (("ecosystem", "Ecosystem"), ("calendar", "Buying cycle and calendar"
 STAGES = ("sources", *(k for k, _ in SECTIONS), "file")
 FILES = {"sources": "0-sources.md", **{k: f"{i}-{k}.md" for i, (k, _) in enumerate(SECTIONS, 1)}, "file": "summary.md"}
 ALLOWED = "Read Glob Grep Write WebFetch WebSearch"
+ALLOWED_IMPORT = "Read Glob Grep Write"   # an imported study is read, never researched
 TIMEOUT = 45 * 60
 WATCH = 5        # seconds between looks at the files
 LOG_LINES = 12   # of the live log, sent with the progress
@@ -73,6 +79,16 @@ This is a second pass. The files in {rel}/ are the last study. The operator read
 Rewrite only the files that need it (all of them if any is missing), then {FILES['file']}.
 """ if changes else ""
     sections = "\n".join(f"- {rel}/{FILES[k]}: {title}" for k, title in SECTIONS)
+    imported = isinstance(payload.get("import"), int)
+    how = f"""This client arrives with the study already made: the source marked "Research file" above.
+Do no research of your own and open no web page. Read that file whole, then sort what it says
+into the files below. Keep its facts, its numbers and its wording. Keep every source link and
+read date it gives; a fact it gives with no link is sourced to the file itself, as
+"[3] the research file · read <today's date>". Where a section needs something the file does not say,
+do not fill it from memory and do not guess: write what the file gives, and put one plain
+question per gap under Open questions (the client answers them on the next page). A question
+the file itself answers (its answers, its corrections) is not asked again: use the answer.
+Never write a fact from memory. Write these files""" if imported else "Research on the web; never write a fact from memory. Write these files"
     return f"""You are onboarding the client "{client}" to Tachyon, which makes Instagram Reels for it.
 Before any video is made you study the client's industry. Read skills/intake/SKILL.md, the part
 "Industry study": it says what each section holds. Today is {date.today().isoformat()}.
@@ -86,7 +102,7 @@ Notes: {payload.get('notes') or '(none)'}
 Sources the operator gave (read every one first):
 {chr(10).join(sources) or '(none)'}
 {again}
-Research on the web; never write a fact from memory. Write these files, in this order, each as
+{how}, in this order, each as
 soon as its part is done (the operator watches them appear):
 
 - {rel}/{FILES['sources']}: one short paragraph per source above: what it says about the business.
@@ -108,7 +124,7 @@ Rules for the six section files:
 - Anything you could not source is marked [assumed] and listed under Open questions.
 - Plain words, as you would tell the operator. One page in total across the six.
 
-After each web page or file you read, append one line to {rel}/log.txt saying what you just did
+After each {'part of the file' if imported else 'web page or file'} you read, append one line to {rel}/log.txt saying what you just did
 (for example "Read nomadcoffee.example/about"). Change no other file."""
 
 
@@ -161,10 +177,10 @@ def assemble(client: str, name: str) -> tuple[str, str]:
     return "\n".join(parts), short
 
 
-def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) -> None:
+def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT, allowed: str = ALLOWED) -> None:
     """One `claude -p` run with its output in `log`; killed when `stop` is set or the time is up."""
     with log.open("w") as out:
-        p = subprocess.Popen(["claude", "-p", text, "--allowedTools", *RV.tools(ALLOWED), "--permission-mode", "acceptEdits"],
+        p = subprocess.Popen(["claude", "-p", text, "--allowedTools", *RV.tools(allowed), "--permission-mode", "acceptEdits"],
                              cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
         end = time.monotonic() + timeout
         while p.poll() is None:
@@ -212,7 +228,8 @@ def run(client: str, payload: dict, report, cfg: dict | None = None, *, runner=c
     t = threading.Thread(target=watcher, daemon=True)
     t.start()
     try:
-        runner(prompt(client, payload, sources, grants.get("ig_username")), d / "claude.log", stop)
+        tools = {"allowed": ALLOWED_IMPORT} if isinstance(payload.get("import"), int) else {}   # no web for an imported study
+        runner(prompt(client, payload, sources, grants.get("ig_username")), d / "claude.log", stop, **tools)
     finally:
         finished.set()
         t.join(timeout=10)
