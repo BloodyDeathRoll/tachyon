@@ -76,6 +76,8 @@ export async function setupFile(env: PcEnv, user: UserRow, origin: string, now: 
     "rem Tachyon Setup: connects this PC to your Tachyon account. Double-click it once.",
     `set "TACHYON_API=${origin}"`,
     `set "TACHYON_CODE=${code}"`,
+    // Windows PowerShell finds its own modules: a window opened from PowerShell 7 hands down that one's
+    'set "PSModulePath="',
     `start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; iex (Invoke-RestMethod -UseBasicParsing -UserAgent 'tachyon-pc/1' -Uri ($env:TACHYON_API + '/pc/boot.ps1'))"`,
     "",
   ].join("\r\n");
@@ -170,7 +172,9 @@ try {
   if (-not $state.bundle) { throw "Tachyon has no PC software to hand out yet. Ask your Tachyon admin." }
   $Zip = Join-Path $Base "bundle.zip"
   Invoke-WebRequest -Uri "$Api/api/pc/bundle" -Headers @{ Authorization = "Bearer $Token" } -UserAgent $Agent -UseBasicParsing -OutFile $Zip
-  $got = (Get-FileHash -Algorithm SHA256 $Zip).Hash.ToLower()
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $in = [IO.File]::OpenRead($Zip)
+  try { $got = ([BitConverter]::ToString($sha.ComputeHash($in)) -replace "-", "").ToLower() } finally { $in.Dispose(); $sha.Dispose() }
   if ($got -ne $state.bundle.sha) { throw "The download is damaged (its checksum does not match). Try again." }
   New-Item -ItemType Directory -Force $App | Out-Null
   & "$env:SystemRoot\System32\tar.exe" -xf $Zip -C $App

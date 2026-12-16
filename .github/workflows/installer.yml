@@ -137,19 +137,33 @@ jobs:
           (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -ErrorAction SilentlyContinue).EnableSmartScreen
           (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" -ErrorAction SilentlyContinue).SmartScreenEnabled
           Write-Host "session: $((Get-Process -Id $PID).SessionId), interactive: $([Environment]::UserInteractive)"
-          Start-Process -FilePath $f   # ShellExecute, as a double-click does
-          Start-Sleep -Seconds 12
+          # ShellExecute, as a double-click does; from another process: it waits while Windows asks
+          $click = Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile", "-Command", "Start-Process -FilePath '$f'"
+          Start-Sleep -Seconds 20
+          Write-Host "the double-click still waits on Windows: $(-not $click.HasExited)"
           Add-Type @"
           using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
           public static class Win {
             delegate bool P(IntPtr h, IntPtr l);
             [DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
+            [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l);
             [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
             [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            static string Text(IntPtr h) { var s = new StringBuilder(1024); GetWindowText(h, s, 1024); return s.ToString(); }
+            static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
             public static List<string> Visible() {
               var r = new List<string>();
-              EnumWindows((h, l) => { if (IsWindowVisible(h)) { var s = new StringBuilder(512); GetWindowText(h, s, 512); uint pid; GetWindowThreadProcessId(h, out pid); if (s.Length > 0) r.Add(pid + "|" + s); } return true; }, IntPtr.Zero);
+              EnumWindows((h, l) => {
+                if (IsWindowVisible(h) && Text(h).Length > 0) {
+                  uint pid; GetWindowThreadProcessId(h, out pid);
+                  var inside = new List<string>();
+                  EnumChildWindows(h, (c, l2) => { var t = Text(c); if (t.Length > 0) inside.Add(t.Replace("\r", " ").Replace("\n", " ")); return true; }, IntPtr.Zero);
+                  r.Add(pid + "|" + Text(h) + " [" + Class(h) + "]" + (inside.Count > 0 ? " :: " + string.Join(" / ", inside) : ""));
+                }
+                return true;
+              }, IntPtr.Zero);
               return r;
             }
           }
@@ -157,6 +171,8 @@ jobs:
           Write-Host "visible windows after the double-click:"
           foreach ($w in [Win]::Visible()) { $p, $title = $w -split "\|", 2; "{0,-28} {1}" -f (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName, $title }
           Write-Host "the file ran without a click: $(Test-Path "$d\ran.txt")"
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -match "smartscreen|consent|rundll32" } | ForEach-Object { Write-Host "process: $($_.Name)" }
+          if (-not $click.HasExited) { Stop-Process -Id $click.Id -Force -ErrorAction SilentlyContinue }
           try {
             Add-Type -AssemblyName System.Windows.Forms, System.Drawing
             $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -264,7 +280,9 @@ jobs:
             if ($h -ne 0) { throw "$($p.Name) has a window on screen" }
           }
           # where Windows refuses a logon task, the user's Run key: the same script, checked on its own
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Tachyon\app\deploy\install-pc.ps1" -AutostartOnly -Autostart run
+          # PSModulePath: this step is PowerShell 7, whose modules Windows PowerShell cannot load
+          cmd /c "set PSModulePath=&& powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\Tachyon\app\deploy\install-pc.ps1`" -AutostartOnly -Autostart run"
+          if ($LASTEXITCODE -ne 0) { throw "the Run key was not written: $LASTEXITCODE" }
           $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run")."Tachyon worker"
           Write-Host "Run key: $run"
           if ($run -notmatch "run-pc\.ps1") { throw "the Run key does not start the job loop" }
@@ -293,7 +311,7 @@ jobs:
         timeout-minutes: 20
         run: |
           $t0 = Get-Date
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Tachyon\app\deploy\install-pc.ps1"
+          cmd /c "set PSModulePath=&& powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\Tachyon\app\deploy\install-pc.ps1`""
           $code = $LASTEXITCODE
           Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -Tail 25
           if ($code -ne 0) { Get-Content "$env:LOCALAPPDATA\Tachyon\setup-err.log" -Tail 60; throw "the second run ended with $code" }

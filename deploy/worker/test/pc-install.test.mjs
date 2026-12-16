@@ -46,6 +46,7 @@ test("Connect this PC: the file carries the Worker's address and a code that is 
   assert.match(f.text, /^@echo off\r\n/);
   assert.match(f.text, /set "TACHYON_API=http:\/\/t"\r\n/);
   assert.match(f.text, /powershell\.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden/);
+  assert.match(f.text, /set "PSModulePath="\r\n/); // opened from a PowerShell 7 window too
   const code = codeOf(f.text);
   assert.ok(code);
   // the code itself is not kept: only its sha256
