@@ -584,18 +584,17 @@ export async function setupPost(p: Page, req: Request): Promise<Response> {
     if (!RESEARCH.test(file.name)) throw new HttpError(400, "file", "a research file is a .md, .txt or .pdf file");
     if (file.size > MAX_FILE) throw new HttpError(413, "size", "a file may be 25 MB at most");
     const had = new Set(i.sources.map((x) => x.key));
-    let old: Source[];
+    // one research file: a new one takes the place of the last, so the last does not count against the limit (here or in applyForm)
+    const old = i.sources.filter((x) => x.research);
+    i.sources = i.sources.filter((x) => !x.research);
     try {
       await applyForm(p, form, i, action);
-      // one research file: a new one takes the place of the last, so the last does not count against the limit
-      old = i.sources.filter((x) => x.research);
-      const rest = i.sources.filter((x) => !x.research);
-      if (rest.length >= MAX_SOURCES) throw new HttpError(400, "sources", `at most ${MAX_SOURCES} sources`);
+      if (i.sources.length >= MAX_SOURCES) throw new HttpError(400, "sources", `at most ${MAX_SOURCES} sources`);
       if (!(await roomFor(p.env.MEDIA, file.size))) throw new HttpError(507, "storage", "the file store is full");
       const name = file.name.replace(/[^\w. -]+/g, "_").slice(-120) || "research.md";
       const key = `${p.client.id}/intake/${[...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
       await p.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || "application/octet-stream" } });
-      i.sources = [...rest, { type: "Research file", file: name, key, size: file.size, research: true }];
+      i.sources.push({ type: "Research file", file: name, key, size: file.size, research: true });
       await saveIntake(p, i);
     } catch (e) {
       // refused part way: what this request stored (a document sent along, the file itself) is named by no intake, so it goes

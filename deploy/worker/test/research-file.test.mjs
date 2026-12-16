@@ -125,6 +125,19 @@ test("Import: one that is refused leaves the last research file where it was", a
   await env.DB.prepare("UPDATE client_intake SET sources = ? WHERE client = 'crate'").bind(JSON.stringify([...full, { type: "Research file", file: "old.md", key: "crate/intake/old", size: 16, research: true }])).run();
   assert.equal((await sourcesOf("crate")).at(-1).key, "crate/intake/old");
   assert.equal((await env.DB.prepare("SELECT status FROM clients WHERE id = 'crate'").first()).status, "setup");
+  // the list filled to its last place: 18 sources, a document sent along, and the new file in the place of the old
+  await env.DB.prepare("UPDATE client_intake SET sources = ? WHERE client = 'crate'").bind(JSON.stringify([...full.slice(0, 17), { type: "Research file", file: "old.md", key: "crate/intake/old", size: 16, research: true }, full[17]])).run();
+  assert.equal((await post("/crate/setup", [["action", "import"], ["file", [new Blob(["a menu"]), "menu.txt"]], ["research", [new Blob(["# new"]), "new.md"]]])).status, 303);
+  const swapped = await sourcesOf("crate");
+  assert.deepEqual(swapped.slice(-2).map((x) => [x.type, x.file]), [["Document", "menu.txt"], ["Research file", "new.md"]]);
+  assert.equal(swapped.length, 20); // 18 others, the document, the new file: the old one is gone
+  assert.deepEqual(await stored("crate"), swapped.slice(-2).map((x) => x.key).sort());
+  await env.DB.batch([
+    env.DB.prepare("UPDATE jobs SET state = 'failed' WHERE client = 'crate'"),
+    env.DB.prepare("UPDATE clients SET status = 'setup' WHERE id = 'crate'"),
+  ]);
+  await env.MEDIA.delete(swapped.slice(-2).map((x) => x.key));
+  await env.MEDIA.put("crate/intake/old", "# the last study");
   // with room for it, the new file takes the place of the last, which then goes
   await env.DB.prepare("UPDATE client_intake SET sources = ? WHERE client = 'crate'").bind(JSON.stringify([...full.slice(0, 19), { type: "Research file", file: "old.md", key: "crate/intake/old", size: 16, research: true }])).run();
   assert.equal((await post("/crate/setup", [["action", "import"], ["research", [new Blob(["# new"]), "new.md"]]])).status, 303);
