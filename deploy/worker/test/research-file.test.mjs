@@ -116,6 +116,13 @@ test("Import: one that is refused leaves the last research file where it was", a
   assert.equal(r.status, 400);
   assert.match(r.text, /at most 20 sources/);
   assert.deepEqual(await stored("crate"), ["crate/intake/old"]);
+  // a document sent along with a refused import is not left in the store either
+  await env.DB.prepare("UPDATE client_intake SET sources = ? WHERE client = 'crate'").bind(JSON.stringify(full.slice(0, 19))).run();
+  const two = await post("/crate/setup", [["action", "import"], ["file", [new Blob(["a menu"]), "menu.txt"]], ["research", [new Blob(["# new"]), "new.md"]]]);
+  assert.equal(two.status, 400); // the document is stored as the 20th source, then there is no room for the research file
+  assert.deepEqual(await stored("crate"), ["crate/intake/old"]);
+  assert.equal((await sourcesOf("crate")).length, 19);
+  await env.DB.prepare("UPDATE client_intake SET sources = ? WHERE client = 'crate'").bind(JSON.stringify([...full, { type: "Research file", file: "old.md", key: "crate/intake/old", size: 16, research: true }])).run();
   assert.equal((await sourcesOf("crate")).at(-1).key, "crate/intake/old");
   assert.equal((await env.DB.prepare("SELECT status FROM clients WHERE id = 'crate'").first()).status, "setup");
   // with room for it, the new file takes the place of the last, which then goes

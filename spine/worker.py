@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
 import socket
@@ -40,6 +41,7 @@ from . import formats as F
 from . import jobs as J
 from . import learn as L
 from . import manual as M
+from . import plat
 from . import remote as R
 from . import revise as RV
 from . import week as WK
@@ -84,7 +86,7 @@ def host_clients() -> list[str]:
 
 
 def caps() -> list[str]:
-    return [cap for cap, tool in (("claude", "claude"), ("render", "ffmpeg")) if shutil.which(tool)]
+    return [cap for cap, tool in (("claude", "claude"), ("render", "ffmpeg")) if plat.which(tool)]
 
 
 def register(cfg: dict) -> dict:
@@ -672,6 +674,10 @@ def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if os.name == "nt":   # every file here is UTF-8, which is not Windows' code page: this process and the jobs it starts
+        os.environ["PYTHONUTF8"] = "1"
+        if not sys.flags.utf8_mode:   # started without -X utf8: start again with it
+            return subprocess.call([sys.executable, "-X", "utf8", "-m", "spine.worker", *argv])
     if argv[:1] == ["login"] and len(argv) in (2, 4):
         login(argv[1], argv[3] if len(argv) == 4 and argv[2] == "--token" else None)
         return 0

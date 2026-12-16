@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 
 from . import clients as C
+from . import plat
 
 ROOT = Path(__file__).resolve().parent.parent
 REMOTION = ROOT / "engines" / "remotion"
@@ -83,7 +84,8 @@ def _duration(p: Path) -> float:
 
 
 def _run(cmd: list[str], cwd: Path = ROOT) -> None:
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    argv, kw = plat.call(cmd)
+    r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"{cmd[0]} failed: {(r.stderr or r.stdout).strip()[-500:]}")
 

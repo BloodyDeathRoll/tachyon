@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import plat
 from . import remote as R
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +32,7 @@ def spawn(kind: str, client: str, slot: str | None, argv: list[str], log: Path) 
     if R.config():
         return enqueue(kind, client, slot, {"argv": argv})
     with log.open("a") as out:
-        subprocess.Popen([sys.executable, "-m", *argv], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        subprocess.Popen([sys.executable, "-m", *argv], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **plat.detached())
     return None
 
 

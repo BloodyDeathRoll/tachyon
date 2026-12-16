@@ -1,0 +1,169 @@
+name: PC worker on Windows
+
+# The PC side (spine/, tools/, deploy/setup-pc.ps1) on a real Windows machine: the setup script as a
+# member runs it, the Python tests, and a smoke of what a job does there (npx through its .cmd shim,
+# an HTML film through Playwright and ffmpeg, a Remotion still). The Linux tests run beside it.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "spine/**"
+      - "tools/**"
+      - "tests/**"
+      - "deploy/setup-pc.ps1"
+      - "engines/remotion/package*.json"
+      - ".github/workflows/windows.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: ffmpeg (a member's PC gets it from winget; the runner has choco)
+        run: choco install ffmpeg -y --no-progress
+
+      - name: deploy/setup-pc.ps1 (no sign-in, no keys, no logon task)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File deploy\setup-pc.ps1 -SkipTask -SkipKeys
+
+      - name: The user's PATH as the setup left it (a new window on a PC reads it; a runner's later steps do not)
+        run: |
+          $bin = "$HOME\.local\bin"
+          if (-not (([Environment]::GetEnvironmentVariable("Path", "User") -split ";") -contains $bin)) { throw "setup-pc.ps1 did not put $bin on the user's PATH" }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - name: Python tests
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          npm install -g vercel --no-audit --no-fund   # test_link_by_hand looks for the vercel CLI on PATH
+          $skip = @(
+            # fails on main too since its fixed week (2026-W45) passed; not a Windows matter
+            "tests/test_dashboard.py::test_calendar_places_video_in_its_slot",
+            # these assert the Linux form itself; tests/test_plat.py asserts the same for this platform:
+            # ".venv/bin/python" in the allowed-tools rules and the prompts
+            "tests/test_learning.py::test_tool_rules_with_spaces_stay_whole",
+            "tests/test_lookups.py::test_every_film_writer_may_run_both_lookups",
+            "tests/test_lookups.py::test_the_planner_checks_its_spots_against_the_app",
+            "tests/test_lookups.py::test_weekly_film_prompts_name_the_lookups_and_say_nobody_answers",
+            # a fake runner that knows npx by the bare name (here it is npx.cmd by its path; the Remotion smoke below runs the real one)
+            "tests/test_dashboard.py::test_formats_are_new_layouts_rendered_at_size_with_the_reels_sound",
+            "tests/test_dashboard.py::test_formats_layout_that_does_not_typecheck_is_unregistered",
+            # Popen's start_new_session (here: creationflags), a 0600 file mode (Windows has none), ~/.nvm/.../bin/vercel
+            "tests/test_worker.py::test_spawn_enqueues_with_a_worker_and_forks_without",
+            "tests/test_worker.py::test_login_checks_the_session_and_saves_it",
+            "tests/test_worker.py::test_the_pcs_own_token_goes_into_worker_json_for_the_jobs_and_the_cron",
+            "tests/test_publish.py::test_vercel_found_under_nvm_when_cron_path_lacks_it"
+          ) | ForEach-Object { "--deselect=$_" }
+          .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider @skip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke - every spine module imports, the worker starts
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          .venv\Scripts\python.exe -c "import importlib, pkgutil, spine; mods = [m.name for m in pkgutil.walk_packages(spine.__path__, 'spine.')]; [importlib.import_module(m) for m in mods]; print(len(mods), 'modules')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TACHYON_HOME = "$env:RUNNER_TEMP\tachyon-home"
+          .venv\Scripts\python.exe -m spine.worker run
+          if ($LASTEXITCODE -ne 2) { throw "spine.worker run with no sign-in should say so and exit 2, got $LASTEXITCODE" }
+          .venv\Scripts\python.exe -c "from spine import plat, worker; print('caps', worker.caps()); assert worker.caps() == ['claude', 'render'], 'a PC without both takes no study and no render'; assert plat.WINDOWS and plat.venv_python(__import__('pathlib').Path('.venv')).exists()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke - ffmpeg and ffprobe
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
+        run: |
+          ffmpeg -v error -y -f lavfi -i "color=c=blue:size=320x240:duration=1" -c:v libx264 -pix_fmt yuv420p "$env:RUNNER_TEMP\c.mp4"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $d = ffprobe -v error -show_entries format=duration -of csv=p=0 "$env:RUNNER_TEMP\c.mp4"
+          if ([double]$d -lt 0.9) { throw "ffprobe read $d s" }
+
+      - name: Smoke - an HTML film through spine.render (Playwright + ffmpeg)
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $f = "$env:RUNNER_TEMP\film"
+          New-Item -ItemType Directory -Force $f | Out-Null
+          Set-Content -Path "$f\film.json" -Value '{"duration": 1, "width": 360, "height": 640}' -Encoding ascii
+          Set-Content -Path "$f\index.html" -Encoding utf8 -Value @'
+          <!doctype html><meta charset="utf-8"><body style="margin:0;background:#123"><h1 id=t style="color:#fff;font:40px sans-serif">Tachyon · ok</h1>
+          <script>window.__film={seek:t=>{document.getElementById('t').style.marginLeft=(t*100)+'px'}}</script>
+          '@
+          .venv\Scripts\python.exe -m spine.render $f "$env:RUNNER_TEMP\film.mp4" --fps 30
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe -m spine.render $f --still 0.5 "$env:RUNNER_TEMP\film.png"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $d = ffprobe -v error -show_entries format=duration -of csv=p=0 "$env:RUNNER_TEMP\film.mp4"
+          if ([double]$d -lt 0.9) { throw "the film is $d s" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\film.png")) { throw "no still" }
+
+      - name: Smoke - a Remotion still, npx started the way the jobs start it (spine/plat.py call)
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          Set-Content -Path engines\remotion\src\ci-smoke.tsx -Encoding utf8 -Value @'
+          import React from "react";
+          import { AbsoluteFill, Composition, registerRoot, staticFile, useCurrentFrame } from "remotion";
+          const Card: React.FC = () => {
+            const f = useCurrentFrame();
+            return (
+              <AbsoluteFill style={{ background: "#0b1d3a", alignItems: "center", justifyContent: "center" }}>
+                <img src={staticFile("fonts/rosa-icon.svg")} style={{ width: 120 }} />
+                <div style={{ color: "white", fontSize: 48, fontFamily: "sans-serif" }}>Windows · frame {f}</div>
+              </AbsoluteFill>
+            );
+          };
+          registerRoot(() => <Composition id="CiSmoke" component={Card} durationInFrames={30} fps={30} width={540} height={960} />);
+          '@
+          $out = "$env:RUNNER_TEMP\remotion.png"
+          .venv\Scripts\python.exe -c "import subprocess, sys; from spine import plat; cmd, kw = plat.call(['npx', 'remotion', 'still', 'src/ci-smoke.tsx', 'CiSmoke', sys.argv[1], '--frame=15', '--log=error']); print(cmd[0]); assert cmd[0].lower().endswith('npx.cmd'), cmd[0]; subprocess.run(cmd, cwd='engines/remotion', check=True, **kw)" $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path $out)) { throw "no Remotion still" }
+
+      - name: Smoke - claude, as the jobs start it
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
+        run: |
+          .venv\Scripts\python.exe -c "import subprocess; from spine import plat; cmd, kw = plat.call(['claude', '--version']); print(cmd); r = subprocess.run(cmd, capture_output=True, text=True, **kw); print(r.stdout.strip()); assert r.returncode == 0"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      # the tests type-check a film (npx tsc in engines/remotion) and look for the vercel CLI on PATH
+      - run: npm ci --no-audit --no-fund
+        working-directory: engines/remotion
+      - run: npm install -g vercel --no-audit --no-fund
+      - run: python -m pip install -q -e ".[dev]" playwright soundfile numpy
+      - run: python -m playwright install --with-deps chromium
+      # deselected: it fails on main too since its fixed week (2026-W45) passed
+      - run: python -m pytest -q -p no:cacheprovider --deselect tests/test_dashboard.py::test_calendar_places_video_in_its_slot

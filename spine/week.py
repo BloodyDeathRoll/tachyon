@@ -29,6 +29,7 @@ import yaml
 from . import caption as CAP
 from . import jobs as J
 from . import lessons as L
+from . import plat
 from . import clients as C
 from . import revise as R
 from . import schedule as SCH
@@ -42,8 +43,8 @@ MOTION = ROOT / "engines" / "remotion" / "motion.yaml"   # tools/motion_catalogu
 RECENT_MOTION = 30   # posts back that a style may not repeat
 PLAN_TIMEOUT = 20 * 60
 FILM_TIMEOUT = 25 * 60
-ALLOWED_PLAN = "Read Glob Grep Write WebSearch Bash(.venv/bin/python tools/spots.py:*)"   # WebSearch: a spot's season
-ALLOWED_FILM = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({R.SAT_PY} tools/spotfilm/sat.py:*) {R.LOOKUPS}"
+ALLOWED_PLAN = f"Read Glob Grep Write WebSearch Bash({plat.VENV} tools/spots.py:*)"   # WebSearch: a spot's season
+ALLOWED_FILM = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash({plat.VENV} -m spine.capture:*) Bash({plat.VENV} tools/footage.py:*) Bash({R.SAT_PY} tools/spotfilm/sat.py:*) {R.LOOKUPS}"
 DEFAULTS = {"auto": False, "day": "Thursday"}
 
 
@@ -167,9 +168,14 @@ def start(client: str, week: str, instructions: str | None = None, engine: str |
         raise
 
 
+def _tsc() -> subprocess.CompletedProcess:
+    cmd, kw = plat.call(["npx", "tsc", "--noEmit", "-p", "."])
+    return subprocess.run(cmd, cwd=ROOT / "engines" / "remotion", capture_output=True, text=True, **kw)
+
+
 def _claude(prompt: str, allowed: str, timeout: int) -> str:
-    r = subprocess.run(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits"],
-                       cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+    cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits"])
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout.strip()
@@ -181,13 +187,13 @@ def plan_prompt(client: str, week: str, times: list[str], out: Path) -> str:
     return f"""You are the marketing lead for the client "{client}". Plan next week's Instagram Reels.
 
 Read first: {c}/strategy.md, {c}/brand.md, {c}/product.md, {c}/audience.md, {c}/funnel.md,
-{c}/swipe.md, {c}/CHANGELOG.md, {MOTION.relative_to(ROOT)} (motion styles), every {c}/posts/*/meta.json and caption.txt (what already ran),
+{c}/swipe.md, {c}/CHANGELOG.md, {plat.sh(MOTION.relative_to(ROOT))} (motion styles), every {c}/posts/*/meta.json and caption.txt (what already ran),
 and {c}/industry.md, {c}/reports/ and {c}/lessons.yaml if they exist (the industry's practices; what worked).
 
 Week {week} has {len(times)} publishing slots (UTC):
 {chr(10).join('- ' + t for t in times)}
 
-Write {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} as YAML, exactly this shape, one item per slot in that order:
+Write {plat.sh(out.relative_to(ROOT) if out.is_relative_to(ROOT) else out)} as YAML, exactly this shape, one item per slot in that order:
 
 week: {week}
 items:
@@ -222,14 +228,14 @@ product.md; never "comment for the link" (link in bio, rosa.surf on screen, or a
 without a URL); no competitor names.
 Spots (operator, 2026-12-11: "choose spots you haven't used before that are pumping right now for
 intermediates and experts"). A video about a spot takes its spot from
-`.venv/bin/python tools/spots.py {client} pumping [country or region]` (one command per call, no pipe) and from
+`{plat.VENV} tools/spots.py {client} pumping [country or region]` (one command per call, no pipe) and from
 nowhere else: that list holds only spots no post has used, for intermediate to expert surfers, best
 rated today first. "Pumping right now" is the spot's high season this week, not today's rating: take a
 spot only after WebSearch finds a source (a surf guide's page for that break or its coast) that puts
 the week's month in its best season, and leave out a spot whose sources disagree or say another season.
 A different country for each video where the list allows. Any other spot
 a video names (a story's setting) must have a page and be new: check it with
-`.venv/bin/python tools/spots.py {client} find <name, town or country>`, which ends each line with `new` or
+`{plat.VENV} tools/spots.py {client} find <name, town or country>`, which ends each line with `new` or
 `used in <post>`. Never a spot marked used, never one with no line (W51 planned Lahinch and Bundoran,
 Ireland: the app lists no Irish spot). A town is not a spot: name the break as the app names it, with its country.
 {CAP.RULES}
@@ -441,7 +447,7 @@ the 3D floating Phone with real app Screens, H1/Sub type, an end card with the l
 "rosa.surf →", fast and fun pacing.{motion_block(meta.get("motion"))} Assets you may
 use: staticFile("{cdir}/<name>.png") for the files in engines/remotion/public/{cdir},
 staticFile("footage/<name>.mp4") for engines/remotion/public/footage, staticFile("fonts/rosa-icon.svg").
-footage: a clip no earlier post used, fetched with `.venv/bin/python tools/footage.py search "<query>"` then `.venv/bin/python tools/footage.py get <id> engines/remotion/public/footage/<slot>-<name>.mp4` (it refuses a used clip).
+footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> engines/remotion/public/footage/<slot>-<name>.mp4` (it refuses a used clip).
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
 earlier post used; never "wind can only polish" or any wind-polishes line.
@@ -512,12 +518,12 @@ def self_check(client: str, slot: str, source: Path, allowed: str = ALLOWED_FILM
     before = source.read_text()
     try:
         out = _claude(f"""Review one finished Instagram Reel for the client "{client}" before the operator sees it.
-Frames of the cut (the time is in each file name): read every image in {cdir.relative_to(ROOT)}.
+Frames of the cut (the time is in each file name): read every image in {plat.sh(cdir.relative_to(ROOT))}.
 Brief: {(sd / 'brief.md').read_text()}
 Brand: clients/{client}/brand.md.{L.notes_block(client)}
 Check the frames against the brief, the brand and every note above: the app large and only real
 Rosa screens, nothing cut off or outside the safe area, text readable, nothing the notes forbid.
-If something breaks them, fix it in {source.relative_to(ROOT)} only (keep everything else) and make
+If something breaks them, fix it in {plat.sh(source.relative_to(ROOT))} only (keep everything else) and make
 sure it still builds. End with one line: CHANGED: <what you fixed>, or OK.""", allowed, FILM_TIMEOUT)
     finally:
         shutil.rmtree(cdir, ignore_errors=True)
@@ -543,7 +549,7 @@ def produce(client: str, slot: str) -> None:
             raise RuntimeError(f"no film written for {slot}")
         before = (FILMS / "index.ts").read_text()
         register(fid)
-        r = subprocess.run(["npx", "tsc", "--noEmit", "-p", "."], cwd=ROOT / "engines" / "remotion", capture_output=True, text=True)
+        r = _tsc()
         if r.returncode != 0:
             (FILMS / "index.ts").write_text(before)   # never leave a broken film registered
             raise RuntimeError(f"film {fid} does not typecheck: {r.stdout[-300:]}")
@@ -553,7 +559,7 @@ def produce(client: str, slot: str) -> None:
         before = src.read_text()
         if self_check(client, slot, src):
             try:
-                r = subprocess.run(["npx", "tsc", "--noEmit", "-p", "."], cwd=ROOT / "engines" / "remotion", capture_output=True, text=True)
+                r = _tsc()
                 if r.returncode != 0:
                     raise RuntimeError(f"does not typecheck: {r.stdout[-300:]}")
                 verdicts = R.render(client, slot) | R.spec_verdicts(sd)
@@ -619,7 +625,7 @@ App theme: {meta.get('theme', 'dark')}. Brand: clients/{client}/brand.md. Number
 Build it as one self-contained page: {fdir}/index.html plus {fdir}/film.json, which holds
 {{"duration": <seconds>, "width": 1080, "height": 1920}}. Use any technique (CSS, SVG, canvas, WebGL,
 plain JS) but nothing from the network: copy every file you use into {fdir}/ with cp. Real Rosa app
-screens only, from engines/remotion/public/{cdir}/; footage: a clip no earlier post used, fetched with `.venv/bin/python tools/footage.py search "<query>"` then `.venv/bin/python tools/footage.py get <id> {fdir}/<name>.mp4` (it refuses a used clip); the
+screens only, from engines/remotion/public/{cdir}/; footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> {fdir}/<name>.mp4` (it refuses a used clip); the
 font engines/remotion/public/fonts/inter-latin-wght-normal.woff2 and the logo
 engines/remotion/public/fonts/rosa-icon.svg.
 
@@ -638,7 +644,7 @@ own. If you use <video>, seek it and return a promise that resolves once it has 
 y 285 to 1248 for reel; y 269 to 1248 for story): Instagram's own UI covers the rest. No text under
 38 px. No music or voice in the page; the soundtrack is mixed in afterwards.
 Never "comment for the link".{R.capture_hint(client)} Copy a new capture into {fdir}/ too.{NO_OPERATOR}{L.notes_block(client)}
-Look at your work: `.venv/bin/python -m spine.render {fdir} --still <seconds> {fdir}/.still.png` renders one
+Look at your work: `{plat.VENV} -m spine.render {fdir} --still <seconds> {fdir}/.still.png` renders one
 frame (and prints page errors); check several moments and fix what is off. Delete .still.png when
 done. Do not render the video, do not commit, do not edit files outside {fdir}/.{instructions_block(_batch_instructions(client, meta))}"""
 

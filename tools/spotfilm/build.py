@@ -123,7 +123,8 @@ def forecast_beats(spec: dict, payload: dict, start: str) -> list[dict]:
 
 def vo_words(wav: Path) -> list[tuple[str, float]]:
     """Every word of the recorded voice-over with the second it starts (tools/spotfilm/align.py)."""
-    py = os.environ.get("SPOTFILM_WHISPER_PY") or str(Path.home() / ".cache" / "tachyon-tts" / "venv" / "bin" / "python")
+    venv = Path.home() / ".cache" / "tachyon-tts" / "venv"
+    py = os.environ.get("SPOTFILM_WHISPER_PY") or str(venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
     r = subprocess.run([py, str(HERE / "align.py"), str(wav)], capture_output=True, text=True, check=True)
     return [tuple(x) for x in json.loads(r.stdout)]
 

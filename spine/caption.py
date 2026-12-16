@@ -36,6 +36,7 @@ import tempfile
 from pathlib import Path
 
 from . import clients as C
+from . import plat
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX = 2200
@@ -184,8 +185,8 @@ def credit_slot(client: str, slot: str) -> bool:
 
 
 def _claude(prompt: str, timeout: int = 10 * 60) -> str:
-    r = subprocess.run(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits"],
-                       cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+    cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits"])
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout
@@ -222,7 +223,7 @@ Answer with the fixed caption between <caption> and </caption> and nothing else.
 
 
 # ── uploads: read the video, write the caption ───────────────────────────────
-WHISPER_PY = Path.home() / ".cache" / "tachyon-tts" / "venv" / "bin" / "python"   # has faster_whisper
+WHISPER_PY = plat.venv_python(Path.home() / ".cache" / "tachyon-tts" / "venv")   # has faster_whisper
 
 
 def frames(video: Path, out: Path, n: int = 6) -> list[Path]:

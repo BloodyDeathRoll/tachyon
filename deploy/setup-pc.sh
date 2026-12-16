@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A PC as a Tachyon host (docs/CLOUDFLARE-PLAN.md, phase 8): everything a generation needs,
+# A Linux PC as a Tachyon host (docs/CLOUDFLARE-PLAN.md, phase 8; a Windows PC: deploy/setup-pc.ps1): everything a generation needs,
 # then the sign-in and the service. Run from the checkout, as the user who will run it:
 #
 #   git clone git@github.com:BloodyDeathRoll/tachyon.git ~/Projects/tachyon
