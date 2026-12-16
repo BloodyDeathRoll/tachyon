@@ -187,13 +187,13 @@ def plan_prompt(client: str, week: str, times: list[str], out: Path) -> str:
     return f"""You are the marketing lead for the client "{client}". Plan next week's Instagram Reels.
 
 Read first: {c}/strategy.md, {c}/brand.md, {c}/product.md, {c}/audience.md, {c}/funnel.md,
-{c}/swipe.md, {c}/CHANGELOG.md, {MOTION.relative_to(ROOT)} (motion styles), every {c}/posts/*/meta.json and caption.txt (what already ran),
+{c}/swipe.md, {c}/CHANGELOG.md, {plat.sh(MOTION.relative_to(ROOT))} (motion styles), every {c}/posts/*/meta.json and caption.txt (what already ran),
 and {c}/industry.md, {c}/reports/ and {c}/lessons.yaml if they exist (the industry's practices; what worked).
 
 Week {week} has {len(times)} publishing slots (UTC):
 {chr(10).join('- ' + t for t in times)}
 
-Write {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} as YAML, exactly this shape, one item per slot in that order:
+Write {plat.sh(out.relative_to(ROOT) if out.is_relative_to(ROOT) else out)} as YAML, exactly this shape, one item per slot in that order:
 
 week: {week}
 items:
@@ -259,7 +259,7 @@ def load_plan(out: Path) -> dict:
     try:
         return yaml.safe_load(out.read_text())
     except yaml.YAMLError as e:
-        _claude(f"{out} does not parse as YAML: {e}\nFix only the quoting: write every brief and caption as "
+        _claude(f"{plat.sh(out)} does not parse as YAML: {e}\nFix only the quoting: write every brief and caption as "
                 f"a | block scalar and quote any other value with \": \" in it. Keep every value word for word. Write the file and nothing else.",
                 ALLOWED_PLAN, PLAN_TIMEOUT)
         return yaml.safe_load(out.read_text())
@@ -518,12 +518,12 @@ def self_check(client: str, slot: str, source: Path, allowed: str = ALLOWED_FILM
     before = source.read_text()
     try:
         out = _claude(f"""Review one finished Instagram Reel for the client "{client}" before the operator sees it.
-Frames of the cut (the time is in each file name): read every image in {cdir.relative_to(ROOT)}.
+Frames of the cut (the time is in each file name): read every image in {plat.sh(cdir.relative_to(ROOT))}.
 Brief: {(sd / 'brief.md').read_text()}
 Brand: clients/{client}/brand.md.{L.notes_block(client)}
 Check the frames against the brief, the brand and every note above: the app large and only real
 Rosa screens, nothing cut off or outside the safe area, text readable, nothing the notes forbid.
-If something breaks them, fix it in {source.relative_to(ROOT)} only (keep everything else) and make
+If something breaks them, fix it in {plat.sh(source.relative_to(ROOT))} only (keep everything else) and make
 sure it still builds. End with one line: CHANGED: <what you fixed>, or OK.""", allowed, FILM_TIMEOUT)
     finally:
         shutil.rmtree(cdir, ignore_errors=True)

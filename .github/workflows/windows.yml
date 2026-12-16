@@ -71,6 +71,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Smoke - every spine module imports, the worker starts
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
         env:
           PYTHONUTF8: "1"
         run: |
@@ -83,6 +84,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Smoke - ffmpeg and ffprobe
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
         run: |
           ffmpeg -v error -y -f lavfi -i "color=c=blue:size=320x240:duration=1" -c:v libx264 -pix_fmt yuv420p "$env:RUNNER_TEMP\c.mp4"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -90,6 +92,7 @@ jobs:
           if ([double]$d -lt 0.9) { throw "ffprobe read $d s" }
 
       - name: Smoke - an HTML film through spine.render (Playwright + ffmpeg)
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
         env:
           PYTHONUTF8: "1"
         run: |
@@ -109,6 +112,7 @@ jobs:
           if (-not (Test-Path "$env:RUNNER_TEMP\film.png")) { throw "no still" }
 
       - name: Smoke - a Remotion still, npx started the way the jobs start it (spine/plat.py call)
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
         env:
           PYTHONUTF8: "1"
         run: |
@@ -132,6 +136,7 @@ jobs:
           if (-not (Test-Path $out)) { throw "no Remotion still" }
 
       - name: Smoke - claude, as the jobs start it
+        if: ${{ !cancelled() }}   # each smoke says its own, whatever the step before said
         run: |
           .venv\Scripts\python.exe -c "import subprocess; from spine import plat; cmd, kw = plat.call(['claude', '--version']); print(cmd); r = subprocess.run(cmd, capture_output=True, text=True, **kw); print(r.stdout.strip()); assert r.returncode == 0"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

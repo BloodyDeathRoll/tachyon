@@ -201,7 +201,7 @@ def _vo_intro(slot_dir: Path) -> str:
         return ""
     return f"""
 The video has a voice-over, spoken from {vo.get('start', 0)} s: the script is the "voiceover" →
-"script" field of {slot_dir.relative_to(ROOT)}/meta.json. If a note is about what the voice says, or
+"script" field of {plat.sh(slot_dir.relative_to(ROOT))}/meta.json. If a note is about what the voice says, or
 your edit changes the film's message, rewrite that field (edit nothing else in meta.json): the
 pipeline records it again in the same voice, in one take. Keep it casual first person, about as
 long as now, and true to clients/<client>/product.md."""
@@ -220,7 +220,7 @@ def _motion_intro(slot_dir: Path) -> str:
     return f"""
 Motion style: this reel uses {now}. If the notes name another style, find it by its `style`
 name in engines/remotion/motion.yaml, rebuild the motion in it (adapt it, never copy the piece)
-and set "motion" to its id in {slot_dir.relative_to(ROOT) if slot_dir.is_relative_to(ROOT) else slot_dir}/meta.json.
+and set "motion" to its id in {plat.sh(slot_dir.relative_to(ROOT) if slot_dir.is_relative_to(ROOT) else slot_dir)}/meta.json.
 """
 
 
@@ -233,7 +233,7 @@ The operator rejected the current cut with these notes:
 ---
 {_motion_intro(slot_dir)}
 {_engine_intro(film, slot_dir)}
-If a note is about the post text, edit {slot_dir.relative_to(ROOT)}/caption.txt instead.{_vo_intro(slot_dir)}{capture_hint(client)}
+If a note is about the post text, edit {plat.sh(slot_dir.relative_to(ROOT))}/caption.txt instead.{_vo_intro(slot_dir)}{capture_hint(client)}
 
 Rules: keep every text and UI element inside the safe box (SAFE in lib.tsx); numbers only from
 clients/{client}/product.md; never "comment for the link"; no AI-generated footage; new footage only via
@@ -247,7 +247,7 @@ Do every note in full. You have full access: edit any file a note needs (the fil
 meta.json, captures) and run any script it needs (e.g. Playwright to reshoot app frames). Never stop
 to ask for approval and never leave a note undone as "out of scope".
 To drop the voice-over, delete the "voiceover", "voiceover_script" and "voiceover_voice" keys from
-{slot_dir.relative_to(ROOT) if slot_dir.is_relative_to(ROOT) else slot_dir}/meta.json.
+{plat.sh(slot_dir.relative_to(ROOT) if slot_dir.is_relative_to(ROOT) else slot_dir)}/meta.json.
 Do not render the video, do not commit. End with one line per change you made."""
 
 
@@ -263,9 +263,9 @@ the constants exported by the film file)."""
 
 def _check_intro(film: dict, slot_dir: Path) -> str:
     if film.get("engine") == "html":
-        return (f"Paths here are relative to the repo root {ROOT}, where your shell starts. Check frames with\n"
+        return (f"Paths here are relative to the repo root {plat.sh(ROOT)}, where your shell starts. Check frames with\n"
                 f"`{plat.VENV} -m spine.render {film['dir']} --still <seconds> {plat.sh(slot_dir / '.still.png')}` and look at them.")
-    return f"""Paths here are relative to the repo root {ROOT}; your shell starts in engines/remotion.
+    return f"""Paths here are relative to the repo root {plat.sh(ROOT)}; your shell starts in engines/remotion.
 After editing, run `npx tsc --noEmit -p .` and fix any error. Check frames with
 `npx remotion still src/index.ts {film['reel']} {plat.sh(slot_dir / '.still.png')} --frame=N` and look at them."""
 

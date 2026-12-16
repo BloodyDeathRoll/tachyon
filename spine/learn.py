@@ -59,13 +59,13 @@ def fetch_sources(client: str, payload: dict, cfg: dict | None = None) -> list[s
             d.mkdir(parents=True, exist_ok=True)
             p = d / (str(s["n"]) + "-" + re.sub(r"[^\w.-]+", "_", str(s["file"]))[-100:])
             p.write_bytes(R.call("GET", f"/api/intake/{client}/{s['n']}", cfg=cfg, timeout=600, parse=False))
-            lines.append(f"- {s.get('type', 'Document')}: the file {p.relative_to(ROOT) if p.is_relative_to(ROOT) else p}")
+            lines.append(f"- {s.get('type', 'Document')}: the file {plat.sh(p.relative_to(ROOT) if p.is_relative_to(ROOT) else p)}")
     return lines
 
 
 def prompt(client: str, payload: dict, sources: list[str], handle: str | None) -> str:
     d = work_dir(client)
-    rel = d.relative_to(ROOT) if d.is_relative_to(ROOT) else d
+    rel = plat.sh(d.relative_to(ROOT) if d.is_relative_to(ROOT) else d)   # as a prompt writes a path, on Windows too
     answers = "\n".join(f"- {q} {a}" for q, a in (payload.get("answers") or {}).items())
     changes = str(payload.get("changes") or "").strip()
     again = f"""
