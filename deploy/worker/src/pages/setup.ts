@@ -479,7 +479,9 @@ async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promis
     : edit
       ? `<span class=hint>Nothing is saved until you choose.</span>${cancel}<button class='btn pri' form=fa name=action value=save>Save</button>`
       : `<span class=hint>Change, add or remove anything here at any time.</span>${editLink}`;
-  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}`;
+  // an imported study is read from its file, the first time and every time after: the page says so where Learn again is
+  const from = review && i.sources.some((x) => x.research) ? " · read from your research file: Learn again and Ask for changes read it again, with no web research" : "";
+  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date${from}</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}`;
 }
 
 /** Everything Tachyon holds about the client's industry, as one file: what the operator told it,
@@ -576,21 +578,23 @@ export async function setupPost(p: Page, req: Request): Promise<Response> {
     return redirect(back);
   }
   if (st === "setup" && action === "import") {
-    await applyForm(p, form, i, action);
+    // every check before anything is stored or removed: a refused import leaves the intake and its files as they were
     const file = form.get("research") as unknown;
     if (!(file instanceof File) || file.size === 0) throw new HttpError(400, "file", "choose the research file first");
     if (!RESEARCH.test(file.name)) throw new HttpError(400, "file", "a research file is a .md, .txt or .pdf file");
     if (file.size > MAX_FILE) throw new HttpError(413, "size", "a file may be 25 MB at most");
-    // one research file: a new one takes the place of the last
-    for (const old of i.sources.filter((x) => x.research)) if (old.key) await p.env.MEDIA.delete(old.key).catch(() => {});
-    i.sources = i.sources.filter((x) => !x.research);
-    if (i.sources.length >= MAX_SOURCES) throw new HttpError(400, "sources", `at most ${MAX_SOURCES} sources`);
+    await applyForm(p, form, i, action);
+    // one research file: a new one takes the place of the last, so the last does not count against the limit
+    const old = i.sources.filter((x) => x.research);
+    const rest = i.sources.filter((x) => !x.research);
+    if (rest.length >= MAX_SOURCES) throw new HttpError(400, "sources", `at most ${MAX_SOURCES} sources`);
     if (!(await roomFor(p.env.MEDIA, file.size))) throw new HttpError(507, "storage", "the file store is full");
     const name = file.name.replace(/[^\w. -]+/g, "_").slice(-120) || "research.md";
     const key = `${p.client.id}/intake/${[...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
     await p.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || "application/octet-stream" } });
-    i.sources.push({ type: "Research file", file: name, key, size: file.size, research: true });
+    i.sources = [...rest, { type: "Research file", file: name, key, size: file.size, research: true }];
     await saveIntake(p, i);
+    for (const x of old) if (x.key) await p.env.MEDIA.delete(x.key).catch(() => {}); // only once the intake no longer names it
     await enqueue(p, i, "setup");
     return redirect(back);
   }

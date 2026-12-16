@@ -76,3 +76,63 @@ test("Import: a research file in place of the study; the PC's job is told which 
   const intake = JSON.parse((await env.DB.prepare("SELECT sources FROM client_intake WHERE client = 'atlas'").first()).sources);
   assert.deepEqual(intake.map((s) => [s.type, s.file ?? s.url]), [["Website", "https://atlasbikes.example/"], ["Research file", "mine.txt"]]);
 });
+
+const sourcesOf = async (client) => JSON.parse((await env.DB.prepare("SELECT sources FROM client_intake WHERE client = ?").bind(client).first()).sources);
+const stored = async (client) => (await env.MEDIA.list({ prefix: `${client}/intake/` })).objects.map((o) => o.key).sort();
+
+test("Import: only while the client is being set up; a .pdf is a research file; a file may be 25 MB at most", async () => {
+  // an active client has no import
+  let r = await post("/nomad/setup", [["action", "import"], ["research", [new Blob(["# x"]), "x.md"]]]);
+  assert.equal(r.status, 400);
+  assert.match(r.text, /not possible while the client is active/);
+  // atlas is learning from mine.txt: the same answer until it is stopped
+  r = await post("/atlas/setup", [["action", "import"], ["research", [new Blob(["%PDF-1.7"]), "Study 2026.pdf"]]]);
+  assert.equal(r.status, 400);
+  await post("/atlas/setup", [["action", "stop"]]);
+  // too large: refused before anything is stored or removed
+  const before = { sources: await sourcesOf("atlas"), files: await stored("atlas") };
+  r = await post("/atlas/setup", [["action", "import"], ["research", [new Blob([new Uint8Array(25 * 1024 * 1024 + 1)]), "big.md"]]]);
+  assert.equal(r.status, 413);
+  assert.deepEqual({ sources: await sourcesOf("atlas"), files: await stored("atlas") }, before);
+  // a .pdf: taken, in place of mine.txt, whose object goes once the intake names the new one
+  r = await post("/atlas/setup", [["action", "import"], ["research", [new Blob(["%PDF-1.7"]), "Study 2026.pdf"]]]);
+  assert.equal(r.status, 303);
+  const now = await sourcesOf("atlas");
+  assert.deepEqual(now.map((s) => [s.type, s.file ?? s.url, Boolean(s.research)]), [["Website", "https://atlasbikes.example/", false], ["Research file", "Study 2026.pdf", true]]);
+  assert.deepEqual(await stored("atlas"), [now[1].key]);
+  assert.equal(JSON.parse((await env.DB.prepare("SELECT payload FROM jobs WHERE client = 'atlas' AND kind = 'learn' AND state = 'queued'").first()).payload).import, 1);
+});
+
+test("Import: one that is refused leaves the last research file where it was", async () => {
+  // a client whose list is full without its research file (not reachable from the page): the import is refused
+  const full = Array.from({ length: 20 }, (_, n) => ({ type: "Website", url: `https://crate.example/${n}`, note: "" }));
+  await env.MEDIA.put("crate/intake/old", "# the last study");
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO clients (id, name, status, created_at) VALUES ('crate', 'Crate', 'setup', ?)").bind(NOW),
+    env.DB.prepare("INSERT INTO memberships (user, client) VALUES (1, 'crate')"),
+    env.DB.prepare("INSERT INTO client_intake (client, industry, summary, notes, sources, answers, updated_by, updated_at) VALUES ('crate', '', '', '', ?, '{}', 1, ?)").bind(JSON.stringify([...full, { type: "Research file", file: "old.md", key: "crate/intake/old", size: 16, research: true }]), NOW),
+  ]);
+  const r = await post("/crate/setup", [["action", "import"], ["research", [new Blob(["# new"]), "new.md"]]]);
+  assert.equal(r.status, 400);
+  assert.match(r.text, /at most 20 sources/);
+  assert.deepEqual(await stored("crate"), ["crate/intake/old"]);
+  assert.equal((await sourcesOf("crate")).at(-1).key, "crate/intake/old");
+  assert.equal((await env.DB.prepare("SELECT status FROM clients WHERE id = 'crate'").first()).status, "setup");
+  // with room for it, the new file takes the place of the last, which then goes
+  await env.DB.prepare("UPDATE client_intake SET sources = ? WHERE client = 'crate'").bind(JSON.stringify([...full.slice(0, 19), { type: "Research file", file: "old.md", key: "crate/intake/old", size: 16, research: true }])).run();
+  assert.equal((await post("/crate/setup", [["action", "import"], ["research", [new Blob(["# new"]), "new.md"]]])).status, 303);
+  const now = await sourcesOf("crate");
+  assert.equal(now.length, 20);
+  assert.deepEqual(await stored("crate"), [now.at(-1).key]);
+  assert.notEqual(now.at(-1).key, "crate/intake/old");
+});
+
+test("an imported study at review: the page says learning again reads the file, not the web", async () => {
+  await env.DB.batch([
+    env.DB.prepare("UPDATE jobs SET state = 'done' WHERE client = 'crate'"),
+    env.DB.prepare("UPDATE clients SET status = 'review' WHERE id = 'crate'"),
+    env.DB.prepare("INSERT INTO client_files (client, name, text, version, updated_by, updated_at) VALUES ('crate', 'industry.md', ?, 1, 1, ?), ('crate', 'industry-short.md', ?, 1, 1, ?)").bind(LONG, NOW, SHORT, NOW),
+  ]);
+  assert.match(await (await get("/crate/setup")).text(), /every line has a link and a date · read from your research file: Learn again and Ask for changes read it again, with no web research<\/p>/);
+  assert.doesNotMatch(await (await get("/nomad/setup")).text(), /read from your research file/); // a studied client: nothing of it
+});
