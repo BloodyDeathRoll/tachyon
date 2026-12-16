@@ -169,8 +169,11 @@ def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) 
         # utf-8 said outright: a worker started without PYTHONUTF8=1 would send the prompt as cp1252
         p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **({"stdin": subprocess.PIPE, "text": True, "encoding": "utf-8"} if kw else {}))
         if kw:   # the prompt on stdin (spine/plat.py call)
-            p.stdin.write(kw["input"])
-            p.stdin.close()
+            try:
+                p.stdin.write(kw["input"])
+                p.stdin.close()
+            except OSError:   # claude ended before it read the prompt: its exit code and its log say why
+                pass
         end = time.monotonic() + timeout
         while p.poll() is None:
             if stop.is_set() or time.monotonic() > end:
