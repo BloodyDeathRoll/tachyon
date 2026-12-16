@@ -74,6 +74,21 @@ jobs:
           if ($s.url -ne $env:API) { throw "the Worker listens at $($s.url)" }
           "MEMBER=$($s.member)" >> $env:GITHUB_ENV
           "ADMIN=$($s.admin)" >> $env:GITHUB_ENV
+          (Invoke-WebRequest -Uri "$env:API/login" -SkipHttpErrorCheck).StatusCode
+
+      - name: The Worker is still up in a later step
+        shell: powershell
+        run: |
+          $ok = $false
+          foreach ($i in 1..10) {
+            try { $r = Invoke-WebRequest -UseBasicParsing -Uri "$env:API/login"; Write-Host "login: $($r.StatusCode)"; $ok = $true; break } catch { Write-Host "try ${i}: $($_.Exception.Message)"; Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) {
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match "node|workerd" } | ForEach-Object { Write-Host "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
+            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -eq 8787 } | Format-Table | Out-String | Write-Host
+            Write-Host "---- server.err"; Get-Content "$env:RUNNER_TEMP\server.err" -ErrorAction SilentlyContinue
+            throw "the Worker does not answer"
+          }
 
       - name: Every script parses in Windows PowerShell 5.1 (what a member's PC runs them with)
         shell: powershell
@@ -264,15 +279,20 @@ jobs:
           if ($s.state -ne "ready") { throw "the second run ended as $($s.state): $($s.text)" }
           Write-Host "second run: $([int]((Get-Date) - $t0).TotalSeconds) s"
 
+      - name: Logs in one folder
+        if: ${{ always() }}
+        run: |
+          $d = "$env:RUNNER_TEMP\logs"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          foreach ($f in "$env:LOCALAPPDATA\Tachyon\*.log", "$env:LOCALAPPDATA\Tachyon\status.json", "$HOME\.tachyon\logs\*", "$env:RUNNER_TEMP\motw\screen.png", "$env:RUNNER_TEMP\server.err") {
+            Copy-Item $f $d -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem $d | Format-Table Name, Length | Out-String | Write-Host
+
       - name: Logs
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: installer-logs
           if-no-files-found: ignore
-          path: |
-            ~/AppData/Local/Tachyon/*.log
-            ~/AppData/Local/Tachyon/status.json
-            ~/.tachyon/logs/
-            ${{ runner.temp }}/motw/screen.png
-            ${{ runner.temp }}/server.err
+          path: ${{ runner.temp }}/logs
