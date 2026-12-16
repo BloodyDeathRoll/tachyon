@@ -271,6 +271,7 @@ function learningPage(p: Page, i: Intake, job: JobRow | null): string {
 const ANSWERS = "Answers from the operator";
 const CORRECTED = "Corrected by the client";
 const CORRECTED_NOTE = "The client read the summary of this file and corrected it. Where a section above disagrees with these points, these points win.";
+const OWN_HEAD = new RegExp(`^## +(?=(?:${ANSWERS}|${CORRECTED})[ \\t]*$)`, "gm"); // a `## ` line that would read as one of the two
 const DROPPED = "Removed or reworded by the client (do not use):";
 const OWN = "Added by the client"; // the edit form's spare section, for a fact that fits no other
 
@@ -338,7 +339,8 @@ function joinLong(learned: string, s: Short, corrected: boolean, dropped: string
   return `${out.filter(Boolean).join("\n\n")}\n`;
 }
 
-const oneLine = (v: unknown, max = 600): string => (typeof v === "string" ? v : "").replace(/\s+/g, " ").trim().replace(/^[#*\-\s]+/, "").slice(0, max).trim();
+// a list or heading marker in front is taken off (the file's own syntax); "-5% churn" and "#tag" are the client's words and stay
+const oneLine = (v: unknown, max = 600): string => (typeof v === "string" ? v : "").replace(/\s+/g, " ").trim().replace(/^(?:(?:[-*]|#+)\s+)+/, "").slice(0, max).trim();
 const lines = (v: unknown, max: number): string => (typeof v === "string" ? v : "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 
 /** What the file page's form holds, written to both files: the edited summary or the edited
@@ -382,11 +384,16 @@ async function applyFile(p: Page, form: FormData, i: Intake): Promise<boolean> {
     const secs: Sec[] = [];
     for (let k = 0; k < Math.min(Number(text(form, "secs", 3)) || 0, 80); k++) {
       const title = lines(form.get(`lt${k}`), 120).replace(/\n+/g, " ").replace(/^#+\s*/, ""); // its spacing kept: "1  Ecosystem" is the learned form
-      const body = lines(form.get(`lb${k}`), 40000);
+      // the two sections this page writes are not the client's to write: a heading by that name inside a body is kept as text, one level down
+      const body = lines(form.get(`lb${k}`), 40000).replace(OWN_HEAD, "### ");
+      if (title === ANSWERS || title === CORRECTED) throw new HttpError(400, "file", `"${title}" is a section Tachyon writes: give yours another name`);
       if (title && body) secs.push({ title, body });
     }
     if (!secs.length) throw new HttpError(400, "file", "the file needs at least one section");
-    learned = [sectionsOf(had.learned).pre, ...secs.map((x) => `## ${x.title}\n\n${x.body}`)].filter(Boolean).join("\n\n");
+    // sections sent back as they were leave the text as it was, whatever its spacing: nothing changed
+    const cur = sectionsOf(had.learned);
+    const same = secs.length === cur.secs.length && secs.every((x, k) => x.title === cur.secs[k]!.title && x.body === lines(cur.secs[k]!.body, 40000));
+    if (!same) learned = [cur.pre, ...secs.map((x) => `## ${x.title}\n\n${x.body}`)].filter(Boolean).join("\n\n");
   }
   const sumChanged = s1.line !== s0.line || JSON.stringify(s1.tiles) !== JSON.stringify(s0.tiles);
   const now = new Set(s1.tiles.flatMap((t) => t.points));

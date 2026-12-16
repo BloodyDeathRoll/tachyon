@@ -7,7 +7,7 @@
 
 import type { Ctx, PostRow } from "../db.ts";
 import { working, type JobRow, type PcDown } from "../jobs.ts";
-import type { UserRow } from "../members.ts";
+import { HOST_SERVES, type UserRow } from "../members.ts";
 import { CSS as LOCAL_CSS, DTP_JS, ICONS as LOCAL_ICONS, LOCK_JS, PV_JS, SEG_JS } from "./ui.gen.ts";
 
 export type Json = Record<string, unknown>;
@@ -35,6 +35,7 @@ export interface Page {
   nav: { id: string; name: string }[]; // the switcher: the user's clients only
   now: number;
   pc?: PcDown | null; // the PC that makes this client's videos is not answering (src/jobs.ts pcDown): every page says so
+  about?: string; // the client the note is about, on a page that is no client's own (the admin's list after an approval)
 }
 
 export const CAPTION_LOCKED = new Set(["PUBLISHING", "PUBLISHED", "MEASURING", "ANALYZED", "MANUAL_HANDOFF"]);
@@ -340,9 +341,11 @@ const FLASH: Record<string, [string, string, boolean]> = {
 };
 
 function flashBanner(p: Page): string {
-  const f = FLASH[p.env.FLASH ?? ""];
-  if (!f) return "";
-  const settings = f[2] && p.client.id ? `<a class='btn sec small' href='${path(p.client.id)}/settings'>Open Settings</a>` : "";
+  const key = p.env.FLASH ?? "";
+  if (!Object.hasOwn(FLASH, key)) return ""; // the cookie is the browser's to set: "constructor" is no note
+  const f = FLASH[key]!;
+  const about = p.about ?? p.client.id;
+  const settings = f[2] && about ? `<a class='btn sec small' href='${path(about)}/settings'>Open Settings</a>` : "";
   return `<div class='banner ok' role=status><span><b>${f[0]}</b>${f[1]}</span>${settings}</div>`;
 }
 
@@ -367,7 +370,7 @@ export function jobLine(j: JobRow, now: number): string {
 
 /** The PCs registered for this client and when they last polled. */
 export async function hostsLine(db: D1Database, client: string, now: number): Promise<string> {
-  const rows = (await db.prepare("SELECT name, last_seen FROM hosts WHERE clients LIKE ? ORDER BY last_seen DESC").bind(`%${JSON.stringify(client)}%`).all<{ name: string; last_seen: number }>()).results;
+  const rows = (await db.prepare(`SELECT name, last_seen FROM hosts WHERE clients LIKE ? AND ${HOST_SERVES} ORDER BY last_seen DESC`).bind(`%${JSON.stringify(client)}%`, client, client).all<{ name: string; last_seen: number }>()).results;
   if (!rows.length) return `No PC has registered with ${esc(client)}'s files yet.`;
   return "PCs: " + rows.map((h) => `${esc(h.name)} (seen ${ago(new Date(h.last_seen).toISOString(), now)})`).join(", ");
 }
