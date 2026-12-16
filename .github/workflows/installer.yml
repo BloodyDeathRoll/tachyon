@@ -118,8 +118,8 @@ jobs:
           New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
           Invoke-WebRequest -Uri "$env:API/pc/setup.cmd" -Headers @{ Cookie = "s=$env:MEMBER" } -SkipHeaderValidation -OutFile $f
           $t = Get-Content -Raw $f
-          if ($t -notmatch 'set "TACHYON_API=http://127\.0\.0\.1:8787"') { throw "the file does not name the Worker" }
-          if ($t -notmatch 'set "TACHYON_CODE=[0-9a-f]{32}"') { throw "the file has no code" }
+          if ($t -notmatch 'set "TACHYON_SETUP_API=http://127\.0\.0\.1:8787"') { throw "the file does not name the Worker" }
+          if ($t -notmatch 'set "TACHYON_SETUP_CODE=[0-9a-f]{32}"') { throw "the file has no code" }
           "SETUP=$f" >> $env:GITHUB_ENV
 
       - name: What Windows shows for a downloaded .cmd (told, not judged - a Server image, not Windows 11 Home)

@@ -74,11 +74,11 @@ export async function setupFile(env: PcEnv, user: UserRow, origin: string, now: 
   const cmd = [
     "@echo off",
     "rem Tachyon Setup: connects this PC to your Tachyon account. Double-click it once.",
-    `set "TACHYON_API=${origin}"`,
-    `set "TACHYON_CODE=${code}"`,
+    `set "TACHYON_SETUP_API=${origin}"`,
+    `set "TACHYON_SETUP_CODE=${code}"`,
     // Windows PowerShell finds its own modules: a window opened from PowerShell 7 hands down that one's
     'set "PSModulePath="',
-    `start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; iex (Invoke-RestMethod -UseBasicParsing -UserAgent 'tachyon-pc/1' -Uri ($env:TACHYON_API + '/pc/boot.ps1'))"`,
+    `start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; iex (Invoke-RestMethod -UseBasicParsing -UserAgent 'tachyon-pc/1' -Uri ($env:TACHYON_SETUP_API + '/pc/boot.ps1'))"`,
     "",
   ].join("\r\n");
   return new Response(cmd, {
@@ -103,7 +103,7 @@ const BOOT = String.raw`# Tachyon Setup (served by the Worker, src/pc.ts): sign 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$Api = ([string]$env:TACHYON_API).TrimEnd("/")
+$Api = ([string]$env:TACHYON_SETUP_API).TrimEnd("/")
 $Base = Join-Path $env:LOCALAPPDATA "Tachyon"
 $App = Join-Path $Base "app"
 $Log = Join-Path $Base "setup.log"
@@ -144,7 +144,7 @@ try {
       if ($old.api -eq $Api -and $old.token) { Call "GET" "/api/pc/state" $old.token $null | Out-Null; $Token = $old.token; $HostId = $old.host }
     } catch { Note "the saved sign-in is not good any more: $_" }
   }
-  if (-not $Token -and $env:TACHYON_CODE) { $Token = Redeem $env:TACHYON_CODE }
+  if (-not $Token -and $env:TACHYON_SETUP_CODE) { $Token = Redeem $env:TACHYON_SETUP_CODE }
   if (-not $Token) {
     # the file's code ran out or was used: a new one, approved by the signed-in user in the browser
     $code = Hex 16

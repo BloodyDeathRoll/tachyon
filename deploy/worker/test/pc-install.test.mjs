@@ -36,7 +36,7 @@ async function call(method, path, { as, token, body, form, raw, headers } = {}) 
   return { status: res.status, headers: res.headers, text, bytes, json };
 }
 
-const codeOf = (file) => /set "TACHYON_CODE=([0-9a-f]{32})"/.exec(file)?.[1];
+const codeOf = (file) => /set "TACHYON_SETUP_CODE=([0-9a-f]{32})"/.exec(file)?.[1];
 
 test("Connect this PC: the file carries the Worker's address and a code that is the PC's token, once", async () => {
   assert.equal((await call("GET", "/pc/setup.cmd")).status, 302); // nobody signed in: to the sign-in page
@@ -44,7 +44,7 @@ test("Connect this PC: the file carries the Worker's address and a code that is 
   assert.equal(f.status, 200);
   assert.equal(f.headers.get("Content-Disposition"), 'attachment; filename="Tachyon-Setup.cmd"');
   assert.match(f.text, /^@echo off\r\n/);
-  assert.match(f.text, /set "TACHYON_API=http:\/\/t"\r\n/);
+  assert.match(f.text, /set "TACHYON_SETUP_API=http:\/\/t"\r\n/);
   assert.match(f.text, /powershell\.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden/);
   assert.match(f.text, /set "PSModulePath="\r\n/); // opened from a PowerShell 7 window too
   const code = codeOf(f.text);
