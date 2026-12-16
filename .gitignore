@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+*.egg-info/
 clients/*/tachyon.db
 clients/*/posts/*/video.mp4
 clients/*/posts/*/cover.jpg

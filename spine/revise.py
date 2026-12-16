@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import clients as C
 from . import jobs as J
+from . import plat
 from .db import DB
 from .remote import RemoteError
 
@@ -33,15 +34,15 @@ ROOT = Path(__file__).resolve().parent.parent
 REMOTION = ROOT / "engines" / "remotion"
 EDIT_TIMEOUT = 25 * 60
 RENDER_TIMEOUT_MS = 180_000   # delayRender limit; large stock clips took > 28 s to fetch
-SAT_PY = Path.home() / ".cache" / "tachyon-sat" / "venv" / "bin" / "python"   # rasterio, for tools/spotfilm/sat.py
+SAT_PY = plat.sh(plat.venv_python(Path.home() / ".cache" / "tachyon-sat" / "venv"))   # rasterio, for tools/spotfilm/sat.py; as a prompt writes it
 # the app's spot list and the country view of a map film: without them a film writer stopped to ask for
 # a command nobody could approve, and a weekly run wrote 9 of 14 films not at all (W51, 2026-12-11)
-LOOKUPS = "WebSearch Bash(.venv/bin/python tools/spots.py:*) Bash(.venv/bin/python tools/spotfilm/country.py:*)"   # WebSearch: a spot's season
-ALLOWED = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}"
+LOOKUPS = f"WebSearch Bash({plat.VENV} tools/spots.py:*) Bash({plat.VENV} tools/spotfilm/country.py:*)"   # WebSearch: a spot's season
+ALLOWED = f"Read Edit Write Glob Grep Bash(npx tsc:*) Bash(npx remotion still:*) Bash(cd:*) Bash({plat.VENV} -m spine.capture:*) Bash({plat.VENV} tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}"
 # engine "html" (Claude's own HTML film, spine/render.py): Playwright lives in the venv, not in the cron/dashboard python
-VENV_PY = str(ROOT / ".venv" / "bin" / "python") if (ROOT / ".venv" / "bin" / "python").exists() else sys.executable
-ALLOWED_HTML = ("Read Edit Write Glob Grep Bash(cp:*) Bash(mkdir:*) Bash(ls:*) Bash(.venv/bin/python -m spine.render:*) "
-                f"Bash(.venv/bin/python -m spine.capture:*) Bash(.venv/bin/python tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}")
+VENV_PY = str(plat.venv_python(ROOT / ".venv")) if plat.venv_python(ROOT / ".venv").exists() else sys.executable
+ALLOWED_HTML = (f"Read Edit Write Glob Grep Bash(cp:*) Bash(mkdir:*) Bash(ls:*) Bash({plat.VENV} -m spine.render:*) "
+                f"Bash({plat.VENV} -m spine.capture:*) Bash({plat.VENV} tools/footage.py:*) Bash({SAT_PY} tools/spotfilm/sat.py:*) {LOOKUPS}")
 
 
 def tools(allowed: str) -> list[str]:
@@ -68,7 +69,7 @@ def capture_hint(client: str) -> str:
     return f"""
 App screens: only real captures of the live app. If the one you need is not in
 engines/remotion/public/captures (dark) or captures-light (light), take it from the repo root:
-`.venv/bin/python -m spine.capture {client} --shot <name> <path> [--theme light] [--at <lat>,<lon>] --out engines/remotion/public/captures`
+`{plat.VENV} -m spine.capture {client} --shot <name> <path> [--theme light] [--at <lat>,<lon>] --out engines/remotion/public/captures`
 (`--out .../captures-light` for light). <path> is the app route (/charts, /map, /spot/<id>, ...);
 --at sets the phone's location, and Charts and Map open on it (e.g. --at 25,-80 for the Americas).
 Read the new PNG before you use it.{lookup_hint(client)}"""
@@ -79,14 +80,14 @@ def lookup_hint(client: str) -> str:
     Each was a film not written in W51 (2026-12-11)."""
     return f"""
 Spots: only a spot that has a page in the app. Look it up before you use it:
-`.venv/bin/python tools/spots.py {client} find <name, town or country>` (or `near <lat> <lon> [km]`) lists
+`{plat.VENV} tools/spots.py {client} find <name, town or country>` (or `near <lat> <lon> [km]`) lists
 each spot's id, place, lat,lon, today's rating, page (/spot/<id>) and `new` or `used in <post>`. A town is
 not a spot: take one of its listed breaks and name it as the app does, with its country. When the brief's
 spot has no line (no page in the app), replace it with one from
-`.venv/bin/python tools/spots.py {client} pumping [country or region]`: spots no post has used, for
+`{plat.VENV} tools/spots.py {client} pumping [country or region]`: spots no post has used, for
 intermediate to expert surfers. Take one in its high season this month, by a source WebSearch finds
 (a surf guide's page for that break or its coast), not by today's rating. Never replace it with a spot marked used.
-Maps: the country or continent view is `.venv/bin/python tools/spotfilm/country.py <lat> <lon> <width_km> <out_prefix> [px]`
+Maps: the country or continent view is `{plat.VENV} tools/spotfilm/country.py <lat> <lon> <width_km> <out_prefix> [px]`
 (NASA Blue Marble, writes <out_prefix>.jpg). The close view is
 `{SAT_PY} tools/spotfilm/sat.py <lat> <lon> <width_km> <out_prefix> [px]`, a real satellite pass: keep it to
 100 km wide or less (a 140 km pass timed out) and use country.py for anything wider."""
@@ -236,7 +237,7 @@ If a note is about the post text, edit {slot_dir.relative_to(ROOT)}/caption.txt 
 
 Rules: keep every text and UI element inside the safe box (SAFE in lib.tsx); numbers only from
 clients/{client}/product.md; never "comment for the link"; no AI-generated footage; new footage only via
-.venv/bin/python tools/footage.py (search, then get: never a clip any post used); maps are real satellite
+{plat.VENV} tools/footage.py (search, then get: never a clip any post used); maps are real satellite
 imagery only, never drawn; never "wind can only polish" or any wind-polishes line; no footage credit on
 the video ("Footage: Pixabay" or any line that names where a clip came from, not on the end card either): if
 the film shows one, take it out. The footage credit is a line of the post text, kept there by itself
@@ -263,18 +264,18 @@ the constants exported by the film file)."""
 def _check_intro(film: dict, slot_dir: Path) -> str:
     if film.get("engine") == "html":
         return (f"Paths here are relative to the repo root {ROOT}, where your shell starts. Check frames with\n"
-                f"`.venv/bin/python -m spine.render {film['dir']} --still <seconds> {slot_dir / '.still.png'}` and look at them.")
+                f"`{plat.VENV} -m spine.render {film['dir']} --still <seconds> {plat.sh(slot_dir / '.still.png')}` and look at them.")
     return f"""Paths here are relative to the repo root {ROOT}; your shell starts in engines/remotion.
 After editing, run `npx tsc --noEmit -p .` and fix any error. Check frames with
-`npx remotion still src/index.ts {film['reel']} {slot_dir / '.still.png'} --frame=N` and look at them."""
+`npx remotion still src/index.ts {film['reel']} {plat.sh(slot_dir / '.still.png')} --frame=N` and look at them."""
 
 
 def _edit(client: str, slot: str, film: dict, notes: str, slot_dir: Path) -> str:
     # shell in engines/remotion so the npx checks match ALLOWED; --add-dir reaches the slot files
     html = film.get("engine") == "html"
-    r = subprocess.run(["claude", "-p", _prompt(client, slot, film, notes, slot_dir),
-                        "--allowedTools", *tools(ALLOWED_HTML if html else ALLOWED), "--permission-mode", "bypassPermissions", "--add-dir", str(ROOT)],
-                       cwd=ROOT if html else REMOTION, capture_output=True, text=True, timeout=EDIT_TIMEOUT)
+    cmd, kw = plat.call(["claude", "-p", _prompt(client, slot, film, notes, slot_dir),
+                         "--allowedTools", *tools(ALLOWED_HTML if html else ALLOWED), "--permission-mode", "bypassPermissions", "--add-dir", str(ROOT)])
+    r = subprocess.run(cmd, cwd=ROOT if html else REMOTION, capture_output=True, text=True, timeout=EDIT_TIMEOUT, **kw)
     (slot_dir / ".still.png").unlink(missing_ok=True)
     if r.returncode != 0:
         raise RuntimeError(f"claude edit failed: {r.stderr.strip()[-400:] or r.stdout.strip()[-400:]}")
@@ -283,7 +284,8 @@ def _edit(client: str, slot: str, film: dict, notes: str, slot_dir: Path) -> str
 
 def _typecheck() -> tuple[bool, str]:
     try:
-        r = subprocess.run(["npx", "tsc", "--noEmit", "-p", "."], cwd=REMOTION, capture_output=True, text=True, timeout=300)
+        cmd, kw = plat.call(["npx", "tsc", "--noEmit", "-p", "."])
+        r = subprocess.run(cmd, cwd=REMOTION, capture_output=True, text=True, timeout=300, **kw)
         return r.returncode == 0, r.stdout
     except subprocess.TimeoutExpired:
         return False, "type check timed out"
@@ -291,13 +293,12 @@ def _typecheck() -> tuple[bool, str]:
 
 def _register_if_new(film: dict) -> None:
     """A film created by the edit (an upload's first one) must be registered before rendering."""
-    import fcntl
     from . import week as W
     src = ROOT / film["source"]
     if not src.exists() or src.parent != W.FILMS:   # Showreel/Favorites sit in src/, registered in Root.tsx
         return
-    with open(W.FILMS / ".formats.lock", "w") as lk:   # the same lock the format layouts take
-        fcntl.flock(lk, fcntl.LOCK_EX)
+    with open(W.FILMS / ".formats.lock", "a") as lk:   # the same lock the format layouts take
+        plat.lock(lk)
         if f'"./{film["reel"]}"' in (W.FILMS / "index.ts").read_text():
             return
         before = (W.FILMS / "index.ts").read_text()
@@ -310,7 +311,8 @@ def _register_if_new(film: dict) -> None:
 
 
 def _run(cmd: list[str], cwd: Path = ROOT) -> None:
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    argv, kw = plat.call(cmd)
+    r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"{cmd[0]} failed: {(r.stderr or r.stdout).strip()[-400:]}")
 

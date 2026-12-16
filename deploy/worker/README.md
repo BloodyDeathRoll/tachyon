@@ -27,6 +27,34 @@ venvs, Remotion and the service (its header says what it needs first). Run it ag
    (`spine/worker.py` `ARGV`). The crontab's `spine.week auto` and publish lines stay
    until phase 4's cron takes them over.
 
+## A Windows PC
+
+A member's own Windows PC runs their client's industry study and makes its videos, on their
+own `claude` login (no Linux, no WSL, no GPU: the voice-over runs on Gemini). In PowerShell:
+
+1. Get the code (a GitHub account with access to the repo):
+   `git clone https://github.com/BloodyDeathRoll/tachyon.git $HOME\Projects\tachyon`
+   (no Git yet: `winget install Git.Git` first, then a new PowerShell).
+2. `cd $HOME\Projects\tachyon` and
+   `powershell -ExecutionPolicy Bypass -File deploy\setup-pc.ps1 https://tachyon.<account>.workers.dev`.
+   It installs what is missing with winget (Python 3.12, Git, FFmpeg, Node.js LTS) and Claude
+   Code with its native installer, makes `.venv`, the faster-whisper venv and the rasterio venv,
+   installs Remotion, sets `PYTHONUTF8=1`, asks once for `GEMINI_API_KEY` and `PIXABAY_KEY`
+   (kept in `.env.local`), and signs the PC in: open `<worker url>/login?pc=1`, sign in with
+   the Google account the admin invited, paste the token.
+3. Run `claude` once in a new window and sign in with the member's own Claude account.
+4. The script registers the task "Tachyon worker" (Task Scheduler): at every logon it starts
+   `.venv\Scripts\python.exe -X utf8 -m spine.worker run` in a minimized window. Logs:
+   `%USERPROFILE%\.tachyon\logs\worker.log`. Stop it: `Stop-ScheduledTask "Tachyon worker"`
+   and close the window.
+5. The member clicks Start learning on `/<client>/setup`: their PC runs the study
+   (`spine/learn.py`), and from then on holds the client and makes its videos.
+
+What differs on Windows lives in `spine/plat.py` (venv paths, npx's .cmd shim, the claude
+prompt on stdin when the command line cannot carry it, file locks, the process check);
+`.github/workflows/windows.yml` runs the setup script, the tests and a render smoke on
+`windows-latest`.
+
 ## A new client (setup, learning, approval)
 
 A client made on `/admin/clients` starts at `setup` and has one page, `/<client>/setup`

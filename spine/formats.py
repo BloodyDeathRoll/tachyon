@@ -12,7 +12,6 @@ formats.json.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -24,6 +23,7 @@ from pathlib import Path
 
 from . import clients as C
 from . import jobs as J
+from . import plat
 from . import revise as R
 from .remote import RemoteError
 
@@ -60,9 +60,15 @@ def status_path(client: str, slot: str) -> Path:
 
 def _alive(pid) -> bool:
     try:
-        os.kill(int(pid), 0)
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if plat.WINDOWS:   # os.kill(pid, 0) would end the process there
+        return plat.alive(pid)
+    try:
+        os.kill(pid, 0)
         return True
-    except (TypeError, ValueError, ProcessLookupError):
+    except ProcessLookupError:
         return False
     except PermissionError:
         return True
@@ -95,7 +101,8 @@ def _status(client: str, slot: str, **kw) -> None:
 
 
 def _run(cmd: list[str], cwd: Path, timeout: int | None = None) -> str:
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    argv, kw = plat.call(cmd)
+    r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"{cmd[0]} failed: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout
@@ -120,7 +127,7 @@ Read src/lib.tsx and src/films/{fid}.tsx first. Write src/films/{fid}-{ratio}.ts
 - Footage fills the whole frame. <Phone> takes cx and cy (its centre in the frame) and pose.s for scale.
   The phone is 420x880 at s=1: in every beat the whole phone, including any pose.y move, stays
   inside FORMAT_SAFE; scale it down rather than let it run off an edge.
-- Check it: `npx remotion still src/index.ts {fid}-{ratio} /tmp/{fid}-{ratio}-N.png --frame=N` at the
+- Check it: `npx remotion still src/index.ts {fid}-{ratio} {plat.scratch()}/{fid}-{ratio}-N.png --frame=N` at the
   start, middle and end of each beat; fix anything cut off or crowded. (It is registered for you only
   after you finish, so to check frames add the entry to src/films/formats.ts yourself:
   `import x, {{ SECONDS as x_s }} from "./{fid}-{ratio}";` and `{{ id: "{fid}-{ratio}", seconds: x_s,
@@ -156,14 +163,10 @@ def _unregister(fid: str, ratio: str) -> None:
 
 def make_one(client: str, slot: str, ratio: str) -> Path:
     """One format at a time across all slots: the layouts and formats.ts are shared sources."""
-    with open(FILMS / ".formats.lock", "w") as lk:
-        while True:
-            try:
-                fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:   # another format is being made: wait, and say so (heartbeat)
-                _status(client, slot, step="queued")
-                time.sleep(15)
+    with open(FILMS / ".formats.lock", "a") as lk:
+        while not plat.lock(lk, wait=False):   # another format is being made: wait, and say so (heartbeat)
+            _status(client, slot, step="queued")
+            time.sleep(15)
         return _make_one(client, slot, ratio)
 
 
@@ -181,7 +184,7 @@ Same contract: window.__film.seek(t) puts everything where it is at t seconds, f
 is no Instagram UI on this format: keep every text and UI element inside a {m} px margin all round.
 Footage fills the whole frame. No text under 38 px. No footage credit on the video ("Footage: Pixabay" or
 any line that names where a clip came from): if index.html shows one, leave it out of this version.
-Check it: `.venv/bin/python -m spine.render {fdir} --page index-{ratio}.html --size {w}x{h} --still <seconds> /tmp/{ratio}.png`
+Check it: `{plat.VENV} -m spine.render {fdir} --page index-{ratio}.html --size {w}x{h} --still <seconds> {plat.scratch()}/{ratio}.png`
 at the start, middle and end of each beat; fix anything cut off or crowded.
 Edit no other file. Do not render, do not commit. End with one line per layout decision."""
 
@@ -250,7 +253,8 @@ def _make_one(client: str, slot: str, ratio: str) -> Path:
             raise RuntimeError(f"no {LABEL[ratio]} layout was written")
     _register(fid, ratio)
     try:
-        r = subprocess.run(["npx", "tsc", "--noEmit", "-p", "."], cwd=REMOTION, capture_output=True, text=True, timeout=300)
+        cmd, kw = plat.call(["npx", "tsc", "--noEmit", "-p", "."])
+        r = subprocess.run(cmd, cwd=REMOTION, capture_output=True, text=True, timeout=300, **kw)
     except subprocess.TimeoutExpired:
         _unregister(fid, ratio)   # unchecked: keep it out of every render
         raise RuntimeError("the type check timed out")
@@ -304,9 +308,7 @@ def start(client: str, slot: str, ratios: list[str]) -> None:
         return
     lock = C.client_dir(client) / "posts" / slot / "formats.lock"
     fd = os.open(lock, os.O_CREAT | os.O_WRONLY)
-    try:   # one start at a time, even for two fast clicks; the kernel drops the lock if we die
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    if not plat.lock(fd, wait=False):   # one start at a time, even for two fast clicks; the OS drops the lock if we die
         os.close(fd)
         return
     try:

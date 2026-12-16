@@ -23,7 +23,6 @@ is used), collaborators (list), is_ai_generated (bool, the operator's call).
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import re
 import sys
@@ -33,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from spine import clients as C
+from spine import clients as C, plat
 from spine.db import DB, now
 from spine.publisher.graph import Graph, GraphError
 from spine.publisher import spec_check, links
@@ -54,8 +53,8 @@ class PublishError(RuntimeError):
 @contextlib.contextmanager
 def publish_lock(client: str):
     """One publisher per client at a time (cron and the dashboard's Publish now): two would post twice."""
-    with open(C.client_dir(client) / ".publish.lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with open(C.client_dir(client) / ".publish.lock", "a") as f:
+        plat.lock(f)
         yield
 
 

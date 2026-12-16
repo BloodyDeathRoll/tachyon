@@ -44,7 +44,7 @@ def render(film_dir: Path, out: Path, variant: str = "reel", fps: int = 60, prev
     out_fps = fps // step
     n = int(round(dur * fps))
     audio = film_dir / spec["audio"] if spec.get("audio") else None
-    url = f"file://{(film_dir / page_name).resolve()}?variant={variant}&render=1"
+    url = f"{(film_dir / page_name).resolve().as_uri()}?variant={variant}&render=1"
 
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(out_fps), "-i", "-"]
     if audio and audio.exists():
@@ -111,7 +111,7 @@ def still(film_dir: Path, t: float, out: Path, variant: str = "reel", page_name:
         page = b.new_page(viewport={"width": w, "height": h})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"file://{(film_dir / page_name).resolve()}?variant={variant}&render=1", wait_until="load")
+        page.goto(f"{(film_dir / page_name).resolve().as_uri()}?variant={variant}&render=1", wait_until="load")
         page.wait_for_function("() => window.__film && typeof window.__film.seek === 'function'", timeout=30000)
         page.evaluate("document.fonts && document.fonts.ready")
         page.evaluate("async t => { await window.__film.seek(t); }", t)

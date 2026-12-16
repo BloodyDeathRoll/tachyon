@@ -1,0 +1,131 @@
+name: PC worker on Windows
+
+# The PC side (spine/, tools/, deploy/setup-pc.ps1) on a real Windows machine: the setup script as a
+# member runs it, the Python tests, and a smoke of what a job does there (npx through its .cmd shim,
+# an HTML film through Playwright and ffmpeg, a Remotion still). The Linux tests run beside it.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "spine/**"
+      - "tools/**"
+      - "tests/**"
+      - "deploy/setup-pc.ps1"
+      - "engines/remotion/package*.json"
+      - ".github/workflows/windows.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: ffmpeg (a member's PC gets it from winget; the runner has choco)
+        run: choco install ffmpeg -y --no-progress
+
+      - name: deploy/setup-pc.ps1 (no sign-in, no keys, no logon task)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File deploy\setup-pc.ps1 -SkipTask -SkipKeys
+
+      - name: Python tests
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke - every spine module imports, the worker starts
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          .venv\Scripts\python.exe -c "import importlib, pkgutil, spine; mods = [m.name for m in pkgutil.walk_packages(spine.__path__, 'spine.')]; [importlib.import_module(m) for m in mods]; print(len(mods), 'modules')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TACHYON_HOME = "$env:RUNNER_TEMP\tachyon-home"
+          .venv\Scripts\python.exe -m spine.worker run
+          if ($LASTEXITCODE -ne 2) { throw "spine.worker run with no sign-in should say so and exit 2, got $LASTEXITCODE" }
+          .venv\Scripts\python.exe -c "from spine import plat, worker; print('caps', worker.caps()); assert plat.WINDOWS and plat.venv_python(__import__('pathlib').Path('.venv')).exists()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke - ffmpeg and ffprobe
+        run: |
+          ffmpeg -v error -y -f lavfi -i "color=c=blue:size=320x240:duration=1" -c:v libx264 -pix_fmt yuv420p "$env:RUNNER_TEMP\c.mp4"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $d = ffprobe -v error -show_entries format=duration -of csv=p=0 "$env:RUNNER_TEMP\c.mp4"
+          if ([double]$d -lt 0.9) { throw "ffprobe read $d s" }
+
+      - name: Smoke - an HTML film through spine.render (Playwright + ffmpeg)
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $f = "$env:RUNNER_TEMP\film"
+          New-Item -ItemType Directory -Force $f | Out-Null
+          Set-Content -Path "$f\film.json" -Value '{"duration": 1, "width": 360, "height": 640}' -Encoding ascii
+          Set-Content -Path "$f\index.html" -Encoding utf8 -Value @'
+          <!doctype html><meta charset="utf-8"><body style="margin:0;background:#123"><h1 id=t style="color:#fff;font:40px sans-serif">Tachyon · ok</h1>
+          <script>window.__film={seek:t=>{document.getElementById('t').style.marginLeft=(t*100)+'px'}}</script>
+          '@
+          .venv\Scripts\python.exe -m spine.render $f "$env:RUNNER_TEMP\film.mp4" --fps 30
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe -m spine.render $f --still 0.5 "$env:RUNNER_TEMP\film.png"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $d = ffprobe -v error -show_entries format=duration -of csv=p=0 "$env:RUNNER_TEMP\film.mp4"
+          if ([double]$d -lt 0.9) { throw "the film is $d s" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\film.png")) { throw "no still" }
+
+      - name: Smoke - a Remotion still, npx started the way the jobs start it (spine/plat.py call)
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          Set-Content -Path engines\remotion\src\ci-smoke.tsx -Encoding utf8 -Value @'
+          import React from "react";
+          import { AbsoluteFill, Composition, registerRoot, staticFile, useCurrentFrame } from "remotion";
+          const Card: React.FC = () => {
+            const f = useCurrentFrame();
+            return (
+              <AbsoluteFill style={{ background: "#0b1d3a", alignItems: "center", justifyContent: "center" }}>
+                <img src={staticFile("fonts/rosa-icon.svg")} style={{ width: 120 }} />
+                <div style={{ color: "white", fontSize: 48, fontFamily: "sans-serif" }}>Windows · frame {f}</div>
+              </AbsoluteFill>
+            );
+          };
+          registerRoot(() => <Composition id="CiSmoke" component={Card} durationInFrames={30} fps={30} width={540} height={960} />);
+          '@
+          $out = "$env:RUNNER_TEMP\remotion.png"
+          .venv\Scripts\python.exe -c "import subprocess, sys; from spine import plat; cmd, kw = plat.call(['npx', 'remotion', 'still', 'src/ci-smoke.tsx', 'CiSmoke', sys.argv[1], '--frame=15', '--log=error']); print(cmd[0]); assert cmd[0].lower().endswith('npx.cmd'), cmd[0]; subprocess.run(cmd, cwd='engines/remotion', check=True, **kw)" $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path $out)) { throw "no Remotion still" }
+
+      - name: Smoke - claude, as the jobs start it
+        run: |
+          .venv\Scripts\python.exe -c "import subprocess; from spine import plat; cmd, kw = plat.call(['claude', '--version']); print(cmd); r = subprocess.run(cmd, capture_output=True, text=True, **kw); print(r.stdout.strip()); assert r.returncode == 0"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: python -m pip install -q -e ".[dev]" playwright soundfile numpy
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q -p no:cacheprovider

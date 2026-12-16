@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
 import socket
@@ -672,6 +673,8 @@ def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if os.name == "nt":   # the jobs this starts read and write UTF-8 files: not in Windows' code page
+        os.environ.setdefault("PYTHONUTF8", "1")
     if argv[:1] == ["login"] and len(argv) in (2, 4):
         login(argv[1], argv[3] if len(argv) == 4 and argv[2] == "--token" else None)
         return 0

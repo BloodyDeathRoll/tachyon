@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 
 from . import clients as C
+from . import plat
 from . import remote as R
 from . import revise as RV
 
@@ -164,8 +165,11 @@ def assemble(client: str, name: str) -> tuple[str, str]:
 def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) -> None:
     """One `claude -p` run with its output in `log`; killed when `stop` is set or the time is up."""
     with log.open("w") as out:
-        p = subprocess.Popen(["claude", "-p", text, "--allowedTools", *RV.tools(ALLOWED), "--permission-mode", "acceptEdits"],
-                             cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
+        cmd, kw = plat.call(["claude", "-p", text, "--allowedTools", *RV.tools(ALLOWED), "--permission-mode", "acceptEdits"])
+        p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **({"stdin": subprocess.PIPE, "text": True} if kw else {}))
+        if kw:   # the prompt on stdin (spine/plat.py call)
+            p.stdin.write(kw["input"])
+            p.stdin.close()
         end = time.monotonic() + timeout
         while p.poll() is None:
             if stop.is_set() or time.monotonic() > end:

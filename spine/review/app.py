@@ -36,6 +36,7 @@ from .. import clients as C
 from .. import formats as F
 from .. import jobs as J
 from .. import manual as M
+from .. import plat
 from .. import remote as RM
 from .. import revise as R
 from .. import schedule as SCH
@@ -2339,7 +2340,7 @@ class Handler(BaseHTTPRequestHandler):
         logs.mkdir(parents=True, exist_ok=True)
         with open(logs / "publish.log", "a") as log:   # this video only (locked against cron)
             subprocess.Popen([sys.executable, "-m", "spine.publisher.publish", client, slot],
-                             cwd=Path(__file__).resolve().parents[2], stdout=log, stderr=log, start_new_session=True)
+                             cwd=Path(__file__).resolve().parents[2], stdout=log, stderr=log, **plat.detached())
 
     def _send(self, code: int, body: bytes, ctype: str = "text/html; charset=utf-8") -> None:
         self.send_response(code)
