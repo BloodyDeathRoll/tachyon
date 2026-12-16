@@ -195,7 +195,13 @@ try {
   $state = Call "GET" "/api/pc/state" $Token $null
   if (-not $state.bundle) { throw "Tachyon has no PC software to hand out yet. Ask your Tachyon admin." }
   $Zip = Join-Path $Base "bundle.zip"
-  Invoke-WebRequest -Uri "$Api/api/pc/bundle" -Headers @{ Authorization = "Bearer $Token" } -UserAgent $Agent -UseBasicParsing -OutFile $Zip
+  try { Invoke-WebRequest -Uri "$Api/api/pc/bundle" -Headers @{ Authorization = "Bearer $Token" } -UserAgent $Agent -UseBasicParsing -OutFile $Zip }
+  catch {
+    $r = $_.Exception.Response
+    # the code is for a client's people: an account that is in no client yet has nothing to make
+    if ($r -and [int]$r.StatusCode -eq 403) { throw "Your Tachyon account is not part of a client yet, so there is nothing for this PC to do. Ask your Tachyon admin to add you to your client, then open the setup file again." }
+    throw
+  }
   $sha = [Security.Cryptography.SHA256]::Create()
   $in = [IO.File]::OpenRead($Zip)
   try { $got = ([BitConverter]::ToString($sha.ComputeHash($in)) -replace "-", "").ToLower() } finally { $in.Dispose(); $sha.Dispose() }

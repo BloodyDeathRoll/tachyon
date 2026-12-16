@@ -181,3 +181,9 @@ test("the code is a member's or an admin's to fetch; a code that did its job goe
   assert.equal(await env.DB.prepare("SELECT 1 FROM pc_links WHERE code = ?").bind(sha(code)).first(), null);
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM pc_links WHERE used_at IS NOT NULL").first()).n, 0);
 });
+
+test("an account in no client yet: the setup says so, not that the download failed", async () => {
+  const boot = (await call("GET", "/pc/boot.ps1")).text;
+  assert.match(boot, /StatusCode -eq 403\) \{ throw "Your Tachyon account is not part of a client yet/);
+  assert.ok(!boot.includes("`"));
+});
