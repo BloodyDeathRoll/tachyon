@@ -77,6 +77,7 @@ jobs:
           if ($s.url -ne $env:API) { throw "the Worker listens at $($s.url)" }
           "MEMBER=$($s.member)" >> $env:GITHUB_ENV
           "ADMIN=$($s.admin)" >> $env:GITHUB_ENV
+          "NOBODY=$($s.nobody)" >> $env:GITHUB_ENV
           (Invoke-WebRequest -Uri "$env:API/login" -SkipHttpErrorCheck).StatusCode
 
       - name: The Worker is still up in a later step
@@ -111,6 +112,31 @@ jobs:
         run: |
           python deploy/bundle-pc.py --api $env:API --token $env:ADMIN
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Before the member's own run, on purpose: this leaves another account's sign-in and name on
+      # this PC, so the member's file has to take the PC over (its code first, a name of its own).
+      - name: An account in no client yet - the setup says so, in words
+        env:
+          TACHYON_SETUP_UI: none
+        timeout-minutes: 5
+        run: |
+          $f = "$env:RUNNER_TEMP\dl\nobody\Tachyon-Setup.cmd"
+          New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
+          Invoke-WebRequest -Uri "$env:API/pc/setup.cmd" -Headers @{ Cookie = "s=$env:NOBODY" } -SkipHeaderValidation -OutFile $f
+          cmd /c "`"$f`""
+          $status = "$env:LOCALAPPDATA\Tachyon\status.json"
+          $s = $null
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 3
+            try { $s = Get-Content -Raw $status -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+            if ($s.state -eq "failed" -or $s.state -eq "ready") { break }
+          }
+          Write-Host "---- setup.log"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -ErrorAction SilentlyContinue
+          if (-not $s -or $s.state -ne "failed" -or $s.text -notmatch "not part of a client yet") { throw "the setup did not say the account is in no client: $($s | ConvertTo-Json -Compress)" }
+          $cfg = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          Write-Host "left on this PC: host $($cfg.host)"
+          "OTHERHOST=$($cfg.host)" >> $env:GITHUB_ENV
+          Remove-Item $status -Force
 
       - name: Action 1 - Connect this PC (the signed-in member's file)
         run: |
@@ -243,6 +269,7 @@ jobs:
           $claims = $cfg.token.Split(".")[1].Replace("-", "+").Replace("_", "/")
           $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($claims.PadRight([Math]::Ceiling($claims.Length / 4) * 4, "="))) | ConvertFrom-Json
           if ($claims.k -ne "h" -or $claims.sub -ne "1") { throw "not the member's PC token: $($claims | ConvertTo-Json -Compress)" }
+          if (-not $env:OTHERHOST -or $cfg.host -eq $env:OTHERHOST) { throw "the PC kept the other account's name on the list: $($cfg.host)" }
           "HOSTID=$($cfg.host)" >> $env:GITHUB_ENV
           $app = "$env:LOCALAPPDATA\Tachyon\app"
           if (-not (Test-Path "$app\clients\rosa\assets")) { throw "the member's client has no folder here" }
@@ -318,6 +345,30 @@ jobs:
           $s = Get-Content -Raw "$env:LOCALAPPDATA\Tachyon\status.json" | ConvertFrom-Json
           if ($s.state -ne "ready") { throw "the second run ended as $($s.state): $($s.text)" }
           Write-Host "second run: $([int]((Get-Date) - $t0).TotalSeconds) s"
+
+      - name: The same file opened again - its code is used up, the PC's own sign-in carries on
+        env:
+          TACHYON_SETUP_UI: none
+          TACHYON_SETUP_CLAUDE: skip
+        timeout-minutes: 20
+        run: |
+          $before = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          $status = "$env:LOCALAPPDATA\Tachyon\status.json"
+          Remove-Item $status -Force -ErrorAction SilentlyContinue
+          cmd /c "`"$env:SETUP`""
+          $last = ""; $state = ""
+          $until = (Get-Date).AddMinutes(15)
+          while ((Get-Date) -lt $until) {
+            Start-Sleep -Seconds 5
+            try { $s = Get-Content -Raw $status -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+            if ($s.text -ne $last) { $last = $s.text; Write-Host "$(Get-Date -Format T) [$($s.state)] $($s.text)" }
+            $state = $s.state
+            if ($state -eq "ready" -or $state -eq "failed") { break }
+          }
+          Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -Tail 25
+          if ($state -ne "ready") { throw "opened again, the setup ended as '$state': $last" }
+          $after = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          if ($after.token -ne $before.token -or $after.host -ne $before.host) { throw "the PC did not keep its own sign-in" }
 
       - name: Logs in one folder
         if: ${{ always() }}
