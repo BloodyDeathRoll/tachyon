@@ -176,7 +176,7 @@ CAPTION_LOCKED = ("PUBLISHING", "PUBLISHED", "MEASURING", "ANALYZED", "MANUAL_HA
 
 def when(ts: str | None) -> str:
     dt = parse(ts)
-    return dt.astimezone(LOCAL).strftime("%a %-d %b, %H:%M") if dt else ""
+    return dt.astimezone(LOCAL).strftime(plat.fmt("%a %-d %b, %H:%M")) if dt else ""
 
 
 def ago(ts: str | None) -> str:
@@ -964,7 +964,7 @@ def bar_chart(days: list[dict], key: str, key2: str | None = None, W: int = 960,
             out.append(f"<rect x={x + bw * .18:.1f} y={H - B - h2:.1f} width={bw * .64:.1f} height=3 rx=1.5 fill='#111'/>")
         if i % max(1, n // 4) == 0 or i == n - 1:
             dt = datetime.fromisoformat(d)
-            out.append(f"<text x={x + bw / 2:.1f} y={H - 6} text-anchor=middle>{dt.strftime('%-d %b')}</text>")
+            out.append(f"<text x={x + bw / 2:.1f} y={H - 6} text-anchor=middle>{dt.strftime(plat.fmt('%-d %b'))}</text>")
     out.append("</svg>")
     return "".join(out)
 
@@ -1099,7 +1099,7 @@ def views_chart(series: list[tuple[datetime, int]], g: str, W: int = 600, H: int
     top = ((int(top) // step) + 1) * step
     L, B, T = 34, 22, 8
     bw = (W - L) / n
-    fmt = {"hour": "%H:%M", "day": "%-d %b", "month": "%b %y"}[g]
+    fmt = plat.fmt({"hour": "%H:%M", "day": "%-d %b", "month": "%b %y"}[g])
     out = [f"<svg viewBox='0 0 {W} {H}' role=img aria-label='Views per {g}'>"]
     for i in range(3):
         y = T + (H - B - T) * i / 2
@@ -1110,7 +1110,7 @@ def views_chart(series: list[tuple[datetime, int]], g: str, W: int = 600, H: int
         if v:
             h = (H - B - T) * v / top
             out.append(f"<rect x={x + bw * .15:.1f} y={H - B - h:.1f} width={max(bw * .7, 1):.1f} height={h:.1f} rx={min(3, bw * .3):.1f} fill='#8DF000'>"
-                       f"<title>{t.strftime(fmt if g != 'hour' else '%-d %b %H:%M')}: {num(v)} views</title></rect>")
+                       f"<title>{t.strftime(fmt if g != 'hour' else plat.fmt('%-d %b %H:%M'))}: {num(v)} views</title></rect>")
         if i % every == 0:
             out.append(f"<text x={x + bw / 2:.1f} y={H - 5} text-anchor=middle>{t.strftime(fmt)}</text>")
     out.append("</svg>")
@@ -1241,7 +1241,7 @@ def schedule_card(client: str) -> str:
 def week_card(client: str) -> str:
     wk = W.next_week()
     days = W.week_days(wk)
-    span = f"{days[0].strftime('%-d %b')} – {days[-1].strftime('%-d %b')}"
+    span = f"{days[0].strftime(plat.fmt('%-d %b'))} – {days[-1].strftime(plat.fmt('%-d %b'))}"
     st = W.status(client, wk) or {}
     ws = W.settings(client)
     total = len(W.free_slot_times(client, wk))
@@ -1323,7 +1323,7 @@ def render_overview(client: str, q: dict | None = None) -> bytes:
             for lab, v, note in (
                 ("Views", total("views"), "last 7 days"),
                 ("Reached", total("reach"), "last 7 days"),
-                ("Followers", followers, "now" if roll and roll.get("followers_count") is not None else f"as of {datetime.fromisoformat(days[-1]['date']).strftime('%-d %b')}" if days else "no data yet"),
+                ("Followers", followers, "now" if roll and roll.get("followers_count") is not None else f"as of {datetime.fromisoformat(days[-1]['date']).strftime(plat.fmt('%-d %b'))}" if days else "no data yet"),
             ))
         chart = views_block(client, db, None, q or {}, f"/{quote(client)}", W=600, H=170, default="hour")   # the wide column: keep text at its size
         perf = f"<section class='card perf'>{updating(client)}<div class=perfin><div><h2>Performance</h2><div class=stats>{stats}</div></div><div>{chart}</div></div>{recs_line(client, db)}</section>"
@@ -1376,7 +1376,7 @@ def dropped_card(client: str, note: str = "") -> str:
     elif r["snapshots"] == 1:
         body = f"<div class=crow><p><b class=dnum>0</b> dropped.</p>{up}</div>"
     else:
-        since = parse(r["since"]).astimezone(LOCAL).strftime("%-d %b")
+        since = parse(r["since"]).astimezone(LOCAL).strftime(plat.fmt("%-d %b"))
         n = len(r["dropped"])
         names = "".join(f"<li><a href='https://www.instagram.com/{ESC(quote(u))}/' target=_blank rel=noopener>@{ESC(u)}</a></li>"
                         for u in r["dropped"])
@@ -1385,7 +1385,7 @@ def dropped_card(client: str, note: str = "") -> str:
                f"<button class=x onclick='this.closest(\"dialog\").close()' aria-label='Close'>{icon('x', 16)}</button></div>"
                f"<ul class=drops>{names}</ul></dialog>") if n else ""   # outside the <p>: a dialog cannot sit in one
         body = (f"<div class=crow><p><b class=dnum>{n}</b> dropped.{lst}</p>{up}</div>{dlg}")
-    at = parse(r["at"]).astimezone(LOCAL).strftime("%-d %b, %H:%M") if r["at"] else ""
+    at = parse(r["at"]).astimezone(LOCAL).strftime(plat.fmt("%-d %b, %H:%M")) if r["at"] else ""
     last = f"<p class=hint>Last export {at} · {num(r['followers'])} followers.</p>" if at else ""
     return (f"<section class=card id=dropped><h2>Followers who dropped</h2>{body}{status}{done}{last}"
             f"<script>{UPLOAD_JS}</script></section>")
@@ -2073,9 +2073,9 @@ def render_calendar(client: str, week: str | None, hl: str | None = None) -> byt
         prev_w = (days[0] - timedelta(days=7)).isocalendar()
         next_w = (days[0] + timedelta(days=7)).isocalendar()
         ty, tw, _ = today.isocalendar()
-        head = _cal_head(client, "week", f"{days[0].strftime('%-d %b')} – {days[-1].strftime('%-d %b %Y')}",
+        head = _cal_head(client, "week", f"{days[0].strftime(plat.fmt('%-d %b'))} – {days[-1].strftime(plat.fmt('%-d %b %Y'))}",
                          f"w={prev_w[0]}-W{prev_w[1]:02d}", f"w={ty}-W{tw:02d}", f"w={next_w[0]}-W{next_w[1]:02d}",
-                         label=days[0].strftime("%a %-d %b"))
+                         label=days[0].strftime(plat.fmt("%a %-d %b")))
         g = ["<div class=cal style='grid-template-columns:56px repeat(7,minmax(0,1fr))'><div></div>"]
         for day in days:
             drop = f" data-day='{day.isoformat()}'" if day >= today else ""
@@ -2182,9 +2182,9 @@ def _videos_chart(vs: list[dict], typical: float, width: int = 960, H: int = 220
         h = H - B - y(v["views"])
         out.append(f"<rect x={x + bw * .15:.1f} y={y(v['views']):.1f} width={bw * .7:.1f} height={max(h, 1):.1f} rx=4 "
                    f"fill='{'#8DF000' if v['views'] >= typical else '#D9D9D9'}'>"
-                   f"<title>{ESC(v['title'])} · {v['at'].strftime('%-d %b')}: {v['views']} views, {v['reach']} reached</title></rect>")
+                   f"<title>{ESC(v['title'])} · {v['at'].strftime(plat.fmt('%-d %b'))}: {v['views']} views, {v['reach']} reached</title></rect>")
         if i % max(1, n // 8) == 0 or i == n - 1:
-            out.append(f"<text x={x + bw / 2:.1f} y={H - 6} text-anchor=middle>{v['at'].strftime('%-d %b')}</text>")
+            out.append(f"<text x={x + bw / 2:.1f} y={H - 6} text-anchor=middle>{v['at'].strftime(plat.fmt('%-d %b'))}</text>")
     out.append("</svg>")
     return "".join(out)
 
@@ -2204,7 +2204,7 @@ def _group_table(rows: list[dict]) -> str:
 
 def _vid_li(v: dict) -> str:
     skip = "" if v["skip"] is None else f" · {v['skip']:.0f}% skipped"
-    return (f"<li><span>{ESC(v['title'])}<small>{v['at'].strftime('%-d %b')} · {v['reach']} reached{skip} · {v['inter']} interaction{'' if v['inter'] == 1 else 's'}</small></span>"
+    return (f"<li><span>{ESC(v['title'])}<small>{v['at'].strftime(plat.fmt('%-d %b'))} · {v['reach']} reached{skip} · {v['inter']} interaction{'' if v['inter'] == 1 else 's'}</small></span>"
             f"<b>{v['views']}</b></li>")
 
 

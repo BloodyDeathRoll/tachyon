@@ -127,3 +127,54 @@ def test_paths_on_windows():
     assert str(caption.WHISPER_PY).endswith(r"tachyon-tts\venv\Scripts\python.exe")
     assert revise.SAT_PY.endswith("tachyon-sat/venv/Scripts/python.exe") and "\\" not in revise.SAT_PY
     assert ".venv/Scripts/python.exe tools/spots.py" in revise.LOOKUPS
+
+
+def test_fmt_writes_an_unpadded_day_on_this_platform():
+    from datetime import date
+    assert date(2026, 12, 5).strftime(plat.fmt("%a %-d %b")) == "Sat 5 Dec"
+
+
+def test_no_strftime_with_a_bare_unpadded_field():
+    """'%-d' raises "Invalid format string" on Windows: every such format goes through plat.fmt."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    bare = [f"{p.relative_to(root)}:{n}" for d in ("spine", "tools") for p in (root / d).rglob("*.py")
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"%-[a-zA-Z]", line) and "plat.fmt(" not in line and p.name != "plat.py"]
+    assert not bare, bare
+
+
+# what tests/test_lookups.py and test_learning.py assert with the Linux path, for this platform's venv
+def test_the_writers_rules_and_prompts_name_this_platforms_venv(tmp_path, monkeypatch):
+    import json
+    from spine import clients as C, revise as R, week as W
+    for allowed in (R.ALLOWED, R.ALLOWED_HTML, W.ALLOWED_FILM):
+        got = R.tools(allowed)
+        assert f"Bash({plat.VENV} tools/spots.py:*)" in got and f"Bash({plat.VENV} tools/spotfilm/country.py:*)" in got
+        assert f"Bash({plat.VENV} -m spine.capture:*)" in got and "-m" not in got
+        assert not [rule for rule in got if "\\" in rule]   # Git Bash on Windows: forward slashes
+    assert f"Bash({plat.VENV} tools/spots.py:*)" in R.tools(W.ALLOWED_PLAN)
+    prompt = W.plan_prompt("rosa", "2099-W02", ["2099-01-12T06:30:00+00:00"], W.ROOT / "x.yaml")
+    assert f"`{plat.VENV} tools/spots.py rosa find <name, town or country>`" in prompt
+    assert f"`{plat.VENV} tools/spots.py rosa pumping [country or region]`" in prompt
+    monkeypatch.setattr(C, "CLIENTS", tmp_path)
+    sd = tmp_path / "demo" / "posts" / "s1"
+    sd.mkdir(parents=True)
+    (tmp_path / "demo" / "grants.yaml").write_text("display_name: Demo\n")
+    (sd / "brief.md").write_text("# T\n\nHook: x\n\nbrief")
+    (sd / "meta.json").write_text(json.dumps({"title": "T", "film": {"engine": "html", "dir": "clients/demo/posts/s1/film"}}))
+    for p in (W.html_prompt("demo", "s1"), W.film_prompt("demo", "s1")):
+        assert f"`{plat.VENV} tools/spots.py demo find <name, town or country>`" in p
+        assert f"`{plat.VENV} tools/spotfilm/country.py <lat> <lon> <width_km> <out_prefix> [px]`" in p
+        assert not plat.WINDOWS or ".venv/bin/python" not in p
+
+
+def test_spawn_starts_the_job_apart_from_its_parent(tmp_path, monkeypatch):
+    from spine import jobs as J
+    monkeypatch.setenv("TACHYON_API", "")
+    forked = []
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: forked.append((cmd, kw)))
+    assert J.spawn("revise", "rosa", "s", ["spine.revise", "run", "rosa", "s"], tmp_path / "x.log") is None
+    cmd, kw = forked[0]
+    assert cmd == [sys.executable, "-m", "spine.revise", "run", "rosa", "s"]
+    assert plat.detached().items() <= kw.items()

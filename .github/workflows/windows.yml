@@ -48,8 +48,26 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          # deselected: it fails on main too since its fixed week (2026-W45) passed; not a Windows matter
-          .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --deselect tests/test_dashboard.py::test_calendar_places_video_in_its_slot
+          npm install -g vercel --no-audit --no-fund   # test_link_by_hand looks for the vercel CLI on PATH
+          $skip = @(
+            # fails on main too since its fixed week (2026-W45) passed; not a Windows matter
+            "tests/test_dashboard.py::test_calendar_places_video_in_its_slot",
+            # these assert the Linux form itself; tests/test_plat.py asserts the same for this platform:
+            # ".venv/bin/python" in the allowed-tools rules and the prompts
+            "tests/test_learning.py::test_tool_rules_with_spaces_stay_whole",
+            "tests/test_lookups.py::test_every_film_writer_may_run_both_lookups",
+            "tests/test_lookups.py::test_the_planner_checks_its_spots_against_the_app",
+            "tests/test_lookups.py::test_weekly_film_prompts_name_the_lookups_and_say_nobody_answers",
+            # a fake runner that knows npx by the bare name (here it is npx.cmd by its path; the Remotion smoke below runs the real one)
+            "tests/test_dashboard.py::test_formats_are_new_layouts_rendered_at_size_with_the_reels_sound",
+            "tests/test_dashboard.py::test_formats_layout_that_does_not_typecheck_is_unregistered",
+            # Popen's start_new_session (here: creationflags), a 0600 file mode (Windows has none), ~/.nvm/.../bin/vercel
+            "tests/test_worker.py::test_spawn_enqueues_with_a_worker_and_forks_without",
+            "tests/test_worker.py::test_login_checks_the_session_and_saves_it",
+            "tests/test_worker.py::test_the_pcs_own_token_goes_into_worker_json_for_the_jobs_and_the_cron",
+            "tests/test_publish.py::test_vercel_found_under_nvm_when_cron_path_lacks_it"
+          ) | ForEach-Object { "--deselect=$_" }
+          .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider @skip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Smoke - every spine module imports, the worker starts
@@ -126,7 +144,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      # the tests type-check a film (npx tsc in engines/remotion) and look for the vercel CLI on PATH
+      - run: npm ci --no-audit --no-fund
+        working-directory: engines/remotion
+      - run: npm install -g vercel --no-audit --no-fund
       - run: python -m pip install -q -e ".[dev]" playwright soundfile numpy
       - run: python -m playwright install --with-deps chromium
       # deselected: it fails on main too since its fixed week (2026-W45) passed

@@ -3,7 +3,7 @@ name = "tachyon"
 version = "0.1.0"
 description = "Acts as a client's VP of Marketing on social: plan, produce short vertical video, publish, listen, measure, learn."
 requires-python = ">=3.12"
-dependencies = ["pyyaml>=6"]
+dependencies = ["pyyaml>=6", "tzdata; sys_platform == 'win32'"]   # Windows ships no time zone database
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

@@ -44,7 +44,7 @@ def _library(client: str) -> list[dict]:
 
 
 def _rel(p: Path) -> str:
-    return str(p.resolve().relative_to(ROOT))
+    return p.resolve().relative_to(ROOT).as_posix()   # stored and sent up: the same on every PC
 
 
 def _file_tracks(client: str) -> list[dict]:

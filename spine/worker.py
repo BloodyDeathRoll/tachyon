@@ -673,8 +673,10 @@ def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> None:
 
 
 def main(argv: list[str]) -> int:
-    if os.name == "nt":   # the jobs this starts read and write UTF-8 files: not in Windows' code page
-        os.environ.setdefault("PYTHONUTF8", "1")
+    if os.name == "nt":   # every file here is UTF-8, which is not Windows' code page: this process and the jobs it starts
+        os.environ["PYTHONUTF8"] = "1"
+        if not sys.flags.utf8_mode:   # started without -X utf8: start again with it
+            return subprocess.call([sys.executable, "-X", "utf8", "-m", "spine.worker", *argv])
     if argv[:1] == ["login"] and len(argv) in (2, 4):
         login(argv[1], argv[3] if len(argv) == 4 and argv[2] == "--token" else None)
         return 0

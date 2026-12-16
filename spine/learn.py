@@ -105,7 +105,7 @@ soon as its part is done (the operator watches them appear):
 Rules for the six section files:
 - No heading: the text only. Short paragraphs; a list as lines that start with "- ".
 - Every fact carries a source number like [3]. End each file with its sources, one per line:
-  "[3] https://… · read {date.today().strftime('%-d %b %Y')}". Numbers run on from one file to the next.
+  "[3] https://… · read {date.today().strftime(plat.fmt('%-d %b %Y'))}". Numbers run on from one file to the next.
 - Anything you could not source is marked [assumed] and listed under Open questions.
 - Plain words, as you would tell the operator. One page in total across the six.
 

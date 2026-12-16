@@ -60,7 +60,7 @@ def slots(client: str, week: str) -> None:
             n_vo = W.write_item(client, db, slot, item(spec, times[n - 1]), n, week, n_vo, engine="html")
             mp = C.client_dir(client) / "posts" / slot / "meta.json"
             meta = json.loads(mp.read_text())
-            meta |= {"engine": "html (tools/spotfilm)", "spotfilm": str(p.relative_to(HERE.parent.parent)), "scheduled_at": times[n - 1]}
+            meta |= {"engine": "html (tools/spotfilm)", "spotfilm": p.relative_to(HERE.parent.parent).as_posix(), "scheduled_at": times[n - 1]}
             mp.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
             sync(client, slot)
             print(slot, times[n - 1], spec["type"], spec["name"])

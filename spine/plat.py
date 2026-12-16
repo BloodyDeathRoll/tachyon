@@ -33,6 +33,11 @@ def sh(path: Path | str) -> str:
     return Path(path).as_posix()
 
 
+def fmt(f: str) -> str:
+    """A strftime format with an unpadded field ("%-d"): Windows writes it "%#d" and refuses "%-d"."""
+    return f.replace("%-", "%#") if WINDOWS else f
+
+
 CMDLINE_MAX = 30_000   # Windows caps a command line at 32,767 characters
 
 
