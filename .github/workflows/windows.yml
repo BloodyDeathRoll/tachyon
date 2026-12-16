@@ -44,6 +44,12 @@ jobs:
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File deploy\setup-pc.ps1 -SkipTask -SkipKeys
 
+      - name: The user's PATH as the setup left it (a new window on a PC reads it; a runner's later steps do not)
+        run: |
+          $bin = "$HOME\.local\bin"
+          if (-not (([Environment]::GetEnvironmentVariable("Path", "User") -split ";") -contains $bin)) { throw "setup-pc.ps1 did not put $bin on the user's PATH" }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
       - name: Python tests
         env:
           PYTHONUTF8: "1"
