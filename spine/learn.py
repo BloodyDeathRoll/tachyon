@@ -164,9 +164,10 @@ def assemble(client: str, name: str) -> tuple[str, str]:
 
 def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) -> None:
     """One `claude -p` run with its output in `log`; killed when `stop` is set or the time is up."""
-    with log.open("w") as out:
+    with log.open("w", encoding="utf-8") as out:
         cmd, kw = plat.call(["claude", "-p", text, "--allowedTools", *RV.tools(ALLOWED), "--permission-mode", "acceptEdits"])
-        p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **({"stdin": subprocess.PIPE, "text": True} if kw else {}))
+        # utf-8 said outright: a worker started without PYTHONUTF8=1 would send the prompt as cp1252
+        p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **({"stdin": subprocess.PIPE, "text": True, "encoding": "utf-8"} if kw else {}))
         if kw:   # the prompt on stdin (spine/plat.py call)
             p.stdin.write(kw["input"])
             p.stdin.close()
@@ -178,7 +179,7 @@ def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT) 
                 raise Stopped("stopped") if stop.is_set() else RuntimeError(f"claude ran past {timeout // 60} minutes")
             time.sleep(1)
     if p.returncode != 0:
-        raise RuntimeError(f"claude failed: {log.read_text(errors='replace').strip()[-400:]}")
+        raise RuntimeError(f"claude failed: {log.read_text(encoding='utf-8', errors='replace').strip()[-400:]}")
 
 
 def run(client: str, payload: dict, report, cfg: dict | None = None, *, runner=claude, watch: float = WATCH) -> dict:

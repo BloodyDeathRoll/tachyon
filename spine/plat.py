@@ -63,6 +63,8 @@ def call(cmd: list[str]) -> tuple[list[str], dict]:
     shim = bool(found) and not found.lower().endswith(".exe")
     if found and (shim or not shutil.which(cmd[0])):   # a shim, or a program PATH does not have
         cmd = [found, *cmd[1:]]
+    # only the shape every caller uses: `-p` first, the prompt right after it. A call with flags
+    # before `-p` keeps its prompt on the command line, so a new caller keeps to this shape
     if ntpath.splitext(ntpath.basename(cmd[0]))[0].lower() == "claude" and len(cmd) > 2 and cmd[1] == "-p":
         if shim or len(subprocess.list2cmdline(cmd)) > CMDLINE_MAX:
             return [cmd[0], "-p", *cmd[3:]], {"input": cmd[2]}
@@ -88,15 +90,21 @@ def alive(pid: int) -> bool:
         return True
     import ctypes
     k = ctypes.WinDLL("kernel32", use_last_error=True)
+    # a handle is pointer-sized: every call that returns or takes one says so (64-bit truncation)
     k.OpenProcess.restype = ctypes.c_void_p
+    k.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+    k.GetExitCodeProcess.restype = ctypes.c_int
+    k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    k.CloseHandle.restype = ctypes.c_int
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
     h = k.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return ctypes.get_last_error() == 5   # access denied: it exists
     try:
         code = ctypes.c_ulong()
-        return bool(k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
     finally:
-        k.CloseHandle(ctypes.c_void_p(h))
+        k.CloseHandle(h)
 
 
 def lock(f, *, wait: bool = True) -> bool:
