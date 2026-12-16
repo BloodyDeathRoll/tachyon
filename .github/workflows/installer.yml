@@ -1,0 +1,390 @@
+name: One-file PC installer on Windows
+
+# A member's three actions on a real Windows machine: Connect this PC (the Account page's file),
+# a double-click, the Claude sign-in (left out here: CI has no Claude account). The Worker is the
+# real one on a local port (Miniflare, deploy/worker/test/serve-pc.mjs); everything after the
+# double-click is what a member's PC runs, in Windows PowerShell 5.1: the tools unpacked, the
+# bundle fetched, the PC signed in and listed with its client, the keys, the start at logon, a job.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "deploy/install-pc.ps1"
+      - "deploy/run-pc.ps1"
+      - "deploy/pc-env.ps1"
+      - "deploy/setup-pc.ps1"
+      - "deploy/bundle-pc.py"
+      - "deploy/worker/src/**"
+      - "deploy/worker/test/**"
+      - "deploy/worker/schema.sql"
+      - "spine/pc.py"
+      - "spine/worker.py"
+      - ".github/workflows/installer.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: deploy/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      API: http://127.0.0.1:8787
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4   # for the local Worker only: the installer brings its own Node.js
+        with:
+          node-version: "22"
+
+      - name: The Worker on a local port
+        run: |
+          Push-Location deploy\worker
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          $out = "$env:RUNNER_TEMP\server.json"
+          # started through WMI: the runner ends what a step itself starts when the step ends
+          $node = (Get-Command node).Source
+          $line = "cmd.exe /c `"`"$node`" test/serve-pc.mjs 8787 > `"$out`" 2> `"$env:RUNNER_TEMP\server.err`"`""
+          $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = (Resolve-Path "deploy\worker").Path }
+          if ($made.ReturnValue -ne 0) { throw "the Worker was not started: $($made.ReturnValue)" }
+          foreach ($i in 1..90) { if ((Test-Path $out) -and (Get-Item $out).Length -gt 0) { break }; Start-Sleep -Seconds 1 }
+          if (-not ((Test-Path $out) -and (Get-Item $out).Length -gt 0)) { Get-Content "$env:RUNNER_TEMP\server.err"; throw "the Worker did not start" }
+          $s = Get-Content -Raw $out | ConvertFrom-Json
+          if ($s.url -ne $env:API) { throw "the Worker listens at $($s.url)" }
+          "MEMBER=$($s.member)" >> $env:GITHUB_ENV
+          "ADMIN=$($s.admin)" >> $env:GITHUB_ENV
+          "NOBODY=$($s.nobody)" >> $env:GITHUB_ENV
+          (Invoke-WebRequest -Uri "$env:API/login" -SkipHttpErrorCheck).StatusCode
+
+      - name: The Worker is still up in a later step
+        shell: powershell
+        run: |
+          $ok = $false
+          foreach ($i in 1..10) {
+            try { $r = Invoke-WebRequest -UseBasicParsing -Uri "$env:API/login"; Write-Host "login: $($r.StatusCode)"; $ok = $true; break } catch { Write-Host "try ${i}: $($_.Exception.Message)"; Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) {
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match "node|workerd" } | ForEach-Object { Write-Host "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
+            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -eq 8787 } | Format-Table | Out-String | Write-Host
+            Write-Host "---- server.err"; Get-Content "$env:RUNNER_TEMP\server.err" -ErrorAction SilentlyContinue
+            throw "the Worker does not answer"
+          }
+
+      - name: Every script parses in Windows PowerShell 5.1 (what a member's PC runs them with)
+        shell: powershell
+        run: |
+          Invoke-WebRequest -UseBasicParsing -Uri "$env:API/pc/boot.ps1" -OutFile "$env:RUNNER_TEMP\boot.ps1"
+          $bad = 0
+          foreach ($f in "deploy\install-pc.ps1", "deploy\run-pc.ps1", "deploy\pc-env.ps1", "deploy\setup-pc.ps1", "$env:RUNNER_TEMP\boot.ps1") {
+            $errs = $null
+            [void] [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref] $null, [ref] $errs)
+            foreach ($e in $errs) { Write-Host "${f}:$($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
+            $text = [IO.File]::ReadAllText((Resolve-Path $f).Path)
+            if ($f -notmatch "setup-pc" -and $text -match "[^\x00-\x7F]") { Write-Host "${f}: not ASCII (PowerShell 5.1 reads it in the ANSI code page)"; $bad++ }
+          }
+          if ($bad) { throw "$bad problems" }
+
+      - name: The bundle, built from this commit and put on the Worker (deploy/bundle-pc.py)
+        run: |
+          python deploy/bundle-pc.py --api $env:API --token $env:ADMIN
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Before the member's own run, on purpose: this leaves another account's sign-in and name on
+      # this PC, so the member's file has to take the PC over (its code first, a name of its own).
+      - name: An account in no client yet - the setup says so, in words
+        env:
+          TACHYON_SETUP_UI: none
+        timeout-minutes: 5
+        run: |
+          $f = "$env:RUNNER_TEMP\dl\nobody\Tachyon-Setup.cmd"
+          New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
+          Invoke-WebRequest -Uri "$env:API/pc/setup.cmd" -Headers @{ Cookie = "s=$env:NOBODY" } -SkipHeaderValidation -OutFile $f
+          cmd /c "`"$f`""
+          $status = "$env:LOCALAPPDATA\Tachyon\status.json"
+          $s = $null
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 3
+            try { $s = Get-Content -Raw $status -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+            if ($s.state -eq "failed" -or $s.state -eq "ready") { break }
+          }
+          Write-Host "---- setup.log"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -ErrorAction SilentlyContinue
+          if (-not $s -or $s.state -ne "failed" -or $s.text -notmatch "not part of a client yet") { throw "the setup did not say the account is in no client: $($s | ConvertTo-Json -Compress)" }
+          $cfg = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          Write-Host "left on this PC: host $($cfg.host)"
+          "OTHERHOST=$($cfg.host)" >> $env:GITHUB_ENV
+          Remove-Item $status -Force
+
+      - name: Action 1 - Connect this PC (the signed-in member's file)
+        run: |
+          $f = "$env:RUNNER_TEMP\dl\Tachyon-Setup.cmd"
+          New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
+          Invoke-WebRequest -Uri "$env:API/pc/setup.cmd" -Headers @{ Cookie = "s=$env:MEMBER" } -SkipHeaderValidation -OutFile $f
+          $t = Get-Content -Raw $f
+          if ($t -notmatch 'set "TACHYON_SETUP_API=http://127\.0\.0\.1:8787"') { throw "the file does not name the Worker" }
+          if ($t -notmatch 'set "TACHYON_SETUP_CODE=[0-9a-f]{32}"') { throw "the file has no code" }
+          "SETUP=$f" >> $env:GITHUB_ENV
+
+      - name: What Windows shows for a downloaded .cmd (told, not judged - a Server image, not Windows 11 Home)
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          $d = "$env:RUNNER_TEMP\motw"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          $f = "$d\Tachyon-Setup.cmd"
+          Set-Content -Path $f -Encoding ascii -Value "@echo off`r`necho ran> `"$d\ran.txt`""
+          # the mark a browser leaves on a download (zone 3: the internet)
+          Set-Content -Path $f -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://tachyon.os2.workers.dev/pc/setup.cmd"
+          Write-Host "mark of the web:"; Get-Content -Path $f -Stream Zone.Identifier
+          Write-Host "SmartScreen (EnableSmartScreen policy / Explorer setting):"
+          (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -ErrorAction SilentlyContinue).EnableSmartScreen
+          (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" -ErrorAction SilentlyContinue).SmartScreenEnabled
+          Write-Host "session: $((Get-Process -Id $PID).SessionId), interactive: $([Environment]::UserInteractive)"
+          # ShellExecute, as a double-click does; from another process: it waits while Windows asks
+          $click = Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile", "-Command", "Start-Process -FilePath '$f'"
+          Start-Sleep -Seconds 20
+          Write-Host "the double-click still waits on Windows: $(-not $click.HasExited)"
+          Add-Type @"
+          using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+          public static class Win {
+            delegate bool P(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
+            [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            static string Text(IntPtr h) { var s = new StringBuilder(1024); GetWindowText(h, s, 1024); return s.ToString(); }
+            static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+            public static List<string> Visible() {
+              var r = new List<string>();
+              EnumWindows((h, l) => {
+                if (IsWindowVisible(h) && Text(h).Length > 0) {
+                  uint pid; GetWindowThreadProcessId(h, out pid);
+                  var inside = new List<string>();
+                  EnumChildWindows(h, (c, l2) => { var t = Text(c); if (t.Length > 0) inside.Add(t.Replace("\r", " ").Replace("\n", " ")); return true; }, IntPtr.Zero);
+                  r.Add(pid + "|" + Text(h) + " [" + Class(h) + "]" + (inside.Count > 0 ? " :: " + string.Join(" / ", inside) : ""));
+                }
+                return true;
+              }, IntPtr.Zero);
+              return r;
+            }
+          }
+          "@
+          Write-Host "visible windows after the double-click:"
+          foreach ($w in [Win]::Visible()) { $p, $title = $w -split "\|", 2; "{0,-28} {1}" -f (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName, $title }
+          Write-Host "the file ran without a click: $(Test-Path "$d\ran.txt")"
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -match "smartscreen|consent|rundll32" } | ForEach-Object { Write-Host "process: $($_.Name)" }
+          if (-not $click.HasExited) { Stop-Process -Id $click.Id -Force -ErrorAction SilentlyContinue }
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save("$d\screen.png")
+          } catch { Write-Host "no screenshot: $_" }
+
+      - name: Action 2 - double-click the file (no window, no Claude sign-in here), until it says ready
+        env:
+          TACHYON_SETUP_UI: none
+          TACHYON_SETUP_CLAUDE: skip
+        run: |
+          cmd /c "`"$env:SETUP`""
+          $status = "$env:LOCALAPPDATA\Tachyon\status.json"
+          $last = ""; $state = ""
+          $until = (Get-Date).AddMinutes(55)
+          while ((Get-Date) -lt $until) {
+            Start-Sleep -Seconds 5
+            try { $s = Get-Content -Raw $status -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+            if ($s.text -ne $last) { $last = $s.text; Write-Host "$(Get-Date -Format T) [$($s.state)] $($s.text)" }
+            $state = $s.state
+            if ($state -eq "ready" -or $state -eq "failed") { break }
+          }
+          Write-Host "---- setup.log"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -ErrorAction SilentlyContinue
+          if ($state -ne "ready") {
+            Write-Host "---- setup-out.log (tail)"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup-out.log" -Tail 120 -ErrorAction SilentlyContinue
+            Write-Host "---- setup-err.log (tail)"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup-err.log" -Tail 80 -ErrorAction SilentlyContinue
+            throw "the setup ended as '$state': $last"
+          }
+          # the setup has ended; the job loop it started goes on, with no window
+          $loop = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "run-pc\.ps1" }
+          if (-not $loop) { throw "the job loop is not running after the setup" }
+          $worker = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match "spine\.worker" }
+          if (-not $worker) { throw "spine.worker is not running after the setup" }
+          foreach ($p in @($loop) + @($worker)) {
+            $h = (Get-Process -Id $p.ProcessId).MainWindowHandle
+            Write-Host "$($p.Name) $($p.ProcessId): window $h"
+            if ($h -ne 0) { throw "$($p.Name) has a window on screen" }
+          }
+
+      - name: The tools are Tachyon's own, the bundle is this commit's, the venv is built on its Python
+        run: |
+          $t = "$env:LOCALAPPDATA\Tachyon\tools"; $app = "$env:LOCALAPPDATA\Tachyon\app"
+          foreach ($f in "python\tools\python.exe", "node\node.exe", "node\npx.cmd", "ffmpeg\bin\ffmpeg.exe", "ffmpeg\bin\ffprobe.exe", "git\bin\bash.exe", "git\cmd\git.exe") {
+            if (-not (Test-Path "$t\$f")) { throw "missing: tools\$f" }
+          }
+          if (-not (Test-Path "$HOME\.local\bin\claude.exe")) { throw "Claude Code is not installed" }
+          & "$t\python\tools\python.exe" --version; & "$t\node\node.exe" --version; & "$t\ffmpeg\bin\ffmpeg.exe" -version | Select-Object -First 1
+          & "$t\git\bin\bash.exe" -c "echo bash ok: `$BASH_VERSION"
+          & "$HOME\.local\bin\claude.exe" --version
+          $cfg = Get-Content -Raw "$app\.venv\pyvenv.cfg"
+          if ($cfg -notmatch [regex]::Escape("Tachyon\tools\python")) { Write-Host $cfg; throw "the venv is not built on Tachyon's own Python" }
+          $want = (python deploy/bundle-pc.py --out "$env:RUNNER_TEMP\again.zip" | Select-String "^bundle (\S+):").Matches[0].Groups[1].Value
+          $got = (Get-Content -Raw "$app\bundle.json" | ConvertFrom-Json).version
+          if ($got -ne $want) { throw "the bundle here is $got, this commit is $want" }
+          foreach ($f in "spine\worker.py", "deploy\run-pc.ps1", "engines\remotion\node_modules\remotion\package.json", "tools\hooks.json") {
+            if (-not (Test-Path "$app\$f")) { throw "missing: app\$f" }
+          }
+          if ((Get-Content -Raw "$app\tools\hooks.json").Trim().Length -lt 200) { throw "tools\hooks.json is a link's text, not the file" }
+          if (Test-Path "$app\.git") { throw "a checkout, not a bundle" }
+          Write-Host "bundle $got"
+
+      - name: The PC is signed in with its own token, holds the member's client, has the keys
+        run: |
+          $cfg = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          if ($cfg.api -ne $env:API) { throw "worker.json names $($cfg.api)" }
+          $claims = $cfg.token.Split(".")[1].Replace("-", "+").Replace("_", "/")
+          $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($claims.PadRight([Math]::Ceiling($claims.Length / 4) * 4, "="))) | ConvertFrom-Json
+          if ($claims.k -ne "h" -or $claims.sub -ne "1") { throw "not the member's PC token: $($claims | ConvertTo-Json -Compress)" }
+          if (-not $env:OTHERHOST -or $cfg.host -eq $env:OTHERHOST) { throw "the PC kept the other account's name on the list: $($cfg.host)" }
+          "HOSTID=$($cfg.host)" >> $env:GITHUB_ENV
+          $app = "$env:LOCALAPPDATA\Tachyon\app"
+          if (-not (Test-Path "$app\clients\rosa\assets")) { throw "the member's client has no folder here" }
+          if (-not (Test-Path "$app\clients\rosa\grants.yaml")) { throw "the client's grants were not pulled" }
+          $envFile = Get-Content "$app\.env.local"
+          if ($envFile -notcontains "GEMINI_API_KEY=test-gemini-key" -or $envFile -notcontains "PIXABAY_KEY=test-pixabay-key") { throw "the keys are not in .env.local" }
+          if ([IO.File]::ReadAllBytes("$app\.env.local")[0] -eq 0xEF) { throw ".env.local starts with a byte-order mark" }
+          $pcs = (Invoke-WebRequest -Uri "$env:API/account/pcs" -Headers @{ Cookie = "s=$env:MEMBER" } -SkipHeaderValidation).Content
+          Write-Host $pcs
+          if ($pcs -notmatch "<i class=ok>Ready</i> . makes the videos of Rosa") { throw "the Account page does not list this PC as ready with its client" }
+
+      - name: It starts at every logon - the task, started as a logon starts it, runs the job loop with no window
+        run: |
+          $task = Get-ScheduledTask -TaskName "Tachyon worker"
+          $a = $task.Actions[0]
+          Write-Host "$($a.Execute) $($a.Arguments)"
+          if ($a.Arguments -notmatch "run-pc\.ps1" -or $a.Arguments -notmatch "-WindowStyle Hidden") { throw "the task does not start the job loop hidden" }
+          if ($task.Triggers[0].CimClass.CimClassName -ne "MSFT_TaskLogonTrigger") { throw "not a logon trigger" }
+          # the runner ended the loop the setup started when that step ended (a member's PC does not)
+          $find = { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "run-pc\.ps1" } }
+          if (-not (& $find)) { Start-ScheduledTask -TaskName "Tachyon worker" }
+          $loop = $null; $worker = $null
+          foreach ($i in 1..30) {
+            $loop = & $find
+            $worker = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match "spine\.worker" }
+            if ($loop -and $worker) { break }
+            Start-Sleep -Seconds 2
+          }
+          Get-ScheduledTaskInfo -TaskName "Tachyon worker" | Format-List LastRunTime, LastTaskResult | Out-String | Write-Host
+          if (-not $loop) { throw "the task did not start the job loop" }
+          if (-not $worker) { Get-Content "$HOME\.tachyon\logs\worker.log" -Tail 20 -ErrorAction SilentlyContinue; throw "spine.worker is not running" }
+          foreach ($p in @($loop) + @($worker)) {
+            $h = (Get-Process -Id $p.ProcessId).MainWindowHandle
+            Write-Host "$($p.Name) $($p.ProcessId): window $h"
+            if ($h -ne 0) { throw "$($p.Name) has a window on screen" }
+          }
+          # where Windows refuses a logon task, the user's Run key: the same script, checked on its own
+          # PSModulePath: this step is PowerShell 7, whose modules Windows PowerShell cannot load
+          cmd /c "set PSModulePath=&& powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\Tachyon\app\deploy\install-pc.ps1`" -AutostartOnly -Autostart run"
+          if ($LASTEXITCODE -ne 0) { throw "the Run key was not written: $LASTEXITCODE" }
+          $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run")."Tachyon worker"
+          Write-Host "Run key: $run"
+          if ($run -notmatch "run-pc\.ps1") { throw "the Run key does not start the job loop" }
+          Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "Tachyon worker"
+
+      - name: A job for the member's client is claimed by this PC
+        run: |
+          $h = @{ Authorization = "Bearer $env:MEMBER" }
+          $body = @{ kind = "plan"; client = "rosa"; slot_id = "2026-W60"; payload = @{ argv = @("spine.week", "prepare", "rosa", "2026-W60") } } | ConvertTo-Json -Depth 5
+          $id = (Invoke-RestMethod -Method Post -Uri "$env:API/api/jobs" -Headers $h -ContentType "application/json" -Body $body).id
+          Write-Host "job $id queued; this PC is $env:HOSTID"
+          $mine = $null
+          foreach ($i in 1..40) {
+            Start-Sleep -Seconds 5
+            $mine = (Invoke-RestMethod -Uri "$env:API/api/jobs?client=rosa" -Headers $h).jobs | Where-Object { $_.id -eq $id -and $_.holder -eq $env:HOSTID }
+            if ($mine) { break }
+          }
+          Get-Content "$HOME\.tachyon\logs\worker.log" -Tail 20
+          if (-not $mine) { throw "the job was not claimed by this PC" }
+          Write-Host "job ${id}: $($mine.state), held by $($mine.holder)"
+
+      - name: Run again with the window (it closes itself here) - every step finds its work done
+        env:
+          TACHYON_SETUP_UI: autoclose
+          TACHYON_SETUP_CLAUDE: skip
+        timeout-minutes: 20
+        run: |
+          $t0 = Get-Date
+          cmd /c "set PSModulePath=&& powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\Tachyon\app\deploy\install-pc.ps1`""
+          $code = $LASTEXITCODE
+          Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -Tail 25
+          if ($code -ne 0) { Get-Content "$env:LOCALAPPDATA\Tachyon\setup-err.log" -Tail 60; throw "the second run ended with $code" }
+          $s = Get-Content -Raw "$env:LOCALAPPDATA\Tachyon\status.json" | ConvertFrom-Json
+          if ($s.state -ne "ready") { throw "the second run ended as $($s.state): $($s.text)" }
+          Write-Host "second run: $([int]((Get-Date) - $t0).TotalSeconds) s"
+
+      - name: The same file opened again - its code is used up, the PC's own sign-in carries on
+        env:
+          TACHYON_SETUP_UI: none
+          TACHYON_SETUP_CLAUDE: skip
+        timeout-minutes: 20
+        run: |
+          $before = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          $status = "$env:LOCALAPPDATA\Tachyon\status.json"
+          Remove-Item $status -Force -ErrorAction SilentlyContinue
+          cmd /c "`"$env:SETUP`""
+          $last = ""; $state = ""
+          $until = (Get-Date).AddMinutes(15)
+          while ((Get-Date) -lt $until) {
+            Start-Sleep -Seconds 5
+            try { $s = Get-Content -Raw $status -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+            if ($s.text -ne $last) { $last = $s.text; Write-Host "$(Get-Date -Format T) [$($s.state)] $($s.text)" }
+            $state = $s.state
+            if ($state -eq "ready" -or $state -eq "failed") { break }
+          }
+          Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log" -Tail 25
+          if ($state -ne "ready") { throw "opened again, the setup ended as '$state': $last" }
+          $after = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
+          if ($after.token -ne $before.token -or $after.host -ne $before.host) { throw "the PC did not keep its own sign-in" }
+
+      - name: Logs in one folder
+        if: ${{ always() }}
+        run: |
+          $d = "$env:RUNNER_TEMP\logs"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          foreach ($f in "$env:LOCALAPPDATA\Tachyon\*.log", "$env:LOCALAPPDATA\Tachyon\status.json", "$HOME\.tachyon\logs\*", "$env:RUNNER_TEMP\motw\screen.png", "$env:RUNNER_TEMP\server.err") {
+            Copy-Item $f $d -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem $d | Format-Table Name, Length | Out-String | Write-Host
+
+      - name: Logs
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-logs
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/logs

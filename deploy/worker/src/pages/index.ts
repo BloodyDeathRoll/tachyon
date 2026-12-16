@@ -20,6 +20,7 @@
 //                                       (a client that is not active yet has it in place of every other page)
 //   GET|POST /admin/members | clients   admins only               src/pages/admin.ts
 //   GET /account, POST /account/disconnect  the signed-in user     src/pages/account.ts
+//   GET /account/pcs, GET /pc/link          the user's PCs, a new setup file src/pages/pc.ts
 
 import { clientRow, type Ctx } from "../db.ts";
 import type { Fetcher } from "../graph.ts";
@@ -27,6 +28,7 @@ import { HttpError } from "../http.ts";
 import { pcDown } from "../jobs.ts";
 import { clientsOf, member, type UserRow } from "../members.ts";
 import { disconnect, renderAccount } from "./account.ts";
+import { pcList, renderLink } from "./pc.ts";
 import { noClient, renderAdmin } from "./admin.ts";
 import { upload as audienceUpload } from "./audience.ts";
 import { renderInsights } from "./insights.ts";
@@ -111,6 +113,14 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       const first = (await clientsOf(env, user))[0];
       const page = first ? await pageOf(env, user, first, now) : noClient(env, user, now);
       return parts.length === 1 ? renderAccount(page, new URL(req.url).searchParams.get("connected"), fetcher) : disconnect(page, await formOf(req));
+    });
+  }
+  if ((client === "account" && kind === "pcs" && parts.length === 2 && req.method === "GET") || (client === "pc" && kind === "link" && parts.length === 2 && req.method === "GET")) {
+    return catching("/account", async () => {
+      const first = (await clientsOf(env, user))[0];
+      const page = first ? await pageOf(env, user, first, now) : noClient(env, user, now);
+      if (client === "account") return new Response(await pcList(page), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      return renderLink(page);
     });
   }
   if (client === "admin" && parts.length === 2 && (kind === "members" || kind === "clients")) {

@@ -11,6 +11,7 @@ import { Budget, countedDB, countedFetch, countedR2 } from "./budget.ts";
 import { open } from "./crypto.ts";
 import { type Fetcher } from "./graph.ts";
 import { step as insights } from "./insights.ts";
+import { BUNDLE_KEY } from "./pc.ts";
 import { pickup } from "./pickup.ts";
 import { publishClient, type ClientRow, type PublishEnv } from "./publish.ts";
 
@@ -39,7 +40,7 @@ export async function releaseLease(env: { DB: D1Database }, name: string, holder
 
 /** Delete every R2 object no post names in r2_key or cover_key, once it is a day old. Any
     unpublished post keeps its file, in any state; a published one lost its r2_key at publish.
-    A client's avatar (`<client>/avatar.png`) and music library (`<client>/music/`) are kept.
+    A client's avatar (`<client>/avatar.png`) and music library (`<client>/music/`) are kept, and the PCs' bundle (src/pc.ts).
     A reel's other formats (post_formats) are kept FORMAT_KEEP_MS: the row goes first, its file with the rest. */
 export async function sweep(env: { DB: D1Database; MEDIA: R2Bucket }, now: number): Promise<{ deleted: string[]; kept: number }> {
   await env.DB.prepare("DELETE FROM post_formats WHERE created_at < ?").bind(now - FORMAT_KEEP_MS).run();
@@ -50,7 +51,7 @@ export async function sweep(env: { DB: D1Database; MEDIA: R2Bucket }, now: numbe
   );
   // shortcut: one list() page of 1,000 objects; past that, keep the cursor in the sweep lease row and go on next minute
   const page = await env.MEDIA.list({ limit: 1000 });
-  const gone = page.objects.filter((o) => !referenced.has(o.key) && !/^[^/]+\/(avatar\.png$|music\/|intake\/)/.test(o.key) && o.uploaded.getTime() < now - GRACE_MS).map((o) => o.key);
+  const gone = page.objects.filter((o) => !referenced.has(o.key) && !/^[^/]+\/(avatar\.png$|music\/|intake\/)/.test(o.key) && o.key !== BUNDLE_KEY && o.uploaded.getTime() < now - GRACE_MS).map((o) => o.key);
   if (gone.length) await env.MEDIA.delete(gone);
   await env.DB.prepare("DELETE FROM pending_connects WHERE expires < ?").bind(now).run();
   return { deleted: gone, kept: page.objects.length - gone.length };

@@ -27,10 +27,92 @@ venvs, Remotion and the service (its header says what it needs first). Run it ag
    (`spine/worker.py` `ARGV`). The crontab's `spine.week auto` and publish lines stay
    until phase 4's cron takes them over.
 
-## A Windows PC
+## A member's Windows PC, with one file
 
-A member's own Windows PC runs their client's industry study and makes its videos, on their
-own `claude` login (no Linux, no WSL, no GPU: the voice-over runs on Gemini). In PowerShell:
+What a member does, and nothing else (no terminal, no GitHub account, nothing typed or pasted):
+
+1. On their Account page: **Connect this PC**. The browser downloads `Tachyon-Setup.cmd`
+   (`GET /pc/setup.cmd`, `src/pc.ts`): three lines, with the Worker's address and a one-time
+   code that this signed-in user has approved already (an hour, one use).
+2. They open the file. Windows asks once whether to run a file from the internet (it is not
+   signed; see "What Windows shows" below). A small window then shows each step.
+3. A browser window opens for the Claude sign-in: their own Claude account.
+
+Everything else is `deploy/install-pc.ps1`, from the bundle the file fetched:
+
+- **Tools**, unpacked under `%LOCALAPPDATA%\Tachyon\tools` with no installer and no
+  administrator: Python 3.12 (python.org's NuGet package), Node.js 22 (nodejs.org's zip), FFmpeg
+  (gyan.dev's build, BtbN's as the second source), Git Bash (PortableGit: Claude Code's Bash
+  tool), and Claude Code from its own installer. Nothing is added to the user's PATH; the PC's own
+  Python or Node, if any, is left alone and not used.
+- **The code**: a zip of `spine/`, `tools/`, `engines/`, `skills/`, `data/` and the four scripts,
+  served to a signed-in PC (`GET /api/pc/bundle`), unpacked to `%LOCALAPPDATA%\Tachyon\app`.
+  `deploy/setup-pc.ps1` then makes the venvs and installs Remotion, as on a checkout.
+- **The sign-in**: the file's code is redeemed for the PC's own token (`POST /pc/link/redeem`,
+  the `k: "h"` token of "A PC as a host"). A file works once, within an hour of its download:
+  opened later, it opens `/pc/link`, where the signed-in user downloads a new one. No page
+  approves a code a link brings, so a link sent to a member cannot connect another PC. The
+  file itself is the sign-in for that hour: whoever opens it connects their PC to the account
+  of the member who downloaded it, so it is not passed on.
+- **What it downloads**: Python, Node.js, FFmpeg, Git and Claude Code come from their makers'
+  own addresses over TLS, with no pinned checksum (as `deploy/setup-pc.sh` and the makers' own
+  installers do). The bundle is checked against the sha256 its admin's upload named.
+- **The keys**: `GEMINI_API_KEY` and `PIXABAY_KEY` are the operator's, held as Worker secrets
+  and handed to the PC of a member or an admin (`GET /api/pc/state`), into `app\.env.local`.
+- **The clients**: every client the user is a member of gets its folder (`clients\<c>\assets`,
+  the brand text and grants pulled), so the PC registers as holding it and its jobs come there.
+- **The job loop**: `deploy/run-pc.ps1`, hidden, started now and at every logon (a logon task
+  named "Tachyon worker"; the user's Run key where Windows refuses the task). Jobs run as that
+  Windows user, under their Claude login.
+- **Updates**: the PC asks the Worker every hour; a newer bundle is installed between two jobs
+  (`spine/pc.py`), and the setup runs again by itself when what it installs changed. Nobody
+  reinstalls.
+
+The Account page lists the user's PCs: Setting up, Ready (and whose videos it makes), Not answering.
+
+### Deploying it
+
+Once, before the deploy that brings this in:
+
+1. `npm run db:remote` (the `pc_links` table).
+2. `npx wrangler secret put GEMINI_API_KEY` and `npx wrangler secret put PIXABAY_KEY`: the keys
+   the members' PCs are handed. Never in `wrangler.toml`, never printed.
+
+After every merge that changes what a PC runs (`spine/`, `tools/`, `engines/`, `skills/`,
+`data/`, the four `deploy/*.ps1`), on main, as an admin:
+
+    python3 deploy/bundle-pc.py
+
+It zips the commit (tracked files only: no media, no client folder, no secret) and puts it on
+the Worker (`PUT /api/admin/pc/bundle`, R2 key `.pc/bundle.zip`). Until the first one is there,
+Connect this PC says there is no software to hand out.
+
+### What Windows shows
+
+The file is an unsigned `.cmd` from the internet, so Windows asks before it runs. Which
+question depends on the PC:
+
+- **Windows 10 and 11, default settings**: "Open File - Security Warning ... The publisher could
+  not be verified. Are you sure you want to run this software?" with **Run** and Cancel: one
+  click. (Windows' reputation service does not rate `.cmd` files, so it is this older prompt and
+  not the blue "Windows protected your PC" one an unsigned `.exe` gets, which hides its Run
+  button behind "More info".)
+- **Windows 11 with Smart App Control on** (new PCs, until Windows turns it off by itself or
+  the user does): a downloaded `.cmd` is blocked, with no Run button. The way through is the
+  file's Properties, Unblock, then open it. A signed installer is the only thing that avoids this.
+- **The browser** may ask whether to keep the file, since it is a script.
+
+No free certificate removes these: a code-signing certificate that Windows trusts costs money
+every year (or the Microsoft Store, which signs for free, takes a packaged app and a review).
+
+`.github/workflows/installer.yml` runs all of the above except the Claude sign-in on
+`windows-latest`, against this Worker on a local port.
+
+## A Windows PC, from a checkout
+
+For someone with access to the repository (a member needs none of this: the section above).
+A Windows PC runs a client's industry study and makes its videos, on its user's own
+`claude` login (no Linux, no WSL, no GPU: the voice-over runs on Gemini). In PowerShell:
 
 1. Get the code (a GitHub account with access to the repo):
    `git clone https://github.com/BloodyDeathRoll/tachyon.git $HOME\Projects\tachyon`

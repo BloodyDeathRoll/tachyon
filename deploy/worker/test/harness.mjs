@@ -30,6 +30,8 @@ export async function start({ port } = {}) {
             META_APP_SECRET: text("appsecret"),
             TOKEN_SECRET: text("token-secret"),
             MEDIA_PUBLIC_URL: text("https://pub.example"),
+            GEMINI_API_KEY: text("test-gemini-key"), // what a member's PC is handed (src/pc.ts)
+            PIXABAY_KEY: text("test-pixabay-key"),
           },
         },
       },

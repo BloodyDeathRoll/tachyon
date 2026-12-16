@@ -1,8 +1,9 @@
 // The account page (the sidebar's name at the bottom, as in the Figma): who is signed in, the
-// Instagram accounts of the clients they manage (Connect, Disconnect), the admin pages, Link a
-// PC and Sign out.
+// Instagram accounts of the clients they manage (Connect, Disconnect), their PCs and Connect
+// this PC (src/pages/pc.ts), the admin pages and Sign out.
 //
 //   GET  /account
+//   GET  /account/pcs          the PCs' list alone: the page asks again while one is setting up
 //   POST /account/disconnect   client: forget the client's Instagram token; scheduled videos wait
 //                              (publish.ts skips a client with no token) until it is connected again
 
@@ -11,6 +12,7 @@ import { GRAPH, GraphError, request, type Fetcher } from "../graph.ts";
 import { clientsOf, member } from "../members.ts";
 import { iso } from "../db.ts";
 import { HttpError } from "../http.ts";
+import { pcCard } from "./pc.ts";
 import { esc, icon, redirect, shell, type Page } from "./shell.ts";
 
 interface Row {
@@ -71,8 +73,8 @@ export async function renderAccount(p: Page, connected: string | null = null, fe
     : `<div class='banner ok'><span><b>Connected</b>${esc(just.name)} posts to ${just.ig_username ? `@${esc(just.ig_username)}` : "Instagram"}.</span></div>`;
   const me = `${p.user.name ? `<b>${esc(p.user.name)}</b><br>` : ""}${esc(p.user.email)} · ${p.user.admin ? "Admin" : "Member"}`;
   const body = `<div class=acctpage><h1>Account</h1><p class=sub>${me}</p>${banner}
-<section class=card><h2>Instagram accounts</h2>${list}${more}</section>${admin}
-<section class=card style='margin-top:20px'><h2>This account</h2><div class=btns><a class='btn sec' href='/login?pc=1'>${icon("link", 16)}Link a PC</a><form method=post action='/auth/logout'><button class='btn sec'>Sign out</button></form></div></section></div>`;
+<section class=card><h2>Instagram accounts</h2>${list}${more}</section>${await pcCard(p)}${admin}
+<section class=card style='margin-top:20px'><h2>This account</h2><div class=btns><form method=post action='/auth/logout'><button class='btn sec'>Sign out</button></form></div></section></div>`;
   return shell(p, "account", body, "Account");
 }
 

@@ -41,6 +41,7 @@ from . import formats as F
 from . import jobs as J
 from . import learn as L
 from . import manual as M
+from . import pc as P
 from . import plat
 from . import remote as R
 from . import revise as RV
@@ -621,8 +622,27 @@ def own_token(cfg: dict) -> None:
         say(f"this PC's own token not given: {e}")
 
 
+def bundle_sync(cfg: dict) -> bool:
+    """A PC set up by the installer (spine/pc.py): the Worker's keys into .env.local and a folder
+    for each of its user's clients. True when a newer bundle waits. Nothing on a checkout."""
+    if not P.installed():
+        return False
+    try:
+        return P.newer(P.sync(cfg))
+    except R.RemoteError as e:
+        if e.status == 401:
+            raise
+        say(f"the Worker's keys and clients not read: {e}")
+    except OSError as e:
+        say(f"the Worker's keys and clients not read: {e}")
+    return False
+
+
 def run(cfg: dict, *, sleep=time.sleep) -> int:
-    """Register, then poll until the Worker refuses the sign-in (3). `serve` keeps it up."""
+    """Register, then poll until the Worker refuses the sign-in (3) or, on a PC the installer set
+    up, a newer bundle waits (P.UPDATE: the launcher installs it and starts this again). `serve`
+    keeps it up."""
+    bundle_sync(cfg)   # before the first register: the user's clients have their folders here
     reg = register(cfg)
     say(f"host {host_id(cfg)} registered: clients {reg['clients']}" + (f", not a member of {reg['dropped']}" if reg.get("dropped") else ""))
     held = host_clients()
@@ -630,8 +650,12 @@ def run(cfg: dict, *, sleep=time.sleep) -> int:
     while True:
         try:
             if asked is None or time.monotonic() - asked >= TOLD:
+                again = asked is not None
                 asked = time.monotonic()
                 own_token(cfg)
+                if again and bundle_sync(cfg):   # between two jobs, never in one
+                    say("a newer bundle waits: stopping for it")
+                    return P.UPDATE
             if host_clients() != held:   # a learn job made a client's folder here: this PC holds it now
                 reg, held = register(cfg), host_clients()
                 say(f"registered again: clients {reg['clients']}")
@@ -649,7 +673,7 @@ def run(cfg: dict, *, sleep=time.sleep) -> int:
             sleep(POLL)
 
 
-def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> None:
+def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> int | None:
     """`run`, for good (the systemd unit's command): nothing ends it but a stop. A refused sign-in
     is asked again every minute with worker.json read anew, so the PC is back at work, with no
     restart, as soon as its token counts again or `login` wrote a new one. Until then the
@@ -658,8 +682,9 @@ def serve(cfg: dict, *, sleep=time.sleep, clock=time.monotonic) -> None:
     while True:
         refused = False
         try:
-            run(cfg, sleep=sleep)
-            refused = True   # `run` ends on a refused sign-in only
+            if run(cfg, sleep=sleep) == P.UPDATE:
+                return P.UPDATE
+            refused = True   # otherwise `run` ends on a refused sign-in only
         except R.RemoteError as e:   # its first register
             refused = e.status == 401
             if not refused:
@@ -685,8 +710,7 @@ def main(argv: list[str]) -> int:
     if not cfg:
         print("no Worker configured: python -m spine.worker login <api-url>"); return 2
     if argv == ["run"]:
-        serve(cfg)
-        return 0
+        return serve(cfg) or 0
     if argv == ["once"]:
         register(cfg)
         once(cfg)

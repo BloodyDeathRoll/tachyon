@@ -210,6 +210,12 @@ CREATE TABLE IF NOT EXISTS hosts (             -- a PC running spine/worker.py
   caps      TEXT NOT NULL DEFAULT '[]',        -- json: render, voice, claude
   last_seen INTEGER NOT NULL                   -- written at most every 5 min
 );
+CREATE TABLE IF NOT EXISTS pc_links (          -- a PC being connected (src/pc.ts): the one-time code in a setup file its user downloaded
+  code       TEXT PRIMARY KEY,                 -- sha256 of the code, hex: the code itself is in the setup file or on the PC only
+  user       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,                 -- unix ms
+  used_at    INTEGER                           -- redeemed for the PC's token: never again
+);
 CREATE TABLE IF NOT EXISTS jobs (              -- local work, claimed by a host for its clients
   id         INTEGER PRIMARY KEY,
   kind       TEXT NOT NULL,                    -- plan | produce | revise | formats | voice | upload | spec | learn
