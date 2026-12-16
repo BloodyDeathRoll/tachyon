@@ -5,8 +5,11 @@
 // not active has this page in place of its overview, and no other page (src/pages/index.ts).
 //
 //   GET  /<client>/setup[?view=long]   the step the client is at; an active client: its file
+//   GET  /<client>/setup/export        the whole of it as one file (the business, the summary, the industry file)
 //   POST /<client>/setup               setup:    save | add | remove:<n> | start (any of them saves the fields,
-//                                                a pasted link and a chosen file)
+//                                                a pasted link and a chosen file) | import (a finished
+//                                                research file in place of the study: the PC's claude sorts
+//                                                it into the industry file and asks about what it lacks)
 //                                      learning: stop | retry
 //                                      review:   approve | changes | again
 //
@@ -32,6 +35,7 @@ export const STAGES: [string, string, string][] = [
 const TYPES = ["Website", "Document", "Reviews", "Competitor", "Other"];
 const MAX_SOURCES = 20;
 const MAX_FILE = 25 * 1024 * 1024;
+const RESEARCH = /\.(md|markdown|txt|pdf)$/i; // what the PC's claude reads as a research file
 const LONG = "industry.md";
 const SHORT = "industry-short.md";
 const CHECK = "<svg width=14 height=14 viewBox='0 0 16 16' fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d='M3.5 8.5l3 3 6-7'/></svg>";
@@ -43,6 +47,7 @@ interface Source {
   file?: string; // an uploaded file's name; `key` is its object in R2
   key?: string;
   size?: number;
+  research?: boolean; // the finished research file of an import: the study is read from it, not from the web
 }
 interface Intake {
   industry: string;
@@ -93,7 +98,8 @@ async function putFile(p: Page, name: string, text: string): Promise<void> {
     in the list (GET /api/intake/<client>/<n>), never its R2 key. */
 function payloadOf(i: Intake, changes?: string): string {
   const sources = i.sources.map((s, n) => (s.key ? { type: s.type, file: s.file, n } : { type: s.type, url: s.url, note: s.note }));
-  return JSON.stringify({ industry: i.industry, summary: i.summary, notes: i.notes, sources, answers: i.answers, ...(changes ? { changes } : {}) });
+  const research = i.sources.findIndex((s) => s.research && s.key);
+  return JSON.stringify({ industry: i.industry, summary: i.summary, notes: i.notes, sources, answers: i.answers, ...(research >= 0 ? { import: research } : {}), ...(changes ? { changes } : {}) });
 }
 
 async function enqueue(p: Page, i: Intake, from: string, changes?: string): Promise<void> {
@@ -202,7 +208,10 @@ function formPage(p: Page, i: Intake): string {
 <label class=drop>Drop a file here, or <span class=addnew>Choose a file</span><input type=file name=file onchange='this.form.submit()' aria-label='A file'></label></section>
 <section class=card><h2>Anything else</h2><textarea name=notes rows=3 maxlength=4000 placeholder='Red lines, claims the business may not make, who the customers are, what the owner will film.'>${esc(i.notes)}</textarea></section>
 <div class=btns><button class='btn pri' name=action value=start>Start learning</button><button class='btn sec' name=action value=save>Save for later</button><span class=hint>Learning takes a few minutes. Nothing is generated before you approve the result.</span></div></div>
-<div class=side><section class=card><h2>Already connected</h2><ul class=conn><li>${dot(Boolean(p.client.page_id))}<span><b>Facebook Page</b><small>${p.client.page_id ? "Connected" : `Not connected. ${connect}`}</small></span></li><li>${dot(p.client.connected)}<span><b>Instagram</b><small>${ig}</small></span></li></ul><p class=hint>Tachyon reads these by itself. Add only what they do not cover.</p></section>
+<div class=side><section class=card><h2>Have the research already?</h2><p class=hint>Import a finished research file: a Tachyon export, or your own document (.md, .txt or .pdf). Your Claude reads it, sorts it into the industry file and asks you about anything it lacks. No web research is run.</p>
+<label class=drop><span class=addnew>Choose the research file</span><b data-fn></b><input type=file name=research accept='.md,.markdown,.txt,.pdf' onchange='this.previousElementSibling.textContent=this.files[0]?" · "+this.files[0].name:""' aria-label='The research file'></label>
+<div class=btns style='margin-top:16px'><button class='btn sec' name=action value=import>${icon("upload", 16)}Import</button></div></section>
+<section class=card><h2>Already connected</h2><ul class=conn><li>${dot(Boolean(p.client.page_id))}<span><b>Facebook Page</b><small>${p.client.page_id ? "Connected" : `Not connected. ${connect}`}</small></span></li><li>${dot(p.client.connected)}<span><b>Instagram</b><small>${ig}</small></span></li></ul><p class=hint>Tachyon reads these by itself. Add only what they do not cover.</p></section>
 <section class=card><h2>What happens next</h2><ol class=next>${next.map((t, n) => `<li><i>${n + 1}</i>${t}</li>`).join("")}</ol></section></div></form>`;
 }
 
@@ -423,9 +432,10 @@ async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promis
   const seg = edit
     ? "<span class='tag need'>Editing</span>"
     : `<div class='seg sm'><a href='${base}'${view === "long" ? "" : " class=on"}>Short</a><a href='${base}?view=long'${view === "long" ? " class=on" : ""}>Long</a></div>`;
+  const exp = edit ? "" : `<a class='btn sec' href='${base}/export' download>${icon("download", 16)}Export</a>`;
   const redo = review && !edit
-    ? `<div class=btns><button class='btn sec' form=fa name=action value=again>Learn again</button><button type=button class='btn sec' onclick='document.getElementById("chg").showModal()'>Ask for changes</button></div>`
-    : "";
+    ? `<div class=btns>${exp}<button class='btn sec' form=fa name=action value=again>Learn again</button><button type=button class='btn sec' onclick='document.getElementById("chg").showModal()'>Ask for changes</button></div>`
+    : exp ? `<div class=btns>${exp}</div>` : "";
   const fact = (k: number, x: string) => `<li><textarea form=fa name=p${k} rows=1 dir=auto maxlength=600 data-grow placeholder='Add a fact' aria-label='Fact'>${esc(x)}</textarea><button type=button class=xb data-rm aria-label='Remove this fact' title='Remove this fact'>&times;</button></li>`;
   let body: string;
   if (edit && view === "long") {
@@ -469,7 +479,33 @@ async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promis
     : edit
       ? `<span class=hint>Nothing is saved until you choose.</span>${cancel}<button class='btn pri' form=fa name=action value=save>Save</button>`
       : `<span class=hint>Change, add or remove anything here at any time.</span>${editLink}`;
-  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}`;
+  // an imported study is read from its file, the first time and every time after: the page says so where Learn again is
+  const from = review && i.sources.some((x) => x.research) ? " · read from your research file: Learn again and Ask for changes read it again, with no web research" : "";
+  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date${from}</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}`;
+}
+
+/** Everything Tachyon holds about the client's industry, as one file: what the operator told it,
+    the summary, the industry file with the client's corrections and answers. The same file is
+    what Import takes (formPage), so a study made once moves to another PC or another client. */
+export async function exportSetup(p: Page): Promise<Response> {
+  const i = await intakeOf(p);
+  const [long, short] = await Promise.all([fileText(p, LONG), fileText(p, SHORT)]);
+  if (!long) throw new HttpError(404, "file", "there is no industry file to export yet");
+  const s = parseShort(short?.text ?? "");
+  const given = i.sources.map((x) => `- ${x.type}: ${x.url ?? x.file ?? ""}${x.note ? ` (${x.note})` : ""}`);
+  const out = [
+    `# ${p.client.name}: research file`,
+    `Exported from Tachyon on ${new Date(p.now).toISOString().slice(0, 10)}. To use it for a client: New client, then Import under "Have the research already?". It carries the business's notes as they were typed: read them before the file goes to another client.`,
+    ["## The business", [`Industry: ${i.industry}`, `Summary: ${i.summary}`, ...(i.notes ? [`Notes: ${i.notes}`] : []), ...(p.client.ig_username ? [`Instagram: @${p.client.ig_username}`] : []), ...(given.length ? ["Sources given:", ...given] : [])].join("\n")].join("\n\n"),
+    ...(s.line ? [`## In one line\n\n${s.line}`] : []),
+    ...(s.tiles.length ? [`## Summary\n\n${s.tiles.map((t) => `### ${t.title}\n${t.points.map((x) => `- ${x}`).join("\n")}`).join("\n\n")}`] : []),
+    ...(s.questions.length ? [`## Questions still open\n\n${s.questions.map((q) => `- ${q}`).join("\n")}`] : []),
+    "---",
+    long.text.trim(),
+  ];
+  return new Response(`${out.join("\n\n")}\n`, {
+    headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="${p.client.id}-research.md"`, "Cache-Control": "no-store" },
+  });
 }
 
 export async function renderSetup(p: Page, q: URLSearchParams): Promise<Response> {
@@ -539,6 +575,34 @@ export async function setupPost(p: Page, req: Request): Promise<Response> {
       if (!i.industry || !i.summary) throw new HttpError(400, "business", "add the industry and a summary first");
       await enqueue(p, i, "setup");
     }
+    return redirect(back);
+  }
+  if (st === "setup" && action === "import") {
+    // every check before anything is stored or removed: a refused import leaves the intake and its files as they were
+    const file = form.get("research") as unknown;
+    if (!(file instanceof File) || file.size === 0) throw new HttpError(400, "file", "choose the research file first");
+    if (!RESEARCH.test(file.name)) throw new HttpError(400, "file", "a research file is a .md, .txt or .pdf file");
+    if (file.size > MAX_FILE) throw new HttpError(413, "size", "a file may be 25 MB at most");
+    const had = new Set(i.sources.map((x) => x.key));
+    // one research file: a new one takes the place of the last, so the last does not count against the limit (here or in applyForm)
+    const old = i.sources.filter((x) => x.research);
+    i.sources = i.sources.filter((x) => !x.research);
+    try {
+      await applyForm(p, form, i, action);
+      if (i.sources.length >= MAX_SOURCES) throw new HttpError(400, "sources", `at most ${MAX_SOURCES} sources`);
+      if (!(await roomFor(p.env.MEDIA, file.size))) throw new HttpError(507, "storage", "the file store is full");
+      const name = file.name.replace(/[^\w. -]+/g, "_").slice(-120) || "research.md";
+      const key = `${p.client.id}/intake/${[...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
+      await p.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || "application/octet-stream" } });
+      i.sources.push({ type: "Research file", file: name, key, size: file.size, research: true });
+      await saveIntake(p, i);
+    } catch (e) {
+      // refused part way: what this request stored (a document sent along, the file itself) is named by no intake, so it goes
+      for (const x of i.sources) if (x.key && !had.has(x.key)) await p.env.MEDIA.delete(x.key).catch(() => {});
+      throw e;
+    }
+    for (const x of old) if (x.key) await p.env.MEDIA.delete(x.key).catch(() => {}); // only once the intake no longer names it
+    await enqueue(p, i, "setup");
     return redirect(back);
   }
   if (st === "learning" && (action === "stop" || action === "retry")) {
