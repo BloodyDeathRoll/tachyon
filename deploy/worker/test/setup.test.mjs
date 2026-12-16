@@ -245,9 +245,13 @@ test("stop and retry while learning; ask for changes and learn again from review
   assert.equal((await page("POST", "/atlas/setup", { form: { action: "again" } })).status, 303);
   assert.equal(await status("atlas"), "learning");
   // a member who is no admin lands on the client after approving
+  // with a member, the study is theirs: the admin's PC leaves it, the member's PC takes it
   await env.DB.prepare("INSERT INTO memberships (user, client) VALUES (1, 'atlas')").run();
-  const fifth = (await api("GET", "/api/jobs/next?host=pc-ai")).data;
-  await api("POST", `/api/jobs/${fifth.id}/done`, { host: "pc-ai", result: {} });
+  assert.equal((await api("GET", "/api/jobs/next?host=pc-ai")).status, 204);
+  await api("POST", "/api/hosts", { id: "pc-alice", clients: [], caps: ["claude"] }, 1);
+  const fifth = (await api("GET", "/api/jobs/next?host=pc-alice", null, 1)).data;
+  assert.equal(fifth.client, "atlas");
+  await api("POST", `/api/jobs/${fifth.id}/done`, { host: "pc-alice", result: {} }, 1);
   r = await page("POST", "/atlas/setup", { as: 1, form: { action: "approve" } });
   assert.equal(r.location, "/atlas");
   assert.equal(await status("atlas"), "active");
