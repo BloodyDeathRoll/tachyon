@@ -177,8 +177,21 @@ def _claude(prompt: str, allowed: str, timeout: int) -> str:
     cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits"])
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
     if r.returncode != 0:
+        m = LIMIT.search(f"{r.stdout}\n{r.stderr}")
+        if m:
+            raise LimitReached(m[0].strip())
         raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout.strip()
+
+
+# Claude's own words when the plan's usage runs out (W52, 2026-12-17): "You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)"
+LIMIT = re.compile(r"You['’]ve hit your [^\n]*limit[^\n]*")
+LIMIT_LINE = "Claude limit reached: "   # prepare's last line; the Worker's Overview reads it off the job's result
+IN_PRODUCTION = ("IDEA", "BRIEFED", "SCRIPTED", "RENDERED")   # any later state: the video is made
+
+
+class LimitReached(RuntimeError):
+    """Claude's usage limit: the run stops where it is, and Continue on the Overview picks it up there."""
 
 
 # ── 1. plan ───────────────────────────────────────────────────────────────────
@@ -398,6 +411,13 @@ def write_item(client: str, db: DB, slot: str, it: dict, i: int, plan: str, n_vo
     return n_vo
 
 
+def _made(db: DB, slot: str) -> bool:
+    try:
+        return db.post(slot)["state"] not in IN_PRODUCTION
+    except KeyError:
+        return False
+
+
 def make_slots(client: str, week: str, items: list[dict]) -> list[str]:
     d = C.client_dir(client)
     db = DB.for_client(d)
@@ -411,7 +431,10 @@ def make_slots(client: str, week: str, items: list[dict]) -> list[str]:
             while not _ours(d, f"{prefix}-{n:02d}", week):   # skip ids taken by videos added by hand
                 n += 1
             slot = f"{prefix}-{n:02d}"
-            n_vo = write_item(client, db, slot, it, i, week, n_vo)
+            if _made(db, slot):   # a continued run: a video it already made keeps its files and song
+                n_vo += bool(str(it.get("voiceover") or "").strip())
+            else:
+                n_vo = write_item(client, db, slot, it, i, week, n_vo)
             slots.append(slot)
     finally:
         db.close()
@@ -544,7 +567,11 @@ def produce(client: str, slot: str) -> None:
             return _produce_html(client, slot, sd, db, meta)
         fid = film_id(slot)
         if not (FILMS / f"{fid}.tsx").exists() or (sd / ".film_stale").exists():   # stale: Generate New replaces it
-            _claude(film_prompt(client, slot), ALLOWED_FILM, FILM_TIMEOUT)
+            try:
+                _claude(film_prompt(client, slot), ALLOWED_FILM, FILM_TIMEOUT)
+            except LimitReached:   # a half-written film: Continue writes it again from the start
+                (FILMS / f"{fid}.tsx").unlink(missing_ok=True)
+                raise
             (sd / ".film_stale").unlink(missing_ok=True)
         if not (FILMS / f"{fid}.tsx").exists():
             raise RuntimeError(f"no film written for {slot}")
@@ -592,7 +619,11 @@ def _produce_html(client: str, slot: str, sd: Path, db: DB, meta: dict) -> None:
     (sd / ".film_stale").unlink(missing_ok=True)   # Generate New from a Remotion film to an HTML one
     if not (fdir / "index.html").exists():
         fdir.mkdir(parents=True, exist_ok=True)
-        _claude(html_prompt(client, slot), R.ALLOWED_HTML, FILM_TIMEOUT)
+        try:
+            _claude(html_prompt(client, slot), R.ALLOWED_HTML, FILM_TIMEOUT)
+        except LimitReached:   # a half-written film: Continue writes it again from the start
+            shutil.rmtree(fdir, ignore_errors=True)
+            raise
     for f in ("index.html", "film.json"):
         if not (fdir / f).exists():
             raise RuntimeError(f"no {f} written for {slot}")
@@ -657,16 +688,28 @@ def prepare(client: str, week: str) -> int:
         slots = make_slots(client, week, items)
         _status(client, week, step="producing", total=len(slots), done=0, slots=slots, producing_at=now())
         failed = []
+        db = DB.for_client(C.client_dir(client))
+        try:
+            made = {s for s in slots if _made(db, s)}
+        finally:
+            db.close()
         for i, slot in enumerate(slots):
-            _status(client, week, current=slot)
-            try:
-                produce(client, slot)
-            except Exception as e:   # one bad film must not stop the week
-                failed.append({"slot": slot, "error": str(e)[-300:]})
-                print(f"{slot}: {e}", file=sys.stderr)
+            if slot not in made:
+                _status(client, week, current=slot)
+                try:
+                    produce(client, slot)
+                except LimitReached:
+                    raise
+                except Exception as e:   # one bad film must not stop the week
+                    failed.append({"slot": slot, "error": str(e)[-300:]})
+                    print(f"{slot}: {e}", file=sys.stderr)
             _status(client, week, done=i + 1, failed=failed)
         _status(client, week, state="done", step="done", current=None)
         return 0
+    except LimitReached as e:   # every call after it fails the same way: stop here, Continue resumes
+        _status(client, week, state="limit", current=None, error=str(e))
+        print(f"{LIMIT_LINE}{e}", file=sys.stderr)
+        return 3
     except Exception as e:
         _status(client, week, state="failed", error=str(e)[-600:])
         print(f"prepare failed: {e}", file=sys.stderr)

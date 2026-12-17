@@ -281,3 +281,66 @@ def test_a_late_publish_is_not_a_slot(server, client_dir):  # noqa: F811
     db = DB.for_client(client_dir)
     assert db.post("w01-s1")["scheduled_at"] == slot_on("2099-01-08")   # the day's first real slot, not 02:01
     db.close()
+
+
+LIMIT_SAID = "You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)"
+
+
+def test_claude_limit_is_named_not_hidden_behind_the_sign_in_warning(monkeypatch):
+    import subprocess
+    warn = "Warning: this sign-in ends between 2026-12-20 and 2026-12-23 (in 3 days at the earliest)."
+    monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout=LIMIT_SAID + "\n", stderr=warn))
+    try:
+        W._claude("p", "Read", 60)
+        raise AssertionError("the limit must raise")
+    except W.LimitReached as e:
+        assert str(e) == LIMIT_SAID
+    monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout="", stderr="boom"))
+    try:
+        W._claude("p", "Read", 60)
+        raise AssertionError("a failure must raise")
+    except W.LimitReached:
+        raise AssertionError("not a limit")
+    except RuntimeError as e:
+        assert "boom" in str(e)
+
+
+def test_claude_limit_stops_the_week_and_continue_picks_it_up_there(client_dir, monkeypatch, capsys):  # noqa: F811
+    times = W.free_slot_times("demo", "2099-W02")[:3]
+    items = [{"at": t, "title": f"T{i}", "brief": "b", "hook": f"H{i}", "caption": f"c{i}"} for i, t in enumerate(times)]
+    monkeypatch.setattr(W, "plan", lambda c, w: [dict(it) for it in items])
+    made = []
+
+    def produce(c, slot, stop_at=None):
+        if slot == stop_at:
+            raise W.LimitReached(LIMIT_SAID)
+        db = DB.for_client(client_dir)
+        for st in ("SCRIPTED", "RENDERED", "QA", "NEEDS_APPROVAL"):
+            db.set_state(slot, st)
+        db.close()
+        made.append(slot)
+
+    monkeypatch.setattr(W, "produce", lambda c, s: produce(c, s, "2099-w02-02"))
+    assert W.prepare("demo", "2099-W02") == 3
+    st = W.status("demo", "2099-W02")
+    assert st["state"] == "limit" and st["error"] == LIMIT_SAID and made == ["2099-w02-01"]
+    assert W.LIMIT_LINE + LIMIT_SAID in capsys.readouterr().err   # the Worker's Overview reads this line
+    cap = client_dir / "posts" / "2099-w02-01" / "caption.txt"
+    cap.write_text("edited\n")
+    monkeypatch.setattr(W, "produce", lambda c, s: produce(c, s))
+    assert W.prepare("demo", "2099-W02") == 0
+    assert made == ["2099-w02-01", "2099-w02-02", "2099-w02-03"]   # the made one is not made again
+    assert cap.read_text() == "edited\n"   # nor are its files written again
+    assert W.status("demo", "2099-W02")["state"] == "done"
+
+
+def test_week_card_names_the_limit_with_continue(server, client_dir, monkeypatch):  # noqa: F811
+    wk = W.next_week()
+    W._status("demo", wk, state="limit", error=LIMIT_SAID, total=14, done=3)
+    _, body, _ = req(server, "GET", "/demo")
+    assert "Claude's session limit was reached: You&#x27;ve hit your 5-hour limit · resets 1pm (Asia/Jerusalem)." in body
+    assert "name=action value=continue" in body and ">Continue</button>" in body and "Last run failed" not in body
+    started = []
+    monkeypatch.setattr(W, "start", lambda *a, **k: started.append((a, k)))
+    req(server, "POST", "/demo/week", {"action": "continue", "week": wk})
+    assert started == [(("demo", wk), {})]   # no instructions or engine: the batch keeps its own
