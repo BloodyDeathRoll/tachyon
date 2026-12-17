@@ -176,7 +176,8 @@ def _tsc() -> subprocess.CompletedProcess:
 def _claude(prompt: str, allowed: str, timeout: int) -> str:
     cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits"])
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
-    m = LIMIT.search(f"{r.stdout}\n{r.stderr}") if r.returncode != 0 else LIMIT.match(r.stdout.strip())   # exit 0: only a reply that is the limit itself
+    # a reply that is the limit itself (exit code either way), or the limit said on stderr: never a reply that only quotes it
+    m = LIMIT.match(r.stdout.strip()) or (LIMIT.search(r.stderr) if r.returncode != 0 else None)
     if m:
         raise LimitReached(m[0].strip())
     if r.returncode != 0:

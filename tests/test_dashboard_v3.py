@@ -304,6 +304,13 @@ def test_claude_limit_is_named_not_hidden_behind_the_sign_in_warning(monkeypatch
     said = "Wrote the film. The hook says: you've hit your limit? Keep paddling."
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=said, stderr=""))
     assert W._claude("p", "Read", 60) == said   # a reply that only mentions it is a reply
+    monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout="Quoted: You've hit your 5-hour limit", stderr="boom"))
+    try:   # and a failure whose reply only quotes it is a failure, not the limit
+        W._claude("p", "Read", 60)
+    except W.LimitReached:
+        raise AssertionError("not a limit")
+    except RuntimeError as e:
+        assert "boom" in str(e)
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout="", stderr="boom"))
     try:
         W._claude("p", "Read", 60)
