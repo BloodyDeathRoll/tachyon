@@ -169,7 +169,7 @@ def test_calendar_places_video_in_its_slot(server, client_dir):
     status, body, _ = req(server, "GET", "/demo/calendar?w=2099-W02")
     assert status == 200
     local = [datetime(2099, 1, 6, h, 30, tzinfo=timezone.utc).astimezone(app.LOCAL).strftime("%H:%M") for h in (18, 6)]   # shown in local time
-    assert "/demo/v/w01-s1" in body and all(t in body for t in local) and "Open slot" in body
+    assert "/demo/v/w01-s1" in body and all(f"<div class=th>{t}</div>" in body for t in local) and "Open slot" in body
 
 
 def test_week_plan_slots_and_registry(client_dir, tmp_path, monkeypatch):
