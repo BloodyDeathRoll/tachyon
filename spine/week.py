@@ -567,10 +567,12 @@ def produce(client: str, slot: str) -> None:
             return _produce_html(client, slot, sd, db, meta)
         fid = film_id(slot)
         if not (FILMS / f"{fid}.tsx").exists() or (sd / ".film_stale").exists():   # stale: Generate New replaces it
+            had = (FILMS / f"{fid}.tsx").exists()   # Generate New: the old film stays until a new one is written
             try:
                 _claude(film_prompt(client, slot), ALLOWED_FILM, FILM_TIMEOUT)
-            except LimitReached:   # a half-written film: Continue writes it again from the start
-                (FILMS / f"{fid}.tsx").unlink(missing_ok=True)
+            except LimitReached:   # a half-written new film: Continue writes it again from the start
+                if not had:
+                    (FILMS / f"{fid}.tsx").unlink(missing_ok=True)
                 raise
             (sd / ".film_stale").unlink(missing_ok=True)
         if not (FILMS / f"{fid}.tsx").exists():
