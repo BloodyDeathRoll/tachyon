@@ -211,6 +211,7 @@ jobs:
         env:
           TACHYON_SETUP_UI: none
           TACHYON_SETUP_CLAUDE: skip
+          TACHYON_SETUP_FFMPEG_FIRST: http://127.0.0.1:9/ffmpeg.zip   # a host that is down, asked first
         run: |
           cmd /c "`"$env:SETUP`""
           $status = "$env:LOCALAPPDATA\Tachyon\status.json"
@@ -229,6 +230,13 @@ jobs:
             Write-Host "---- setup-err.log (tail)"; Get-Content "$env:LOCALAPPDATA\Tachyon\setup-err.log" -Tail 80 -ErrorAction SilentlyContinue
             throw "the setup ended as '$state': $last"
           }
+          # FFmpeg's first host was down: the setup went on to the next one, in minutes
+          $log = Get-Content "$env:LOCALAPPDATA\Tachyon\setup.log"
+          if (-not ($log -match "ffmpeg not from http://127\.0\.0\.1:9/ffmpeg\.zip")) { throw "the host that is down was not asked first" }
+          $t0 = [datetime](($log -match "Getting the tools \(3 of 5\): FFmpeg" | Select-Object -Last 1) -split " ")[0]
+          $t1 = [datetime](($log -match " ffmpeg: installed" | Select-Object -Last 1) -split " ")[0]
+          Write-Host "FFmpeg, its first host down: $([int]($t1 - $t0).TotalSeconds) s"
+          if (($t1 - $t0).TotalMinutes -gt 10) { throw "FFmpeg took over 10 minutes with its first host down" }
           # the setup has ended; the job loop it started goes on, with no window
           $loop = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "run-pc\.ps1" }
           if (-not $loop) { throw "the job loop is not running after the setup" }
