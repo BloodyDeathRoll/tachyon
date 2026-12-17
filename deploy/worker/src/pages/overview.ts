@@ -201,6 +201,8 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
   const payload = parseJson(plan?.payload);
   const mine = plan && (payload.argv as string[] | undefined)?.[3] === wk ? plan : undefined;
   const planned = all.filter((r) => r.slot_id.startsWith(`${wk.toLowerCase()}-`) && r.state !== "REJECTED");
+  // spine/week.py prepare's last line when Claude's usage limit stopped it (LIMIT_LINE)
+  const limit = mine?.state === "failed" ? /Claude limit reached: ([^\n]+)/.exec(mine.result ?? "") : null;
   let body: string;
   if (mine?.state === "running" || mine?.state === "queued") {
     body = `<p class=big>${mine.state === "running" ? "Planning the week…" : "Waiting for a PC with the files…"}</p><div class=prog><i></i></div><p class=hint>${jobLine(mine, p.now)}</p><p class=hint>Each one lands in Needs approval when it is ready.</p>`;
@@ -211,6 +213,9 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
     const failed = tags.filter((t) => t?.[0] === "Failed").length;
     const left = [bad ? `${bad} still in production` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
     body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`;
+  } else if (limit) {
+    body = `<div class=note>Claude&#39;s session limit was reached: ${esc((limit[1] ?? "").trim())}.</div><div class=crow><p>The run stopped there. Continue picks it up where it stopped.</p>`
+      + `<form method=post action='${base}/week'><input type=hidden name=action value=continue><input type=hidden name=week value='${esc(wk)}'><button class='btn pri small'>Continue</button></form></div>`;
   } else {
     const err = mine?.state === "failed" ? `<div class=note>Last run failed: ${esc(mine.result ?? "")}</div>` : "";
     body = `${err}<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "")}</div>`;
@@ -319,7 +324,10 @@ export async function prepareWeek(p: Page, form: FormData): Promise<Response> {
   const week = String(form.get("week") || nextWeek(p.now));
   if (!/^\d{4}-W\d{2}$/.test(week)) return redirect(path(p.client.id));
   const engine = String(form.get("engine") ?? "");
-  const payload = { argv: ["spine.week", "prepare", p.client.id, week], instructions: String(form.get("instructions") ?? ""), ...(engine in ENGINES ? { engine } : {}) };
+  // Continue (after Claude's limit): no instructions or engine, so the host keeps the batch's own (week.py begin)
+  const payload = form.get("action") === "continue"
+    ? { argv: ["spine.week", "prepare", p.client.id, week] }
+    : { argv: ["spine.week", "prepare", p.client.id, week], instructions: String(form.get("instructions") ?? ""), ...(engine in ENGINES ? { engine } : {}) };
   await insertJob(p.c.env.DB, "plan", p.client.id, null, JSON.stringify(payload), p.user.id, p.now);
   return redirect(path(p.client.id));
 }

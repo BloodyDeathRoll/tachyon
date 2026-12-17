@@ -104,6 +104,19 @@ def test_a_failed_job_reports_its_tail(env, monkeypatch):
     assert f.calls[1][1].endswith("/api/jobs/8/fail") and f.calls[1][2]["result"] == "exit 1: boom\n"
 
 
+def test_a_week_stopped_by_claude_s_limit_fails_its_job_with_the_line_the_overview_reads(env, monkeypatch):
+    job = {"id": 9, "kind": "plan", "client": "rosa", "slot_id": None, "payload": {"argv": ["spine.week", "prepare", "rosa", "2099-W02"]}}
+    f = fake(monkeypatch, (200, job), (200, {"ok": True}))
+
+    def runner(cmd, **kw):   # spine/week.py prepare after LimitReached: its last line, exit 3
+        kw["stdout"].write(f"{week.LIMIT_LINE}You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)\n")
+        return subprocess.CompletedProcess(cmd, 3)
+
+    W.once(CFG, runner=runner)
+    assert f.calls[1][1].endswith("/api/jobs/9/fail")
+    assert "Claude limit reached: You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)" in f.calls[1][2]["result"]
+
+
 def test_a_failed_job_still_sends_its_edited_files_up(env, monkeypatch):
     """w50-01: the edit rewrote meta.json, the voice-over failed; the re-run pulled the old meta.json back."""
     job = {"id": 8, "kind": "revise", "client": "rosa", "slot_id": "s", "payload": {"argv": ["spine.revise", "run", "rosa", "s"]}}

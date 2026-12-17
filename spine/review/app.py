@@ -1238,6 +1238,14 @@ def schedule_card(client: str) -> str:
             f"</div></form></section>")
 
 
+def limit_body(base: str, wk: str, said: str) -> str:
+    """Next week after Claude's usage limit stopped the run: what Claude said, and Continue."""
+    return (f"<div class=note>Claude's session limit was reached{f': {ESC(said)}' if said else ''}.</div>"
+            f"<div class=crow><p>The run stopped there. Continue picks it up where it stopped.</p>"
+            f"<form method=post action='{base}/week'><input type=hidden name=action value=continue>"
+            f"<input type=hidden name=week value='{ESC(wk)}'><button class='btn pri small'>Continue</button></form></div>")
+
+
 def week_card(client: str) -> str:
     wk = W.next_week()
     days = W.week_days(wk)
@@ -1274,6 +1282,8 @@ def week_card(client: str) -> str:
         body = (f"<div class=crow><p><b>{st.get('total', total) - bad} of {st.get('total', total)} videos ready.</b> "
                 f"{'Approve them before Monday.' if not bad else f'{bad} could not be made; see the calendar.'}</p>"
                 f"<a class='btn sec' href='{base}/calendar?w={wk}'>Open the week</a></div>")
+    elif st.get("state") == "limit":
+        body = limit_body(base, wk, st.get("error") or "")
     else:
         err = f"<div class=note>Last run failed: {ESC(st.get('error') or '')}</div>" if st.get("state") == "failed" else ""
         body = (f"{err}<div class=crow><p>{total} videos</p>{prepare_button(client, wk, 'Prepare next week')}</div>")
@@ -2650,6 +2660,10 @@ class Handler(BaseHTTPRequestHandler):
                     wk = form.get("week") or W.next_week()
                     if (W.status(name, wk) or {}).get("state") != "running":
                         W.start(name, wk, form.get("instructions") or "", **({"engine": form["engine"]} if form.get("engine") else {}))
+                elif form.get("action") == "continue":   # after Claude's limit: the same batch, from where it stopped
+                    wk = form.get("week") or W.next_week()
+                    if (W.status(name, wk) or {}).get("state") == "limit":
+                        W.start(name, wk)
                 elif form.get("action") == "auto":
                     ws = W.settings(name)
                     C.set_value(name, "week_prep", {"auto": form.get("value") == "1", "day": ws["day"]})

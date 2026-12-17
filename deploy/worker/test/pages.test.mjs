@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import { seal } from "../src/crypto.ts";
 import { iso, OPS, setState } from "../src/db.ts";
 import { pages } from "../src/pages/index.ts";
+import { nextWeek } from "../src/pages/overview.ts";
 import { DEFAULT_SLOTS, nextFree } from "../src/pages/schedule.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -663,4 +664,22 @@ test("account: Disconnect forgets the client's Instagram, a member's own clients
   await env.DB.prepare("UPDATE clients SET token_enc = ?, page_id = ?, ig_user_id = ? WHERE id = 'rosa'").bind(before.token_enc, before.page_id, before.ig_user_id).run(); // as it was for anything after
   await env.DB.prepare("DELETE FROM posts WHERE client = 'rosa' AND slot_id = 'fly'").run();
   for (const s of flying) await env.DB.prepare("UPDATE posts SET state = 'PUBLISHING' WHERE client = 'rosa' AND slot_id = ?").bind(s).run();
+});
+
+test("Claude's limit stops the week: the Overview names it, with a Continue that keeps the batch's own brief", async () => {
+  const wk = nextWeek(Date.now());
+  await env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, result, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'failed', ?, ?, ?)")
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", wk], instructions: "airy", engine: "html" }),
+      "exit 3: 2026-w52-01: no unused Instagram song\nClaude limit reached: You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)\n", Date.now(), Date.now())
+    .run();
+  const page = (await call("GET", "/rosa")).text;
+  assert.match(page, /Claude&#39;s session limit was reached: You&#39;ve hit your 5-hour limit · resets 1pm \(Asia\/Jerusalem\)\./);
+  assert.match(page, /name=action value=continue><input type=hidden name=week value='\d{4}-W\d{2}'><button class='btn pri small'>Continue<\/button>/);
+  assert.doesNotMatch(page, /Last run failed/);
+  await call("POST", "/rosa/week", { form: { action: "continue", week: wk } });
+  const job = await env.DB.prepare("SELECT payload, state FROM jobs WHERE kind = 'plan' ORDER BY id DESC LIMIT 1").first();
+  assert.equal(job.state, "queued");
+  assert.deepEqual(JSON.parse(job.payload), { argv: ["spine.week", "prepare", "rosa", wk] });   // the host keeps the batch's instructions and engine
+  assert.match((await call("GET", "/rosa")).text, /Waiting for a PC with the files…/);
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
 });
