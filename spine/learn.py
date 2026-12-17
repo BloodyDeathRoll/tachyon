@@ -26,6 +26,7 @@ from datetime import date
 from pathlib import Path
 
 from . import clients as C
+from . import limit as LIM
 from . import plat
 from . import remote as R
 from . import revise as RV
@@ -204,7 +205,9 @@ def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT, 
                 raise Stopped("stopped") if stop.is_set() else RuntimeError(f"claude ran past {timeout // 60} minutes")
             time.sleep(1)
     if p.returncode != 0:
-        raise RuntimeError(f"claude failed: {log.read_text(encoding='utf-8', errors='replace').strip()[-400:]}")
+        said = log.read_text(encoding="utf-8", errors="replace")
+        LIM.check(p.returncode, "", said)   # stdout and stderr share the log
+        raise RuntimeError(f"claude failed: {LIM.reason(p.returncode, '', said)[-400:]}")
 
 
 def run(client: str, payload: dict, report, cfg: dict | None = None, *, runner=claude, watch: float = WATCH) -> dict:

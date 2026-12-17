@@ -36,6 +36,7 @@ import tempfile
 from pathlib import Path
 
 from . import clients as C
+from . import limit as LIM
 from . import plat
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -187,8 +188,9 @@ def credit_slot(client: str, slot: str) -> bool:
 def _claude(prompt: str, timeout: int = 10 * 60) -> str:
     cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL])
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
+    LIM.check(r.returncode, r.stdout, r.stderr)
     if r.returncode != 0:
-        raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")
+        raise RuntimeError(f"claude failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-400:]}")
     return r.stdout
 
 

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import clients as C
 from . import jobs as J
+from . import limit as LIM
 from . import plat
 from . import revise as R
 from .remote import RemoteError
@@ -103,8 +104,10 @@ def _status(client: str, slot: str, **kw) -> None:
 def _run(cmd: list[str], cwd: Path, timeout: int | None = None) -> str:
     argv, kw = plat.call(cmd)
     r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, **kw)
+    if cmd[0] == "claude":
+        LIM.check(r.returncode, r.stdout, r.stderr)
     if r.returncode != 0:
-        raise RuntimeError(f"{cmd[0]} failed: {(r.stderr or r.stdout).strip()[-400:]}")
+        raise RuntimeError(f"{cmd[0]} failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-400:]}")
     return r.stdout
 
 

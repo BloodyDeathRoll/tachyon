@@ -225,6 +225,15 @@ test("stop and retry while learning; ask for changes and learn again from review
   await api("POST", `/api/jobs/${second.id}/fail`, { host: "pc-ai", result: "claude failed: no network" });
   let r = await page("GET", "/atlas/setup");
   assert.match(r.text, /<h2>Learning stopped<\/h2><pre class=errlog>claude failed: no network<\/pre>/);
+  // stopped by Claude's limit: why, when, and no Try again before the reset
+  const limited = JSON.stringify(`Claude limit reached: You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)\nResume at: ${new Date(Date.now() + 3600_000).toISOString()}`);
+  await env.DB.prepare("UPDATE jobs SET result = ? WHERE id = ?").bind(limited, second.id).run();
+  const paused = (await page("GET", "/atlas/setup")).text;
+  assert.match(paused, /<b>Paused: Claude&#39;s session limit is reached\.<\/b> Claude said: You&#39;ve hit your 5-hour limit · resets 1pm \(Asia\/Jerusalem\)\. Try again comes back at <time /);
+  assert.doesNotMatch(paused, /value=retry/);
+  assert.equal((await page("POST", "/atlas/setup", { form: { action: "retry" } })).status, 303);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE client = 'atlas' AND kind = 'learn' AND state = 'queued'").first()).n, 0);
+  await env.DB.prepare("UPDATE jobs SET result = ? WHERE id = ?").bind(JSON.stringify("claude failed: no network"), second.id).run();
   assert.equal((await page("POST", "/atlas/setup", { form: { action: "retry" } })).status, 303);
   const third = (await api("GET", "/api/jobs/next?host=pc-ai")).data;
   await api("POST", "/api/db/atlas/set_client_file", { name: "industry.md", text: LONG });
