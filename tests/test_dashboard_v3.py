@@ -295,6 +295,15 @@ def test_claude_limit_is_named_not_hidden_behind_the_sign_in_warning(monkeypatch
         raise AssertionError("the limit must raise")
     except W.LimitReached as e:
         assert str(e) == LIMIT_SAID
+    monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=LIMIT_SAID + "\n", stderr=warn))
+    try:   # the same reply with exit 0
+        W._claude("p", "Read", 60)
+        raise AssertionError("the limit must raise")
+    except W.LimitReached as e:
+        assert str(e) == LIMIT_SAID
+    said = "Wrote the film. The hook says: you've hit your limit? Keep paddling."
+    monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=said, stderr=""))
+    assert W._claude("p", "Read", 60) == said   # a reply that only mentions it is a reply
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout="", stderr="boom"))
     try:
         W._claude("p", "Read", 60)
@@ -344,3 +353,25 @@ def test_week_card_names_the_limit_with_continue(server, client_dir, monkeypatch
     monkeypatch.setattr(W, "start", lambda *a, **k: started.append((a, k)))
     req(server, "POST", "/demo/week", {"action": "continue", "week": wk})
     assert started == [(("demo", wk), {})]   # no instructions or engine: the batch keeps its own
+
+
+def test_a_limit_while_writing_an_html_film_removes_only_what_it_wrote(client_dir, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(W, "ROOT", client_dir.parent / "root")
+    fdir = W.ROOT / "film"
+    fdir.mkdir(parents=True)
+    (fdir / "keep.png").write_bytes(b"x")
+
+    def half(*a):
+        (fdir / "index.html").write_text("<half")
+        (fdir / "parts").mkdir()
+        (fdir / "parts" / "a.js").write_text("x")
+        raise W.LimitReached(LIMIT_SAID)
+
+    monkeypatch.setattr(W, "_claude", half)
+    monkeypatch.setattr(W, "html_prompt", lambda c, s: "p")
+    try:
+        W._produce_html("demo", "w01-s1", client_dir / "posts" / "w01-s1", None, {"film": {"dir": "film"}})
+        raise AssertionError("the limit must stop it")
+    except W.LimitReached:
+        pass
+    assert sorted(p.name for p in fdir.rglob("*")) == ["keep.png"]

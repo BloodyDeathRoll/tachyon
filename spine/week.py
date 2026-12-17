@@ -176,10 +176,10 @@ def _tsc() -> subprocess.CompletedProcess:
 def _claude(prompt: str, allowed: str, timeout: int) -> str:
     cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits"])
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
+    m = LIMIT.search(f"{r.stdout}\n{r.stderr}") if r.returncode != 0 else LIMIT.match(r.stdout.strip())   # exit 0: only a reply that is the limit itself
+    if m:
+        raise LimitReached(m[0].strip())
     if r.returncode != 0:
-        m = LIMIT.search(f"{r.stdout}\n{r.stderr}")
-        if m:
-            raise LimitReached(m[0].strip())
         raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout.strip()
 
@@ -621,10 +621,12 @@ def _produce_html(client: str, slot: str, sd: Path, db: DB, meta: dict) -> None:
     (sd / ".film_stale").unlink(missing_ok=True)   # Generate New from a Remotion film to an HTML one
     if not (fdir / "index.html").exists():
         fdir.mkdir(parents=True, exist_ok=True)
+        had = set(fdir.rglob("*"))
         try:
             _claude(html_prompt(client, slot), R.ALLOWED_HTML, FILM_TIMEOUT)
-        except LimitReached:   # a half-written film: Continue writes it again from the start
-            shutil.rmtree(fdir, ignore_errors=True)
+        except LimitReached:   # a half-written film: only what this call wrote goes, Continue writes it again
+            for f in sorted(set(fdir.rglob("*")) - had, reverse=True):   # files before their folders
+                f.unlink() if f.is_file() or f.is_symlink() else shutil.rmtree(f, ignore_errors=True)
             raise
     for f in ("index.html", "film.json"):
         if not (fdir / f).exists():
