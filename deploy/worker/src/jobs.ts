@@ -22,6 +22,51 @@ export interface JobRow {
   updated_at: number;
 }
 
+// spine/week.py prepare's last lines when Claude's usage limit stopped the week (LIMIT_LINE, RESUME_LINE)
+const LIMIT_RX = /Claude limit reached: ([^\n]+)/;
+const RESUME_RX = /Resume at: (\S+)/;
+export const PROBE_MS = 30 * 60 * 1000; // no reset time in Claude's words: try again then (week.py PROBE)
+
+/** Claude's limit stopped this plan job: Claude's words and when the week resumes (ms), else null. */
+export function limitOf(j: JobRow | null | undefined): { said: string; until: number } | null {
+  if (!j || j.kind !== "plan" || j.state !== "failed") return null;
+  let text = j.result ?? "";
+  try {
+    const v: unknown = JSON.parse(text);
+    if (typeof v === "string") text = v;
+  } catch { /* stored as plain text */ }
+  const m = LIMIT_RX.exec(text);
+  if (!m) return null;
+  const at = Date.parse(RESUME_RX.exec(text)?.[1] ?? "");
+  return { said: (m[1] ?? "").trim(), until: Number.isNaN(at) ? j.updated_at + PROBE_MS : at };
+}
+
+/** The client's Claude is out of usage until `until`: its newest plan job stopped on the limit and the
+    reset has not come. No Try again or Re-run is offered before then; they would only fail the same way. */
+export async function pausedUntil(db: D1Database, client: string, now: number): Promise<{ said: string; until: number } | null> {
+  const j = await db.prepare("SELECT * FROM jobs WHERE client = ? AND kind = 'plan' ORDER BY id DESC LIMIT 1").bind(client).first<JobRow>();
+  const l = limitOf(j);
+  return l && l.until > now ? l : null;
+}
+
+/** The cron's part: every week a limit stopped, whose reset has come and that nothing has picked up
+    since, gets its plan job again (spine/week.py prepare continues where it stopped). */
+export async function resumeWeeks(db: D1Database, now: number): Promise<string[]> {
+  const rows = (await db.prepare(
+    "SELECT * FROM jobs j WHERE j.kind = 'plan' AND j.state = 'failed' AND j.result LIKE '%Claude limit reached:%' AND j.updated_at > ?1"
+    + " AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.client = j.client AND k.kind = 'plan' AND k.id > j.id)",
+  ).bind(now - ONCE_MS).all<JobRow>()).results;
+  const out: string[] = [];
+  for (const j of rows) {
+    const l = limitOf(j);
+    const week = (JSON.parse(j.payload ?? "{}") as { argv?: string[] }).argv?.[3];
+    if (!l || l.until > now || !week) continue;
+    await insertJob(db, "plan", j.client, null, JSON.stringify({ argv: ["spine.week", "prepare", j.client, week] }), null, now);
+    out.push(`${j.client} ${week}`);
+  }
+  return out;
+}
+
 export const HOST_SEEN_MS = 2 * 60 * 1000; // hosts.last_seen is written at most this often (a PC polls, and beats in a job, every minute)
 export const HOST_GONE_MS = 5 * 60 * 1000; // a PC silent this long is not answering: the pages say so
 

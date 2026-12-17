@@ -198,7 +198,7 @@ def _make_html(client: str, slot: str, ratio: str, film: dict, src: Path) -> Pat
         page.unlink(missing_ok=True)
         _status(client, slot, step="writing")
         _run(["claude", "-p", html_prompt(film["dir"], ratio), "--allowedTools", *R.tools(R.ALLOWED_HTML),
-              "--permission-mode", "acceptEdits"], cwd=ROOT, timeout=WRITE_TIMEOUT)
+              "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL], cwd=ROOT, timeout=WRITE_TIMEOUT)
         if not page.exists():
             raise RuntimeError(f"no {LABEL[ratio]} layout was written")
     _status(client, slot, step="rendering")
@@ -243,7 +243,7 @@ def _make_one(client: str, slot: str, ratio: str) -> Path:
         ffile.unlink(missing_ok=True)
         _status(client, slot, step="writing")
         try:
-            _run(["claude", "-p", prompt(fid, ratio), "--allowedTools", *R.tools(ALLOWED), "--permission-mode", "acceptEdits"],
+            _run(["claude", "-p", prompt(fid, ratio), "--allowedTools", *R.tools(ALLOWED), "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL],
                  cwd=REMOTION, timeout=WRITE_TIMEOUT)
         except Exception:
             _drop(fid, ratio)   # claude may have registered a half-written layout

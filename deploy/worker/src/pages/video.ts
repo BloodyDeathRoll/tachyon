@@ -12,7 +12,7 @@ import { open } from "../crypto.ts";
 import { files, iso, journal, journalOutcome, OPS, post, posts, setState, type PostRow } from "../db.ts";
 import { Graph, GraphError, type Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
-import { insertJob, latestJobs, slotJobs, working, type JobRow } from "../jobs.ts";
+import { insertJob, latestJobs, pausedUntil, slotJobs, working, type JobRow } from "../jobs.ts";
 import { FIELDS, HAND_FROM, linkByHand } from "../pickup.ts";
 import { dropVideo } from "../publish.ts";
 import { viewsBlock } from "./overview.ts";
@@ -37,6 +37,7 @@ interface Slot {
   first: string;
   jobs: Record<string, JobRow>;
   host: string | null; // the PC that holds video.mp4 (the media table)
+  paused: { said: string; until: number } | null; // Claude's usage limit is reached for this client (jobs.ts pausedUntil): no Re-run until it resets
   formats: string[]; // the reel's other formats a PC sent up (post_formats), in RATIO_ORDER
 }
 
@@ -45,7 +46,7 @@ async function load(p: Page, slot: string): Promise<Slot> {
   const f = await files(p.c, slot);
   const m = await p.env.DB.prepare("SELECT host FROM media WHERE client = ? AND slot_id = ? LIMIT 1").bind(p.client.id, slot).first<{ host: string }>();
   const fm = new Set((await p.env.DB.prepare("SELECT ratio FROM post_formats WHERE client = ? AND slot_id = ?").bind(p.client.id, slot).all<{ ratio: string }>()).results.map((r) => r.ratio));
-  return { p, slot, row, meta: parseJson(f["meta.json"]), caption: (f["caption.txt"] ?? "").trim(), first: (f["first_comment.txt"] ?? "").trim(), jobs: await slotJobs(p.env.DB, p.client.id, slot), host: m?.host ?? null, formats: RATIO_ORDER.filter((r) => fm.has(r)) };
+  return { p, slot, row, meta: parseJson(f["meta.json"]), caption: (f["caption.txt"] ?? "").trim(), first: (f["first_comment.txt"] ?? "").trim(), jobs: await slotJobs(p.env.DB, p.client.id, slot), host: m?.host ?? null, paused: await pausedUntil(p.env.DB, p.client.id, p.now), formats: RATIO_ORDER.filter((r) => fm.has(r)) };
 }
 
 /** The job making the video (app.py's revise.json): one still at work wins over a newer one that failed or was
@@ -189,13 +190,18 @@ function generateBox(s: Slot): string {
   return `<dialog class=dlg id=gennew><form method=post action='${path(s.p.client.id, s.slot)}/decide' class=rgbox onsubmit="return confirm('Replace this video with a new one? The current cut is deleted.')"><input type=hidden name=action value=generate><h2>Generate new</h2>${enginePick()}<label>What should the video be?<textarea name=prompt rows=5 placeholder='e.g. Same message, but lead with the swell map'></textarea></label><p class=hint style='margin:0'>${EMPTY_HINT} This video is replaced; the current cut is deleted.</p><div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' onclick="this.closest('dialog').close()">Cancel</button></div></form></dialog>`;
 }
 
+/** In place of Re-run while Claude's usage limit is reached: why, and when it comes back. */
+function pausedNote(l: { said: string; until: number }): string {
+  return `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}. Re-run comes back at ${when(new Date(l.until).toISOString())}.</div>`;
+}
+
 function errorCard(s: Slot, st: JobRow): string {
   const isNew = st.kind === "produce";
   const payload = parseJson(st.payload);
   const asked = typeof payload.prompt === "string" ? payload.prompt : typeof payload.notes === "string" ? payload.notes : "";
   return `<section class='card errcard' id=error><h2>${isNew ? "Making it failed" : "Re-render failed"}</h2><p class=hint>Failed ${esc(ago(iso(st.updated_at), s.p.now))}. ${
     isNew && !s.row.r2_key && !s.host ? "Nothing was made yet.</p>" : "The video here is still the previous cut, so you can approve it or send new notes.</p>"}${
-    asked ? `<p class=hint><b>${isNew ? "Your prompt" : "Your notes"}:</b> ${esc(asked)}</p>` : ""}<pre class=errlog>${esc(jobResult(st) || "No error text.")}</pre>${st.kind === "pc" ? "" : `<form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry>${icon("redo")}Re-run</button></div><p class=hint>${parseJson(st.payload).from_brief ? "Makes it again from its brief." : isNew ? "Tries again from where it stopped, with the same prompt." : "Runs the edit and the render again with the same notes."}</p></form>`}</section>`;
+    asked ? `<p class=hint><b>${isNew ? "Your prompt" : "Your notes"}:</b> ${esc(asked)}</p>` : ""}<pre class=errlog>${esc(jobResult(st) || "No error text.")}</pre>${st.kind === "pc" ? "" : s.paused ? pausedNote(s.paused) : `<form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry>${icon("redo")}Re-run</button></div><p class=hint>${parseJson(st.payload).from_brief ? "Makes it again from its brief." : isNew ? "Tries again from where it stopped, with the same prompt." : "Runs the edit and the render again with the same notes."}</p></form>`}</section>`;
 }
 
 /** app.py's Review card: Approve | Edit (notes) | Generate New. */
@@ -712,6 +718,7 @@ async function decide(s: Slot, form: FormData, back: string): Promise<Response> 
   const notes = (field(form, "notes") || field(form, "note")).trim();
   switch (action) {
     case "retry": {
+      if (s.paused) break;   // Claude's limit: it would fail the same way (the page shows when it comes back)
       const st = making(s.jobs);
       if (st?.state === "failed" && st.kind !== "pc") await enqueue(s, st.kind, parseJson(st.payload));   // a PC's own render is run again on that PC
       break;

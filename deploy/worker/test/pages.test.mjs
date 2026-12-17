@@ -8,6 +8,7 @@ import { seal } from "../src/crypto.ts";
 import { iso, OPS, setState } from "../src/db.ts";
 import { pages } from "../src/pages/index.ts";
 import { nextWeek } from "../src/pages/overview.ts";
+import { resumeWeeks } from "../src/jobs.ts";
 import { DEFAULT_SLOTS, nextFree } from "../src/pages/schedule.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -666,20 +667,70 @@ test("account: Disconnect forgets the client's Instagram, a member's own clients
   for (const s of flying) await env.DB.prepare("UPDATE posts SET state = 'PUBLISHING' WHERE client = 'rosa' AND slot_id = ?").bind(s).run();
 });
 
-test("Claude's limit stops the week: the Overview names it, with a Continue that keeps the batch's own brief", async () => {
+test("Claude's limit pauses the week: no button until it resets, then Continue now, and the cron resumes it by itself", async () => {
+  const wk = nextWeek(Date.now());
+  const said = "You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)";
+  const plan = (resume, extra = "") => env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, result, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'failed', ?, ?, ?)")
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", wk], instructions: "airy", engine: "html" }),
+      JSON.stringify(`exit 3: 2026-w52-01: no unused Instagram song\n${extra}Claude limit reached: ${said}\nResume at: ${new Date(resume).toISOString()}\n`), Date.now(), Date.now())
+    .run();
+  const plans = async () => (await env.DB.prepare("SELECT payload, state FROM jobs WHERE kind = 'plan' ORDER BY id").all()).results;
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();   // other tests' plans
+  // before the reset: why, and when it goes on; no button anywhere, not even on a failed video
+  await plan(Date.now() + 3600_000);
+  let page = (await call("GET", "/rosa")).text;
+  assert.match(page, /<b>Paused: Claude&#39;s session limit is reached\.<\/b> Claude said: You&#39;ve hit your 5-hour limit · resets 1pm \(Asia\/Jerusalem\)\./);
+  assert.match(page, /The week goes on by itself from where it stopped at <time /);
+  assert.doesNotMatch(page, /value=continue|Last run failed|>Try again<\/button>/);
+  await call("POST", "/rosa/week", { form: { action: "continue", week: wk } });
+  assert.equal((await plans()).length, 1);   // refused: it would fail the same way
+  await waiting("lp1", { state: "SCRIPTED" });
+  await env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, payload, state, result, created_at, updated_at) VALUES ('produce', 'rosa', 'lp1', ?, 'failed', '\"boom\"', 1, 1)")
+    .bind(JSON.stringify({ argv: ["spine.manual", "produce", "rosa", "lp1"] })).run();
+  const vid = (await call("GET", "/rosa/v/lp1")).text;
+  assert.match(vid, /Paused: Claude&#39;s session limit is reached\.<\/b> Claude said: You&#39;ve hit your 5-hour limit[^<]*Re-run comes back at <time /);
+  assert.doesNotMatch(vid, /value=retry/);
+  await call("POST", "/rosa/v/lp1/decide", { form: { action: "retry" } });
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE slot_id = 'lp1'").first()).n, 1);
+  assert.deepEqual(await resumeWeeks(env.DB, Date.now()), []);   // the cron waits for the reset too
+  // the reset has come: Re-run is back, the card offers Continue now, and the cron picks the week up itself
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
+  await plan(Date.now() - 60_000);
+  page = (await call("GET", "/rosa")).text;
+  assert.match(page, /<b>Claude&#39;s session limit has reset\.<\/b> The week goes on by itself within a few minutes\./);
+  assert.match(page, /name=action value=continue><input type=hidden name=week value='\d{4}-W\d{2}'><button class='btn pri small'>Continue now<\/button>/);
+  assert.match((await call("GET", "/rosa/v/lp1")).text, /value=retry/);
+  assert.deepEqual(await resumeWeeks(env.DB, Date.now()), [`rosa ${wk}`]);
+  assert.deepEqual(await resumeWeeks(env.DB, Date.now()), []);   // once: the new job is the week's newest
+  const all = await plans();
+  assert.equal(all.length, 2);
+  assert.deepEqual(JSON.parse(all[1].payload), { argv: ["spine.week", "prepare", "rosa", wk] });   // the host keeps the batch's instructions and engine
+  assert.match((await call("GET", "/rosa")).text, /Waiting for a PC with the files…/);
+  // Continue now, before the cron: the same job
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
+  await plan(Date.now() - 60_000);
+  await call("POST", "/rosa/week", { form: { action: "continue", week: wk } });
+  assert.deepEqual(JSON.parse((await plans())[1].payload), { argv: ["spine.week", "prepare", "rosa", wk] });
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan' OR slot_id = 'lp1'").run();
+});
+
+test("a week that stopped for another reason says why, with Try again; failed videos get Re-run the failed", async () => {
   const wk = nextWeek(Date.now());
   await env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, result, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'failed', ?, ?, ?)")
-    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", wk], instructions: "airy", engine: "html" }),
-      "exit 3: 2026-w52-01: no unused Instagram song\nClaude limit reached: You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)\n", Date.now(), Date.now())
-    .run();
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", wk] }), JSON.stringify("exit 1: x\nWeek stopped: Claude did not finish within 20 min\n"), Date.now(), Date.now()).run();
   const page = (await call("GET", "/rosa")).text;
-  assert.match(page, /Claude&#39;s session limit was reached: You&#39;ve hit your 5-hour limit · resets 1pm \(Asia\/Jerusalem\)\./);
-  assert.match(page, /name=action value=continue><input type=hidden name=week value='\d{4}-W\d{2}'><button class='btn pri small'>Continue<\/button>/);
-  assert.doesNotMatch(page, /Last run failed/);
-  await call("POST", "/rosa/week", { form: { action: "continue", week: wk } });
-  const job = await env.DB.prepare("SELECT payload, state FROM jobs WHERE kind = 'plan' ORDER BY id DESC LIMIT 1").first();
-  assert.equal(job.state, "queued");
-  assert.deepEqual(JSON.parse(job.payload), { argv: ["spine.week", "prepare", "rosa", wk] });   // the host keeps the batch's instructions and engine
-  assert.match((await call("GET", "/rosa")).text, /Waiting for a PC with the files…/);
+  assert.match(page, /<b>The week stopped:<\/b> Claude did not finish within 20 min<\/div>/);
+  assert.match(page, /value=continue>.*<button class='btn pri small'>Try again<\/button>/s);
+  assert.doesNotMatch(page, /Paused/);
+  // done, with failed videos: a Re-run for them on the card
   await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
+  const slot = `${wk.toLowerCase()}-01`;
+  await waiting(slot, { state: "SCRIPTED" });
+  await env.DB.prepare("INSERT INTO jobs (kind, client, payload, state, result, created_at, updated_at) VALUES ('plan', 'rosa', ?, 'done', ?, ?, ?)")
+    .bind(JSON.stringify({ argv: ["spine.week", "prepare", "rosa", wk] }), JSON.stringify({ returncode: 0, failed: [{ slot, error: "boom" }] }), Date.now(), Date.now()).run();
+  const done = (await call("GET", "/rosa")).text;
+  assert.match(done, /1 failed; see the calendar/);
+  assert.match(done, /<button class='btn pri small'>Re-run the 1 failed<\/button>/);
+  await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
+  await env.DB.prepare("DELETE FROM posts WHERE slot_id = ?").bind(slot).run();
 });

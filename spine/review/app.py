@@ -1238,12 +1238,17 @@ def schedule_card(client: str) -> str:
             f"</div></form></section>")
 
 
-def limit_body(base: str, wk: str, said: str) -> str:
-    """Next week after Claude's usage limit stopped the run: what Claude said, and Continue."""
-    return (f"<div class=note>Claude's session limit was reached{f': {ESC(said)}' if said else ''}.</div>"
-            f"<div class=crow><p>The run stopped there. Continue picks it up where it stopped.</p>"
+def limit_body(base: str, wk: str, said: str, until: datetime | None = None) -> str:
+    """Next week after Claude's usage limit stopped the run (the Worker's overview.ts weekCard): before
+    the reset, why and when it goes on, with no button (it would fail the same way); after it, Continue now."""
+    claude = f" Claude said: {ESC(said)}." if said else ""
+    if until and until > datetime.now(timezone.utc):
+        return (f"<div class=note><b>Paused: Claude's session limit is reached.</b>{claude}</div>"
+                f"<p class=hint>The week goes on from where it stopped at {until.astimezone(LOCAL):%H:%M}. Nothing to do until then.</p>")
+    return (f"<div class=note><b>Claude's session limit has reset.</b>{claude}</div>"
+            f"<div class=crow><p>Pick the week up from where it stopped.</p>"
             f"<form method=post action='{base}/week'><input type=hidden name=action value=continue>"
-            f"<input type=hidden name=week value='{ESC(wk)}'><button class='btn pri small'>Continue</button></form></div>")
+            f"<input type=hidden name=week value='{ESC(wk)}'><button class='btn pri small'>Continue now</button></form></div>")
 
 
 def week_card(client: str) -> str:
@@ -1283,7 +1288,7 @@ def week_card(client: str) -> str:
                 f"{'Approve them before Monday.' if not bad else f'{bad} could not be made; see the calendar.'}</p>"
                 f"<a class='btn sec' href='{base}/calendar?w={wk}'>Open the week</a></div>")
     elif st.get("state") == "limit":
-        body = limit_body(base, wk, st.get("error") or "")
+        body = limit_body(base, wk, st.get("error") or "", parse(st.get("resume_at")))
     else:
         err = f"<div class=note>Last run failed: {ESC(st.get('error') or '')}</div>" if st.get("state") == "failed" else ""
         body = (f"{err}<div class=crow><p>{total} videos</p>{prepare_button(client, wk, 'Prepare next week')}</div>")
@@ -2662,7 +2667,8 @@ class Handler(BaseHTTPRequestHandler):
                         W.start(name, wk, form.get("instructions") or "", **({"engine": form["engine"]} if form.get("engine") else {}))
                 elif form.get("action") == "continue":   # after Claude's limit: the same batch, from where it stopped
                     wk = form.get("week") or W.next_week()
-                    if (W.status(name, wk) or {}).get("state") == "limit":
+                    st = W.status(name, wk) or {}
+                    if st.get("state") == "limit" and not ((parse(st.get("resume_at")) or datetime.min.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc)):
                         W.start(name, wk)
                 elif form.get("action") == "auto":
                     ws = W.settings(name)

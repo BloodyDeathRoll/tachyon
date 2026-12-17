@@ -185,7 +185,7 @@ def credit_slot(client: str, slot: str) -> bool:
 
 
 def _claude(prompt: str, timeout: int = 10 * 60) -> str:
-    cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits"])
+    cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL])
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")

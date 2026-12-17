@@ -274,7 +274,7 @@ def _edit(client: str, slot: str, film: dict, notes: str, slot_dir: Path) -> str
     # shell in engines/remotion so the npx checks match ALLOWED; --add-dir reaches the slot files
     html = film.get("engine") == "html"
     cmd, kw = plat.call(["claude", "-p", _prompt(client, slot, film, notes, slot_dir),
-                         "--allowedTools", *tools(ALLOWED_HTML if html else ALLOWED), "--permission-mode", "bypassPermissions", "--add-dir", str(ROOT)])
+                         "--allowedTools", *tools(ALLOWED_HTML if html else ALLOWED), "--permission-mode", "bypassPermissions", "--add-dir", str(ROOT), "--model", plat.CLAUDE_MODEL])
     r = subprocess.run(cmd, cwd=ROOT if html else REMOTION, capture_output=True, text=True, timeout=EDIT_TIMEOUT, **kw)
     (slot_dir / ".still.png").unlink(missing_ok=True)
     if r.returncode != 0:

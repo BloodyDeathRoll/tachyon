@@ -12,6 +12,7 @@ import { open } from "./crypto.ts";
 import { type Fetcher } from "./graph.ts";
 import { step as insights } from "./insights.ts";
 import { BUNDLE_KEY } from "./pc.ts";
+import { resumeWeeks } from "./jobs.ts";
 import { pickup } from "./pickup.ts";
 import { publishClient, type ClientRow, type PublishEnv } from "./publish.ts";
 
@@ -24,6 +25,7 @@ export const GRACE_MS = DAY_MS; // an object this young may belong to an upload 
 export const FORMAT_KEEP_MS = 30 * DAY_MS; // a reel's other formats (post_formats) stay this long: R2's free 10 GB holds the reels first (spine/worker.py FORMAT_KEEP)
 export const AUTO_HOUR_UTC = 7; // the crontab ran `week auto` at 07:00 local; here 07:00 UTC
 export const PICKUP_MINUTE = 17; // the crontab's insights hour: `17 * * * *`
+export const RESUME_EVERY = 5; // minutes between looks for a week whose Claude limit has reset (jobs.ts resumeWeeks)
 export const PICKUP_COST = 4; // the list, the posts, the captions; each link or import then checks its own cost
 type Json = Record<string, unknown>;
 
@@ -137,6 +139,14 @@ export async function tick(raw: CronEnv, now: number, fetcher: Fetcher = fetch, 
     } catch (e) {
       await releaseLease(env, "week-auto", holder); // not done: the next minute tries again
       out.auto = `error: ${e}`;
+    }
+  }
+  // a week Claude's limit stopped goes on by itself once the limit resets (jobs.ts resumeWeeks)
+  if (new Date(now).getUTCMinutes() % RESUME_EVERY === 0 && budget.has(3)) {
+    try {
+      out.resumed = await resumeWeeks(env.DB, now);
+    } catch (e) {
+      out.resumed = `error: ${e}`;
     }
   }
   out.subrequests = budget.used;
