@@ -176,6 +176,7 @@ def test_snapshots_and_followers(db):
 def test_local_journal_outcome_is_write_once(monkeypatch, tmp_path):
     monkeypatch.delenv("TACHYON_API", raising=False)
     monkeypatch.delenv("TACHYON_TOKEN", raising=False)
+    monkeypatch.setenv("TACHYON_HOME", str(tmp_path / "home"))   # not this PC's ~/.tachyon/worker.json
     (tmp_path / "rosa").mkdir()
     d = DB.for_client(tmp_path / "rosa")
     assert not isinstance(d, RemoteDB)
