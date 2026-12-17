@@ -231,8 +231,9 @@ intermediates and experts"). A video about a spot takes its spot from
 `{plat.VENV} tools/spots.py {client} pumping [country or region]` (one command per call, no pipe) and from
 nowhere else: that list holds only spots no post has used, for intermediate to expert surfers, best
 rated today first. "Pumping right now" is the spot's high season this week, not today's rating: take a
-spot only after WebSearch finds a source (a surf guide's page for that break or its coast) that puts
-the week's month in its best season, and leave out a spot whose sources disagree or say another season.
+spot only after WebSearch finds a source (a surf guide's page for its region: the coast or country) that puts
+the week's month in the region's best season. One search per region, never one per spot: every listed spot
+in a region that passed counts, and leave out a spot whose sources disagree or say another season.
 A different country for each video where the list allows. Any other spot
 a video names (a story's setting) must have a page and be new: check it with
 `{plat.VENV} tools/spots.py {client} find <name, town or country>`, which ends each line with `new` or
