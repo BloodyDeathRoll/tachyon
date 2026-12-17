@@ -29,6 +29,7 @@ import yaml
 from . import caption as CAP
 from . import jobs as J
 from . import lessons as L
+from . import limit as LIM
 from . import plat
 from . import clients as C
 from . import revise as R
@@ -179,49 +180,16 @@ def _claude(prompt: str, allowed: str, timeout: int) -> str:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
     except subprocess.TimeoutExpired:   # the command line itself is no reason anyone can read
         raise RuntimeError(f"Claude did not finish within {timeout // 60} min") from None
-    # a reply that is the limit itself (exit code either way), or the limit said on stderr: never a reply that only quotes it
-    m = LIMIT.match(r.stdout.strip()) or (LIMIT.search(r.stderr) if r.returncode != 0 else None)
-    if m:
-        raise LimitReached(m[0].strip())
+    LIM.check(r.returncode, r.stdout, r.stderr)
     if r.returncode != 0:
-        err = "\n".join(ln for ln in r.stderr.splitlines() if not ln.startswith("Warning: this sign-in ends"))
-        said = "\n".join(x for x in (r.stdout.strip(), err.strip()) if x) or r.stderr.strip()   # the reason, not the sign-in warning
-        raise RuntimeError(f"claude failed: {said[-400:]}")
+        raise RuntimeError(f"claude failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-400:]}")
     return r.stdout.strip()
 
 
-# Claude's own words when the plan's usage runs out (W52, 2026-12-17): "You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)"
-LIMIT = re.compile(r"You['’]ve hit your [^\n]*limit[^\n]*")
-# prepare's last lines, which the Worker reads off the job's result: the Overview's card, and its cron's resume
-LIMIT_LINE = "Claude limit reached: "
-RESUME_LINE = "Resume at: "
+# prepare's last line when it stopped for another reason; the Worker's Overview reads it off the job's result
 STOP_LINE = "Week stopped: "
-PROBE = timedelta(minutes=30)   # a reset time Claude did not give, or one already past: try again then
-RESETS = re.compile(r"resets (\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*\(([^)]+)\)", re.I)
 IN_PRODUCTION = ("IDEA", "BRIEFED", "SCRIPTED", "RENDERED")   # any later state: the video is made
-
-
-class LimitReached(RuntimeError):
-    """Claude's usage limit: the run stops where it is; it resumes by itself after the reset, or on Continue now."""
-
-
-def resume_at(said: str, at: datetime) -> datetime:
-    """When to resume after "You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)": a minute
-    after the next such time; PROBE from `at` when the words give no time."""
-    from zoneinfo import ZoneInfo
-    m = RESETS.search(said)
-    try:
-        zone = ZoneInfo(m[4]) if m else None
-    except (KeyError, ValueError):
-        zone = None
-    if not m or zone is None:
-        return at + PROBE
-    h = int(m[1]) % 12 + (12 if m[3].lower() == "pm" else 0)
-    local = at.astimezone(zone)
-    t = local.replace(hour=h, minute=int(m[2] or 0), second=0, microsecond=0)
-    if t <= local:
-        t += timedelta(days=1)
-    return (t + timedelta(minutes=1)).astimezone(timezone.utc)
+LimitReached, LIMIT_LINE, RESUME_LINE, PROBE, resume_at = LIM.LimitReached, LIM.LIMIT_LINE, LIM.RESUME_LINE, LIM.PROBE, LIM.resume_at
 
 
 # ── 1. plan ───────────────────────────────────────────────────────────────────
@@ -752,12 +720,11 @@ def prepare(client: str, week: str) -> int:
         _status(client, week, state="done", step="done", current=None)
         return 0
     except LimitReached as e:   # every call after it fails the same way: stop here, resume after the reset
-        at = resume_at(str(e), datetime.now(timezone.utc))
-        _status(client, week, state="limit", current=None, error=str(e), resume_at=at.isoformat(timespec="seconds"))
-        print(f"{LIMIT_LINE}{e}\n{RESUME_LINE}{at.isoformat(timespec='seconds')}", file=sys.stderr)
+        _status(client, week, state="limit", current=None, error=e.said, resume_at=e.until.isoformat(timespec="seconds"))
+        print(e, file=sys.stderr)   # its two lines: the Overview's card and the cron's resume
         return 3
     except Exception as e:
-        reason = (str(e).strip().splitlines() or ["unknown error"])[0][:200]
+        reason = ([ln for ln in str(e).strip().splitlines() if ln.strip()] or ["no reason given"])[-1].strip()[:200]   # Claude's reason ends it
         _status(client, week, state="failed", error=reason)
         print(f"{STOP_LINE}{reason}", file=sys.stderr)
         return 1

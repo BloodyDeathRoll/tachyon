@@ -294,13 +294,13 @@ def test_claude_limit_is_named_not_hidden_behind_the_sign_in_warning(monkeypatch
         W._claude("p", "Read", 60)
         raise AssertionError("the limit must raise")
     except W.LimitReached as e:
-        assert str(e) == LIMIT_SAID
+        assert e.said == LIMIT_SAID and str(e).startswith(W.LIMIT_LINE + LIMIT_SAID + "\n" + W.RESUME_LINE)
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=LIMIT_SAID + "\n", stderr=warn))
     try:   # the same reply with exit 0
         W._claude("p", "Read", 60)
         raise AssertionError("the limit must raise")
     except W.LimitReached as e:
-        assert str(e) == LIMIT_SAID
+        assert e.said == LIMIT_SAID and str(e).startswith(W.LIMIT_LINE + LIMIT_SAID + "\n" + W.RESUME_LINE)
     said = "Wrote the film. The hook says: you've hit your limit? Keep paddling."
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=said, stderr=""))
     assert W._claude("p", "Read", 60) == said   # a reply that only mentions it is a reply
@@ -439,7 +439,20 @@ def test_a_failed_video_gets_a_second_try_and_a_stopped_week_says_why(client_dir
     monkeypatch.setattr(W, "produce", produce)
     assert W.prepare("demo", "2099-W02") == 0
     assert tries == ["2099-w02-01", "2099-w02-02", "2099-w02-01"] and W.status("demo", "2099-W02")["failed"] == []
-    monkeypatch.setattr(W, "plan", lambda c, w: (_ for _ in ()).throw(RuntimeError("Claude did not finish within 20 min\nmore")))
+    monkeypatch.setattr(W, "plan", lambda c, w: (_ for _ in ()).throw(RuntimeError("claude failed: context\nClaude did not finish within 20 min")))
     assert W.prepare("demo", "2099-W03") == 1
     assert W.STOP_LINE + "Claude did not finish within 20 min" in capsys.readouterr().err   # the Worker's card reads this line
     assert W.status("demo", "2099-W03")["error"] == "Claude did not finish within 20 min"
+
+
+def test_an_edit_that_hits_claude_s_limit_says_so_with_its_reset(client_dir, monkeypatch):  # noqa: F811
+    import subprocess
+    from spine import revise as RV
+    monkeypatch.setattr(RV, "_prompt", lambda *a: "p")
+    monkeypatch.setattr(RV.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout=LIMIT_SAID, stderr="Warning: this sign-in ends soon"))
+    sd = client_dir / "posts" / "w01-s1"
+    try:
+        RV._edit("demo", "w01-s1", {"engine": "html", "dir": "x"}, "faster", sd)
+        raise AssertionError("the limit must raise")
+    except W.LimitReached as e:   # its text is what the video page reads to hold Re-run back
+        assert e.said == LIMIT_SAID and f"\n{W.RESUME_LINE}" in str(e)

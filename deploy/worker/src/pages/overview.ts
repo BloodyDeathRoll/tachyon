@@ -202,6 +202,8 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
   const mine = plan && (payload.argv as string[] | undefined)?.[3] === wk ? plan : undefined;
   const planned = all.filter((r) => r.slot_id.startsWith(`${wk.toLowerCase()}-`) && r.state !== "REJECTED");
   const limit = limitOf(mine);   // Claude's usage limit stopped the week (spine/week.py prepare)
+  const paused = await pausedUntil(p.c.env.DB, p.client.id, p.now);   // or any other job: no button until the reset
+  const wait = (l: { said: string; until: number }) => `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}.</div>`;
   // the week again from where it stopped: a plan job with no instructions or engine, so the host keeps the batch's own
   const again = (label: string, note: string) => `<div class=crow><p>${note}</p><form method=post action='${base}/week'><input type=hidden name=action value=continue>`
     + `<input type=hidden name=week value='${esc(wk)}'><button class='btn pri small'>${label}</button></form></div>`;
@@ -215,16 +217,18 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
     const failed = tags.filter((t) => t?.[0] === "Failed").length;
     const left = [bad ? `${bad} still in production` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
     body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`
-      + (failed && !bad && mine ? again(`Re-run the ${failed} failed`, "Makes each failed video again from its brief.") : "");
+      + (!failed || bad || !mine ? "" : paused ? `${wait(paused)}<p class=hint>Re-run the ${failed} failed comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
+        : again(`Re-run the ${failed} failed`, "Makes each failed video again from its brief."));
   } else if (limit && limit.until > p.now) {   // no button: anything started now would hit the same limit
-    body = `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(limit.said)}.</div>`
-      + `<p class=hint>The week goes on by itself from where it stopped at ${local(new Date(limit.until).toISOString(), "dmhm")}. Nothing to do until then.</p>`;
+    body = `${wait(limit)}<p class=hint>The week goes on by itself from where it stopped at ${local(new Date(limit.until).toISOString(), "dmhm")}. Nothing to do until then.</p>`;
   } else if (limit) {
     body = `<div class=note><b>Claude&#39;s session limit has reset.</b> The week goes on by itself within a few minutes.</div>${again("Continue now", "Or pick it up now, from where it stopped.")}`;
   } else if (mine?.state === "failed") {
     const text = jobResult(mine);
     const why = /Week stopped: ([^\n]+)/.exec(text)?.[1] ?? text.replace(/^exit \d+:\s*/, "").trim().split("\n").filter(Boolean).pop() ?? "no reason given";
-    body = `<div class=note><b>The week stopped:</b> ${esc(why)}</div>${again("Try again", "Picks it up where it stopped; videos already made stay as they are.")}`;
+    body = `<div class=note><b>The week stopped:</b> ${esc(why)}</div>` + (paused
+      ? `${wait(paused)}<p class=hint>Try again comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
+      : again("Try again", "Picks it up where it stopped; videos already made stay as they are."));
   } else {
     body = `<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "")}</div>`;
   }

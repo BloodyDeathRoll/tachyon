@@ -27,9 +27,9 @@ const LIMIT_RX = /Claude limit reached: ([^\n]+)/;
 const RESUME_RX = /Resume at: (\S+)/;
 export const PROBE_MS = 30 * 60 * 1000; // no reset time in Claude's words: try again then (week.py PROBE)
 
-/** Claude's limit stopped this plan job: Claude's words and when the week resumes (ms), else null. */
+/** Claude's limit stopped this job (a week's plan, an edit, a video; spine/limit.py): Claude's words and when to go on (ms), else null. */
 export function limitOf(j: JobRow | null | undefined): { said: string; until: number } | null {
-  if (!j || j.kind !== "plan" || j.state !== "failed") return null;
+  if (!j || j.state !== "failed") return null;
   let text = j.result ?? "";
   try {
     const v: unknown = JSON.parse(text);
@@ -41,10 +41,10 @@ export function limitOf(j: JobRow | null | undefined): { said: string; until: nu
   return { said: (m[1] ?? "").trim(), until: Number.isNaN(at) ? j.updated_at + PROBE_MS : at };
 }
 
-/** The client's Claude is out of usage until `until`: its newest plan job stopped on the limit and the
-    reset has not come. No Try again or Re-run is offered before then; they would only fail the same way. */
+/** The client's Claude is out of usage until `until`: its newest job that hit the limit, of any kind, named a
+    reset still to come. No Try again, Continue or Re-run is offered before then; they would only fail the same way. */
 export async function pausedUntil(db: D1Database, client: string, now: number): Promise<{ said: string; until: number } | null> {
-  const j = await db.prepare("SELECT * FROM jobs WHERE client = ? AND kind = 'plan' ORDER BY id DESC LIMIT 1").bind(client).first<JobRow>();
+  const j = await db.prepare("SELECT * FROM jobs WHERE client = ? AND state = 'failed' AND result LIKE '%Claude limit reached:%' ORDER BY updated_at DESC, id DESC LIMIT 1").bind(client).first<JobRow>();
   const l = limitOf(j);
   return l && l.until > now ? l : null;
 }

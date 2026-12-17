@@ -722,6 +722,13 @@ test("a week that stopped for another reason says why, with Try again; failed vi
   assert.match(page, /<b>The week stopped:<\/b> Claude did not finish within 20 min<\/div>/);
   assert.match(page, /value=continue>.*<button class='btn pri small'>Try again<\/button>/s);
   assert.doesNotMatch(page, /Paused/);
+  // an edit that hit Claude's limit pauses the client too: Try again waits for the reset
+  const limited = await env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, payload, state, result, created_at, updated_at) VALUES ('revise', 'rosa', 'x9', '{}', 'failed', ?, ?, ?)")
+    .bind(JSON.stringify(`exit 1: revise failed: Claude limit reached: You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)\nResume at: ${new Date(Date.now() + 3600_000).toISOString()}\n`), Date.now(), Date.now()).run();
+  const held = (await call("GET", "/rosa")).text;
+  assert.match(held, /<b>The week stopped:<\/b> Claude did not finish within 20 min<\/div><div class=note><b>Paused: Claude&#39;s session limit is reached\.<\/b>[^<]*<\/div><p class=hint>Try again comes back at <time /);
+  assert.doesNotMatch(held, />Try again<\/button>/);
+  await env.DB.prepare("DELETE FROM jobs WHERE id = ?").bind(limited.meta.last_row_id).run();
   // done, with failed videos: a Re-run for them on the card
   await env.DB.prepare("DELETE FROM jobs WHERE kind = 'plan'").run();
   const slot = `${wk.toLowerCase()}-01`;
