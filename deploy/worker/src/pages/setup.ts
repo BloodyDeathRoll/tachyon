@@ -12,6 +12,8 @@
 //                                                it into the industry file and asks about what it lacks)
 //                                      learning: stop | retry
 //                                      review:   approve | changes | again
+//                                      review, active: save | draft (the answers as they are typed, sent by the
+//                                                page itself: 204, nothing else is written)
 //
 // The files: industry.md (long) and industry-short.md (the one line, six sections of points,
 // the open questions) are client_files rows the PC writes; a PC pulls them with the brand text.
@@ -373,8 +375,11 @@ async function applyFile(p: Page, form: FormData, i: Intake): Promise<boolean> {
     }
   });
   s0.questions.forEach((q, n) => {
-    const a = oneLine(form.get(`a${n}`), 300);
+    const v = form.get(`a${n}`);
+    if (v === null) return; // a form without the box says nothing about it
+    const a = oneLine(v, 300);
     if (a) i.answers[q] = a;
+    else delete i.answers[q]; // emptied: an answer kept as it was typed (the draft action) is taken back
   });
   s1.questions = s1.questions.filter((q) => !i.answers[q]);
   // the long file: its sections as edited, else as they are
@@ -413,12 +418,34 @@ async function applyFile(p: Page, form: FormData, i: Intake): Promise<boolean> {
     emptied box is a removed fact, the last box of a section is the new one. */
 const EDIT_JS = `(()=>{const S='.setup textarea[data-grow]',g=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};let dirty=false,sent=false;
 document.querySelectorAll(S).forEach(g);
-document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches(S))g(e.target);if(e.target.form&&e.target.form.id==='fa')dirty=true});
+document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches(S))g(e.target);if(e.target.form&&e.target.form.id==='fa'&&e.target.dataset.q===undefined)dirty=true});
 document.addEventListener('click',e=>{const r=e.target.closest('[data-rm]'),a=e.target.closest('[data-add]');
 if(r){const li=r.closest('li'),ul=li.parentNode;if(ul.children.length>1)li.remove();else li.querySelector('textarea').value='';dirty=true}
 if(a){const ul=a.previousElementSibling,li=ul.lastElementChild.cloneNode(true),t=li.querySelector('textarea');t.value='';ul.append(li);g(t);t.focus()}});
 document.getElementById('fa').addEventListener('submit',()=>{sent=true});
 addEventListener('beforeunload',e=>{if(dirty&&!sent)e.preventDefault()})})();`;
+
+/** The open questions' script: an answer is sent to the Worker as it is typed (the draft action), so
+    Short, Long, Edit, another page or a closed tab lose nothing. A link waits for the save it would
+    otherwise outrun (in the capture phase, and no further: the Short/Long switch leaves by itself
+    after its own animation, shell.ts); a save that failed says so, tries again, and the browser asks
+    before leaving. */
+const ANSWER_JS = `(()=>{const I=()=>[...document.querySelectorAll('input[data-q]')],st=document.getElementById('asv');if(!I().length)return;
+let t=0,dirty=false,pend=0,off=false,cur=Promise.resolve(true);
+const say=(x,bad)=>{if(st){st.textContent=x;st.classList.toggle('bad',!!bad)}};
+const send=()=>{pend++;clearTimeout(t);return cur=cur.then(async()=>{let ok=true;
+if(dirty&&!off){dirty=false;const f=new FormData();f.append('action','draft');I().forEach(x=>{f.append('dq',x.dataset.q);f.append('da',x.value)});
+try{ok=(await fetch(location.pathname,{method:'POST',body:f,keepalive:true,credentials:'same-origin'})).ok}catch(e){ok=false}
+if(!ok){dirty=true;say('Not saved yet. Check your connection and stay on this page.',1);clearTimeout(t);t=setTimeout(send,5000)}else if(!dirty)say('Saved')}
+pend--;return ok})};
+document.addEventListener('input',e=>{if(!e.target.dataset||e.target.dataset.q===undefined)return;dirty=true;say('Saving…');clearTimeout(t);t=setTimeout(send,700)});
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');
+if(!a||off||!(dirty||pend)||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;
+e.preventDefault();e.stopPropagation();send().then(ok=>{if(ok)location.href=a.href})},true);
+addEventListener('pagehide',()=>{if(dirty)send()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty)send()});
+document.getElementById('fa').addEventListener('submit',()=>{off=true;clearTimeout(t)});
+addEventListener('beforeunload',e=>{if((dirty||pend)&&!off)e.preventDefault()})})();`;
 
 async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promise<string> {
   const base = `${path(p.client.id)}/setup`;
@@ -457,7 +484,7 @@ async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promis
   const qs = !s.questions.length
     ? ""
     : review || edit
-      ? `<section class=card><h2>${count}</h2><p class=hint>Answer now, or ${review ? "approve and " : ""}answer later. Marked as assumed in the file until then.</p>${s.questions.map((q, n) => `<label class=q><span>${esc(q)}</span><input type=text form=fa name=a${n} dir=auto maxlength=300 value='${esc(i.answers[q] ?? "")}' placeholder='Your answer'></label>`).join("")}</section>`
+      ? `<section class=card><h2>${count}</h2><p class=hint>Answer now, or ${review ? "approve and " : ""}answer later. Marked as assumed in the file until then. Your answers are saved as you type. <b id=asv class=asv role=status></b></p>${s.questions.map((q, n) => `<label class=q><span>${esc(q)}</span><input type=text form=fa name=a${n} data-q='${esc(q)}' dir=auto maxlength=300 value='${esc(i.answers[q] ?? "")}' placeholder='Your answer'></label>`).join("")}</section>`
       : `<section class=card><h2>${count}</h2><p class=hint>Marked as assumed in the file. Choose Edit to answer.</p><ul class=qa>${s.questions.map((q) => `<li><span>${esc(q)}</span></li>`).join("")}</ul></section>`;
   const given = Object.entries(i.answers).filter(([q, a]) => a && !s.questions.includes(q));
   const answers = !given.length
@@ -472,16 +499,17 @@ async function filePage(p: Page, i: Intake, view: string, edit: boolean): Promis
   const cancel = `<a class='btn sec' href='${here}'>Cancel</a>`;
   const editLink = `<a class='btn sec' href='${here}${view === "long" ? "&" : "?"}edit=1'>${icon("edit", 16)}Edit</a>`;
   const approve = "<button class='btn pri' form=fa name=action value=approve>Save and approve all</button>";
+  const unsaved = `<span class=hint>${s.questions.length ? "Answers are saved as you type. Your other changes are saved when you choose." : "Nothing is saved until you choose."}</span>`;
   const bar = review
     ? edit
-      ? `<span class=hint>Nothing is saved until you choose.</span>${cancel}<button class='btn sec' form=fa name=action value=save>Save, approve later</button>${approve}`
+      ? `${unsaved}${cancel}<button class='btn sec' form=fa name=action value=save>Save, approve later</button>${approve}`
       : `<span class=hint>Right as it is? Approve. Something wrong or missing? Edit.</span>${cancel}${editLink}${approve}`
     : edit
-      ? `<span class=hint>Nothing is saved until you choose.</span>${cancel}<button class='btn pri' form=fa name=action value=save>Save</button>`
+      ? `${unsaved}${cancel}<button class='btn pri' form=fa name=action value=save>Save</button>`
       : `<span class=hint>Change, add or remove anything here at any time.</span>${editLink}`;
   // an imported study is read from its file, the first time and every time after: the page says so where Learn again is
   const from = review && i.sources.some((x) => x.research) ? " · read from your research file: Learn again and Ask for changes read it again, with no web research" : "";
-  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date${from}</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}`;
+  return `${top}<form id=fa method=post action='${here}'></form><section class=card><div class=fhead><div><h2>Industry file · ${esc(i.industry || p.client.name)}</h2><p class=hint>${sources} source${sources === 1 ? "" : "s"} · learned <time datetime='${new Date(long.updated_at).toISOString()}'>${new Date(long.updated_at).toISOString().slice(0, 16).replace("T", " ")}</time> · every line has a link and a date${from}</p></div>${seg}${redo}</div>${body}</section>${qs}${answers}${dialog}<div class=cta>${bar}</div>${edit ? `<script>${EDIT_JS}</script>` : ""}${(review || edit) && s.questions.length ? `<script>${ANSWER_JS}</script>` : ""}`;
 }
 
 /** Everything Tachyon holds about the client's industry, as one file: what the operator told it,
@@ -611,6 +639,26 @@ export async function setupPost(p: Page, req: Request): Promise<Response> {
     if (action === "retry") await insertJob(p.env.DB, "learn", p.client.id, null, payloadOf(i), p.user.id, p.now);
     else await p.env.DB.prepare("UPDATE clients SET status = 'setup' WHERE id = ? AND status = 'learning'").bind(p.client.id).run();
     return redirect(back);
+  }
+  if ((st === "review" || st === "active") && action === "draft") {
+    // the answers as they are typed (ANSWER_JS sends them): kept with the intake, so every view of the page
+    // has them in its boxes; the files get them at the next Save. Only a question still open is taken.
+    const open = new Set(parseShort((await fileText(p, SHORT))?.text ?? "").questions);
+    const typed = form.getAll("da");
+    let changed = false;
+    form.getAll("dq").forEach((q, n) => {
+      if (typeof q !== "string" || !open.has(q)) return;
+      const a = oneLine(typed[n], 300);
+      if (a && i.answers[q] !== a) {
+        i.answers[q] = a;
+        changed = true;
+      } else if (!a && q in i.answers) {
+        delete i.answers[q];
+        changed = true;
+      }
+    });
+    if (changed) await saveIntake(p, i);
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
   }
   if ((st === "review" || st === "active") && action === "save") {
     const changed = await applyFile(p, form, i);
