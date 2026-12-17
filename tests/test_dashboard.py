@@ -164,11 +164,12 @@ def test_planned_slot_is_kept_on_approval(server, client_dir):
 
 def test_calendar_places_video_in_its_slot(server, client_dir):
     db = DB.for_client(client_dir)
-    db.conn.execute("UPDATE posts SET scheduled_at='2026-11-03T18:30:00+00:00' WHERE slot_id='w01-s1'")
+    db.conn.execute("UPDATE posts SET scheduled_at='2099-01-06T18:30:00+00:00' WHERE slot_id='w01-s1'")   # a week still to come: it has open slots
     db.close()
-    status, body, _ = req(server, "GET", "/demo/calendar?w=2026-W45")
+    status, body, _ = req(server, "GET", "/demo/calendar?w=2099-W02")
     assert status == 200
-    assert "/demo/v/w01-s1" in body and "18:30" in body and "06:30" in body and "Open slot" in body
+    local = [datetime(2099, 1, 6, h, 30, tzinfo=timezone.utc).astimezone(app.LOCAL).strftime("%H:%M") for h in (18, 6)]   # shown in local time
+    assert "/demo/v/w01-s1" in body and all(f"<div class=th>{t}</div>" in body for t in local) and "Open slot" in body
 
 
 def test_week_plan_slots_and_registry(client_dir, tmp_path, monkeypatch):
@@ -1192,6 +1193,7 @@ def test_rewritten_voiceover_is_recorded_again(client_dir, monkeypatch):
     voiced = []
     monkeypatch.setattr(V, "make_vo", lambda c, sl, script, voice=None, start=None: voiced.append((script, voice, start)))
     monkeypatch.setattr(R, "render", lambda c, sl: {"reel": "VERDICT: PASS"})
+    monkeypatch.setattr(R, "_typecheck", lambda: (True, ""))   # no real tsc: a checkout may have no node_modules
     assert R.run("demo", "w01-s1") == 0
     assert voiced == [("new line", "dia:seed8", 0.5)]
 
