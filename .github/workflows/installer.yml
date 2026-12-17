@@ -59,6 +59,17 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Microsoft Defender on, as on a member's PC (the runner's image has its real-time protection off)
+        shell: powershell
+        run: |
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate | Select-Object -Last 1
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting 2 -SubmitSamplesConsent 2
+          Start-Sleep -Seconds 20
+          $s = Get-MpComputerStatus
+          $s | Format-List RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled, AntivirusSignatureVersion
+          if (-not ($s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled)) { throw "Microsoft Defender's real-time protection did not come on" }
+          "DEFENDER_SINCE=$((Get-Date).ToString('o'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: The Worker on a local port
         run: |
           Push-Location deploy\worker
@@ -146,6 +157,8 @@ jobs:
           $t = Get-Content -Raw $f
           if ($t -notmatch 'set "TACHYON_SETUP_API=http://127\.0\.0\.1:8787"') { throw "the file does not name the Worker" }
           if ($t -notmatch 'set "TACHYON_SETUP_CODE=[0-9a-f]{32}"') { throw "the file has no code" }
+          # the mark a browser leaves on a download (zone 3: the internet): Defender weighs it
+          Set-Content -Path $f -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$env:API/pc/setup.cmd"
           "SETUP=$f" >> $env:GITHUB_ENV
 
       - name: What Windows shows for a downloaded .cmd (told, not judged - a Server image, not Windows 11 Home)
@@ -377,6 +390,15 @@ jobs:
           if ($state -ne "ready") { throw "opened again, the setup ended as '$state': $last" }
           $after = Get-Content -Raw "$HOME\.tachyon\worker.json" | ConvertFrom-Json
           if ($after.token -ne $before.token -or $after.host -ne $before.host) { throw "the PC did not keep its own sign-in" }
+
+      - name: Microsoft Defender stopped nothing - the file, the command it runs, the scripts, the tools
+        shell: powershell
+        run: |
+          if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw "real-time protection went off during the run" }
+          $ev = @(Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-Windows Defender/Operational"; Id = 1116, 1117; StartTime = [datetime]$env:DEFENDER_SINCE } -ErrorAction SilentlyContinue)
+          foreach ($e in $ev) { ($e.Message -split "`n" | Where-Object { $_ -match "Name:|Severity:|Path:|Detection Source:|Process Name:|Action:" }) | ForEach-Object { $_.Trim() }; "" }
+          if ($ev.Count) { throw "Microsoft Defender found $($ev.Count) threat(s) in the setup" }
+          Write-Host "no detection since $env:DEFENDER_SINCE"
 
       - name: Logs in one folder
         if: ${{ always() }}

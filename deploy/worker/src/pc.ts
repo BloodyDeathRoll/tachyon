@@ -71,8 +71,10 @@ export async function redeem(env: PcEnv, body: Record<string, unknown>, now: num
   return json(200, { token: await mint({ sub: String(row.id), exp: now + SESSION_TTL_MS, ep: row.host_epoch, k: "h" }, env.SESSION_SECRET) });
 }
 
-/** GET /pc/setup.cmd: the file to double-click. Two lines of settings and one that starts
-    PowerShell, hidden, on /pc/boot.ps1: nothing in it needs a rebuild, a signature or a build tool. */
+/** GET /pc/setup.cmd: the file to double-click. It saves /pc/boot.ps1 under %LOCALAPPDATA%\Tachyon
+    and runs it from there: nothing in it needs a rebuild, a signature or a build tool.
+    Never a script fetched and run in one PowerShell command (iex of a download, hidden): Microsoft
+    Defender stops that command line as Trojan:Win32/ClickFix, before its first step. */
 export async function setupFile(env: PcEnv, user: UserRow, origin: string, now: number): Promise<Response> {
   // the address goes into a .cmd line as it is: only a plain origin does (a quote or a % would be the file's own syntax)
   if (!/^https?:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new HttpError(400, "origin");
@@ -85,7 +87,16 @@ export async function setupFile(env: PcEnv, user: UserRow, origin: string, now: 
     `set "TACHYON_SETUP_CODE=${code}"`,
     // Windows PowerShell finds its own modules: a window opened from PowerShell 7 hands down that one's
     'set "PSModulePath="',
-    `start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; iex (Invoke-RestMethod -UseBasicParsing -UserAgent 'tachyon-pc/1' -Uri ($env:TACHYON_SETUP_API + '/pc/boot.ps1'))"`,
+    "echo Connecting this PC to Tachyon...",
+    'if not exist "%LOCALAPPDATA%\\Tachyon" mkdir "%LOCALAPPDATA%\\Tachyon"',
+    '"%SystemRoot%\\System32\\curl.exe" -fsSL -A "tachyon-pc/1" -o "%LOCALAPPDATA%\\Tachyon\\boot.ps1" "%TACHYON_SETUP_API%/pc/boot.ps1"',
+    "if errorlevel 1 (",
+    "  echo.",
+    "  echo Tachyon could not be reached. Check the internet connection and open this file again.",
+    '  if not "%TACHYON_SETUP_UI%"=="none" pause',
+    "  exit /b 1",
+    ")",
+    'start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%LOCALAPPDATA%\\Tachyon\\boot.ps1"',
     "",
   ].join("\r\n");
   return new Response(cmd, {
