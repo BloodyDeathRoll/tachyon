@@ -16,6 +16,7 @@
 #   TACHYON_SETUP_UI=none        no window (CI): wait for the work, exit with its code
 #   TACHYON_SETUP_UI=autoclose   the window, closed by itself at the end (CI: the window's own code runs)
 #   TACHYON_SETUP_CLAUDE=skip    leave out the Claude sign-in (CI has no account)
+#   TACHYON_SETUP_FFMPEG_FIRST=<url>   a host asked for FFmpeg before the others (CI: one that fails)
 #   -AutostartOnly [-Autostart run]   register the start at logon and stop (CI checks both ways)
 #
 # ASCII only: Windows PowerShell 5.1 reads a script with no byte-order mark in the ANSI code page.
@@ -140,20 +141,26 @@ if (-not $Work) {
 }
 
 # -- the work ------------------------------------------------------------------------------------
-function Fetch($url, $out) {
+# The tries are this loop's, never curl's own --retry: curl waits out a 503's Retry-After (a host that
+# was down held each try for 20 minutes), and with --retry-max-time it gives up with exit code 0.
+# $tries 1 is for a file that has a second host: one request, then the next host.
+# A host that does not connect in 20 s, or sends under 1 KB/s for 30 s, is given up on.
+function Fetch($url, $out, $tries = 3) {
   $curl = Join-Path $env:SystemRoot "System32\curl.exe"
-  for ($i = 1; $i -le 3; $i++) {
+  for ($i = 1; $i -le $tries; $i++) {
     try {
+      if (Test-Path $out) { Remove-Item -Force $out }
       if (Test-Path $curl) {
-        & $curl -fsSL --retry 2 -A $Agent -o $out $url
+        & $curl -fsSL --connect-timeout 20 --speed-limit 1000 --speed-time 30 -A $Agent -o $out $url
         if ($LASTEXITCODE -ne 0) { throw "curl exit $LASTEXITCODE" }
+        if (-not (Test-Path $out) -or (Get-Item $out).Length -eq 0) { throw "nothing came" }
       } else {
         Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing -UserAgent $Agent
       }
       return
     } catch {
-      Write-TachyonNote "download failed ($i of 3): $url ($_)"
-      if ($i -eq 3) { throw "Could not download $url. Check the internet connection and open the setup file again." }
+      Write-TachyonNote "download failed ($i of $tries): $url ($_)"
+      if ($i -eq $tries) { throw "Could not download $url. Check the internet connection and open the setup file again." }
       Start-Sleep -Seconds (5 * $i)
     }
   }
@@ -215,11 +222,18 @@ function Get-Ffmpeg($new) {
   $zip = Join-Path $TachyonTools "ffmpeg.zip"
   $from = @("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
             "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip")
-  foreach ($url in $from) {
-    try {
-      Fetch $url $zip
-      if ((Unpack $zip $new)) { Flatten $new; if (Test-Path (Join-Path $new "bin\ffmpeg.exe")) { break } }
-    } catch { Write-TachyonNote "ffmpeg not from ${url}: $_" }
+  if ($env:TACHYON_SETUP_FFMPEG_FIRST) { $from = @($env:TACHYON_SETUP_FFMPEG_FIRST) + $from }
+  # each host once, in turn, twice over: a host that is down costs seconds, not the hour it did
+  $got = $false
+  foreach ($round in 1, 2) {
+    foreach ($url in $from) {
+      try {
+        Fetch $url $zip 1
+        if ((Unpack $zip $new)) { Flatten $new; if (Test-Path (Join-Path $new "bin\ffmpeg.exe")) { $got = $true; break } }
+        Write-TachyonNote "ffmpeg not from ${url}: no bin\ffmpeg.exe came out of the archive"
+      } catch { Write-TachyonNote "ffmpeg not from ${url}: $_" }
+    }
+    if ($got) { break }
   }
   if (Test-Path $zip) { Remove-Item $zip -Force }
 }
