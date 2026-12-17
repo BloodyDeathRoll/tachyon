@@ -38,6 +38,17 @@ async function call(method, path, { as, token, body, form, raw, headers } = {}) 
 
 const codeOf = (file) => /set "TACHYON_SETUP_CODE=([0-9a-f]{32})"/.exec(file)?.[1];
 
+test("the setup file saves boot.ps1 and runs it from the disk: never a download run in one PowerShell command", async () => {
+  const f = (await call("GET", "/pc/setup.cmd", { as: 1 })).text;
+  // Microsoft Defender stops `powershell -WindowStyle Hidden -Command "iex (Invoke-RestMethod ...)"` as Trojan:Win32/ClickFix
+  assert.doesNotMatch(f, /iex|Invoke-Expression|Invoke-RestMethod|Invoke-WebRequest|DownloadString|-Command|-EncodedCommand/i);
+  assert.match(f, /"%SystemRoot%\\System32\\curl\.exe" -fsSL -A "tachyon-pc\/1" -o "%LOCALAPPDATA%\\Tachyon\\boot\.ps1" "%TACHYON_SETUP_API%\/pc\/boot\.ps1"\r\n/);
+  assert.match(f, /if errorlevel 1 \(\r\n[\s\S]*exit \/b 1\r\n\)\r\n/); // Tachyon not reached: said in words, nothing run
+  assert.match(f, /powershell\.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%LOCALAPPDATA%\\Tachyon\\boot\.ps1"\r\n$/);
+  assert.ok(f.indexOf("curl.exe") < f.indexOf("powershell.exe"));
+  for (const line of f.split("\r\n")) assert.ok(!/[^\x20-\x7e]/.test(line), line); // a .cmd is read in the PC's own code page
+});
+
 test("Connect this PC: the file carries the Worker's address and a code that is the PC's token, once", async () => {
   assert.equal((await call("GET", "/pc/setup.cmd")).status, 302); // nobody signed in: to the sign-in page
   const f = await call("GET", "/pc/setup.cmd", { as: 1 });
