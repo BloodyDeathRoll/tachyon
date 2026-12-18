@@ -110,9 +110,7 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, grants: Js
     await c.env.MEDIA.put(key, logo.bytes, { httpMetadata: { contentType: logo.type } });
     if (old && old !== key && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);
     Object.assign(card, { logo: `clients/${c.client}/assets/logo.${logo.ext}`, logo_key: key, logo_sha: await sha256(logo.bytes), logo_type: logo.type });
-  } else if (!card.logo_key) {
-    delete card.logo;
-  }
+  }   // no new file: the logo the card already names stays, uploaded or in the repo
   await OPS.set_grants!(c, { grants: { ...grants, closing_card: card } });
   const done: number[] = [];
   const left = lacks(card);

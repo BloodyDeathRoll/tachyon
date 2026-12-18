@@ -130,3 +130,11 @@ test("a video can have its own words on the card, marked as an override, and go 
   await post(`/rosa/v/${slot}/card`, { reset: "1" });
   assert.equal(JSON.parse((await OPS.files(ctx(), { slot_id: slot }))["meta.json"]).closing_card, undefined);
 });
+
+test("a card whose logo lives in the repo keeps it when its words are saved", async () => {
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = 'acme'")
+    .bind(JSON.stringify({ brand: "A", cta: "B", destination: { kind: "link_in_bio" }, logo: "engines/remotion/public/fonts/a.svg", name_with_logo: false, caption_ctas: ["x"] })).run();
+  assert.equal((await post("/acme/settings/brand", { ...CARD, brand: "A2" }, null, 3)).status, 303);
+  const c = (await grants("acme")).closing_card;
+  assert.deepEqual([c.brand, c.logo, c.name_with_logo, c.caption_ctas], ["A2", "engines/remotion/public/fonts/a.svg", false, ["x"]]);
+});
