@@ -159,7 +159,7 @@ def hold_button(client: str, slot: str, row) -> str:
     act = f"/{ESC(quote(client))}/v/{ESC(quote(slot))}/decide"
     if row["state"] == "PAUSED":
         late = overdue(row)
-        return (f"<form method=post action='{act}'" + (" onsubmit=\"return confirm('Its time has passed: publish to Instagram now?')\"" if late else "")
+        return (f"<form method=post action='{act}'" + (" onsubmit=\"return confirm('This video is past due. Releasing it publishes it immediately. Are you sure?')\"" if late else "")
                 + f"><button class='btn sec ico' name=action value=resume title='Release it' aria-label='Release it'>{icon('play', 18)}</button></form>")
     if row["state"] in ("APPROVED", "QUEUED"):
         return (f"<form method=post action='{act}'><button class='btn sec ico' name=action value=pause "

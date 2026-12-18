@@ -238,7 +238,7 @@ function reviewCard(s: Slot): string {
 function holdButton(s: Slot): string {
   const act = `${path(s.p.client.id, s.slot)}/decide`;
   if (s.row.state === "PAUSED") {
-    const late = overdue(s.row, s.p.now) ? ` onsubmit="return confirm('Its time has passed: publish to Instagram now?')"` : "";
+    const late = overdue(s.row, s.p.now) ? ` onsubmit="return confirm('This video is past due. Releasing it publishes it immediately. Are you sure?')"` : "";
     return `<form method=post action='${act}'${late}><button class='btn sec ico' name=action value=resume title='Release it' aria-label='Release it'>${icon("play", 18)}</button></form>`;
   }
   if (s.row.state === "APPROVED" || s.row.state === "QUEUED") {
