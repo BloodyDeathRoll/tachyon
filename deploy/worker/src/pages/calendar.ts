@@ -153,7 +153,7 @@ function addNewBox(p: Page): string {
     + "<p class=hint style='margin:0'>Goes to Instagram as it is (9:16, H.264). A PC checks the file before it can be approved.</p>"
     + "<div class=btns><button class='btn pri small'>Upload</button><button type=button class='btn sec small' data-close>Cancel</button><span class=muted id=addprog style='align-self:center'></span></div></form>"
     + `<form id=addgen method=post action='/${c}/new' hidden><input type=hidden name=at><fieldset class=engines><legend>Animate with</legend>${engines}</fieldset>`
-    + "<label>What should the video be?<textarea name=prompt rows=6 placeholder='e.g. A light, airy reel on the swell chart: the particles rising behind the phone, ending on rosa.surf'></textarea></label>"
+    + "<label>What should the video be?<textarea name=prompt rows=6 placeholder='e.g. A light, airy reel: one idea, the product shown large, ending on your closing card'></textarea></label>"
     + "<p class=hint style='margin:0'>Leave it empty and Claude comes up with the idea. Claude plans it, then makes it like a week video. A few minutes; it lands in Needs approval.</p>"
     + "<div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' data-close>Cancel</button></div></form>"
     + `</div></div><script>${ADD_JS}</script>`;

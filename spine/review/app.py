@@ -2030,7 +2030,7 @@ def add_new_box(client: str) -> str:
             f"<span class=muted id=addprog style='align-self:center'></span></div></form>"
             f"<form id=addgen method=post action='/{c}/new' hidden><input type=hidden name=at>{engine_pick()}"
             f"<label>What should the video be?<textarea name=prompt rows=6 "
-            f"placeholder='e.g. A light, airy reel on the swell chart: the particles rising behind the phone, ending on rosa.surf'></textarea></label>"
+            f"placeholder='e.g. A light, airy reel: one idea, the product shown large, ending on your closing card'></textarea></label>"
             f"<p class=hint style='margin:0'>{EMPTY_HINT} Claude plans it, then makes it like a week video. A few minutes; it lands in Needs approval.</p>"
             f"<div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' data-close>Cancel</button></div></form>"
             f"</div></div><script>{ADD_JS}</script>")

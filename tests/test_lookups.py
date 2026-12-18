@@ -282,7 +282,7 @@ def test_weekly_film_prompts_name_the_lookups_and_say_nobody_answers(tmp_path, m
     monkeypatch.setattr(C, "CLIENTS", tmp_path)
     sd = tmp_path / "demo" / "posts" / "s1"
     sd.mkdir(parents=True)
-    (tmp_path / "demo" / "grants.yaml").write_text("display_name: Demo\n")
+    (tmp_path / "demo" / "grants.yaml").write_text("display_name: Demo\napp: {captures: engines/remotion/public/captures}\n")   # an account whose videos show its app: the app's lookups are its
     (sd / "brief.md").write_text("# T\n\nHook: x\n\nbrief")
     (sd / "meta.json").write_text(json.dumps({"title": "T", "film": {"engine": "html", "dir": "clients/demo/posts/s1/film"}}))
     for prompt in (W.html_prompt("demo", "s1"), W.film_prompt("demo", "s1")):

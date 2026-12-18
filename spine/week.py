@@ -199,6 +199,11 @@ def plan_prompt(client: str, week: str, times: list[str], out: Path) -> str:
     c = f"clients/{client}"
     card = B.closing_card(client)
     on_screen = "" if B.missing(card) else f"{B.shown(card)} on screen, "   # the client's own site or line, never another account's
+    app = B.app(client)   # the account's own app and voice; none: no app screens, reference films or voice of anyone's
+    shown = "audience and the real app shown large; no layout gimmicks (grids, tiles, exploding phones)" if app else "audience; no layout gimmicks (grids, tiles, exploding phones)"
+    theme = "\n    theme: <light or dark: which app theme the captures use; alternate so about half are light>" if app else ""
+    voice = app.get("voiceover") if app and str(app.get("voiceover") or "").strip() else f"In the voice {c}/brand.md gives its\n      voice-overs: short bits, contractions, plain words, no em dashes."
+    assets = (f"app captures\n{app['captures']}/*.png (dark theme) and {app.get('captures_light') or app['captures']}/*.png\n(light theme, same file names), " if app else "")
     return f"""You are the marketing lead for the client "{client}". Plan next week's Instagram Reels.
 
 Read first: {c}/strategy.md, {c}/brand.md, {c}/product.md, {c}/audience.md, {c}/funnel.md,
@@ -217,18 +222,14 @@ items:
     pillar: <one of the strategy's content pillars>
     brief: |
       <3-5 sentences: what the 15-30 s video shows, beat by beat. Build it on one message for the
-      audience and the real app shown large; no layout gimmicks (grids, tiles, exploding phones)>
-    hook: <the first on-screen line, max 6 words>
-    theme: <light or dark: which app theme the captures use; alternate so about half are light>
+      {shown}>
+    hook: <the first on-screen line, max 6 words>{theme}
     motion: <only once the brief is written: id of the motion style whose movement suits it, from the
       motion styles file. The style changes how things move, never what the brief shows. A different
       one per item and none that a posts/*/meta.json "motion" already used, unless its score below is
       "passed". Never one scored "rejected". When the operator's instructions name a style by its
       `style` name, use that one>
-    voiceover: <optional, on about 1 item in 4: 2-3 short spoken lines, 6-9 s. A surfer friend
-      telling you about one feature: easygoing, likeable, a smile in it, laid back or stoked,
-      never a newsreader. Talk like speech: "okay so", "honestly", "dude" at most once; short
-      bits, contractions, plain words, no em dashes. Omit the key on the others.>
+    voiceover: <optional, on about 1 item in 4: 2-3 short spoken lines, 6-9 s. {voice} Omit the key on the others.>
     spoken: <only when a person speaks to camera in the video: the member, or their avatar (the
       strategy says who is on camera). A mapping: {{start_sec: <the second they start>, end_sec: <the
       second they stop>, must_say: [<the words the brief shows highlighted while they speak, word for
@@ -247,7 +248,15 @@ goes in the post text, and it is added there by itself after the render (spine/c
 Rules: vary pillars and hooks across the week, no two items alike; numbers only from
 product.md; never "comment for the link" (link in bio, {on_screen}or a first comment
 without a URL); no competitor names.
-Spots (operator, 2026-12-11: "choose spots you haven't used before that are pumping right now for
+{spots_block(client) if app else ''}{CAP.rules(client)}
+The videos can only use these assets: {assets}new Pixabay footage (tools/footage.py; never a clip any post used),
+the logo.{scores_block(client)}{L.notes_block(client)}{instructions_block((status(client, week) or {}).get("instructions"))}
+Write the file and nothing else."""
+
+
+def spots_block(client: str) -> str:
+    """The app's own spots (tools/spots.py): only for an account whose videos show its app."""
+    return f"""Spots (operator, 2026-12-11: "choose spots you haven't used before that are pumping right now for
 intermediates and experts"). A video about a spot takes its spot from
 `{plat.VENV} tools/spots.py {client} pumping [country or region]` (one command per call, no pipe) and from
 nowhere else: that list holds only spots no post has used, for intermediate to expert surfers, best
@@ -260,12 +269,7 @@ a video names (a story's setting) must have a page and be new: check it with
 `{plat.VENV} tools/spots.py {client} find <name, town or country>`, which ends each line with `new` or
 `used in <post>`. Never a spot marked used, never one with no line (W51 planned Lahinch and Bundoran,
 Ireland: the app lists no Irish spot). A town is not a spot: name the break as the app names it, with its country.
-{CAP.rules(client)}
-The videos can only use these assets: app captures
-engines/remotion/public/captures/*.png (dark theme) and engines/remotion/public/captures-light/*.png
-(light theme, same file names), new Pixabay footage (tools/footage.py; never a clip any post used),
-the logo.{scores_block(client)}{L.notes_block(client)}{instructions_block((status(client, week) or {}).get("instructions"))}
-Write the file and nothing else."""
+"""
 
 
 def scores_block(client: str) -> str:
@@ -482,23 +486,27 @@ def film_prompt(client: str, slot: str) -> str:
     fid = film_id(slot)
     meta = json.loads((sd / "meta.json").read_text())
     theme = meta.get("theme", "dark")
-    cdir = "captures-light" if theme == "light" else "captures"
+    app = B.app(client)
+    cdir = (Path(app.get("captures_light") or app["captures"]) if theme == "light" else Path(app["captures"])).relative_to("engines/remotion/public").as_posix() if app else ""
     card = B.closing_card(client)   # none: produce() makes no film, and this names no end card
     logo = B.remotion_logo(client, card) if card else None
+    refs = ", ".join(Path(f).name for f in app.get("reference_films") or []) if app else ""
+    screens = f'\nApp theme: {theme}. Use staticFile("{cdir}/<name>.png") for every app screen.' if app else ""
+    names = ["engines/remotion/src/" + Path(f).name if i == 0 else Path(f).name for i, f in enumerate(app.get("reference_films") or [])] + ["lib.tsx"] if app else []
+    study = (f"Study {', '.join(names[:-1])} and {names[-1]} first and use their parts:\nthe 3D floating Phone with real app Screens, H1/Sub type,"
+             if app and refs else "Study engines/remotion/src/lib.tsx first and use its parts:\nH1/Sub type,")
+    own = f'staticFile("{cdir}/<name>.png") for the files in engines/remotion/public/{cdir},\n' if app else ""
     vo = (f"\nA voice-over plays from 0.5 s: \"{meta['voiceover_script']}\". Pace the beats to it and keep "
           f"on-screen text short so it does not repeat the voice word for word." if meta.get("voiceover_script") else "")
     return f"""Make one Instagram Reel as a Remotion composition for the client "{client}".
 
-Brief: {(sd / 'brief.md').read_text()}
-App theme: {theme}. Use staticFile("{cdir}/<name>.png") for every app screen.{vo}
+Brief: {(sd / 'brief.md').read_text()}{screens}{vo}
 
 Create engines/remotion/src/films/{fid}.tsx that exports `export const SECONDS = <15..30>;` and
 `export default` a React component `({{ variant }}: {{ variant: Variant }}) => ...`.
-Study engines/remotion/src/Showreel.tsx, Favorites.tsx and lib.tsx first and use their parts:
-the 3D floating Phone with real app Screens, H1/Sub type, {B.end_card(client, card)},
-fast and fun pacing. {B.OWN}{motion_block(meta.get("motion"))} Assets you may
-use: staticFile("{cdir}/<name>.png") for the files in engines/remotion/public/{cdir},
-staticFile("footage/<name>.mp4") for engines/remotion/public/footage{f', staticFile("{logo}") (the logo)' if logo else ""}.
+{study} {B.end_card(client, card)},
+fast and fun pacing. {B.OWN}{motion_block(meta.get("motion"), app is not None)} Assets you may
+use: {own}staticFile("footage/<name>.mp4") for engines/remotion/public/footage{f', staticFile("{logo}") (the logo)' if logo else ""}.
 footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> engines/remotion/public/footage/<slot>-<name>.mp4` (it refuses a used clip).
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
@@ -509,13 +517,13 @@ goes in the post text, and it is added there by itself after the render (spine/c
 Every text and UI element stays inside SAFE[variant]. Only our messages, large: no on-screen text
 under 38 px (lib MIN_TYPE), no small-caps eyebrow labels, no data attribution, no "Footage" credit.
 Numbers only from clients/{client}/product.md.
-Never "comment for the link".{R.capture_hint(client)}{NO_OPERATOR}{L.notes_block(client)}
+Never "comment for the link".{R.capture_hint(client) if app else ""}{NO_OPERATOR}{L.notes_block(client)}
 Do not edit any other file. Run `npx tsc --noEmit -p .` in
 engines/remotion until it passes (you may temporarily add nothing to Root; it is registered for
 you afterwards). You may check frames with a scratch entry only if needed. Do not render, do not commit.{instructions_block(_batch_instructions(client, meta))}"""
 
 
-def motion_block(mid: str | None) -> str:
+def motion_block(mid: str | None, app: bool = True) -> str:
     m = motion_styles().get(mid or "")
     if not m:
         return " Footage beds and rise animations, like those films."
@@ -526,9 +534,7 @@ Motion style for this reel: "{m.get('style') or m['title']}" ({', '.join(m['tags
 {m['prompt']}
 ---
 Take only its motion language from it: how things move, enter and transition, the rhythm, the type
-treatment. It never decides what is on screen or the layout: build the brief as written, with the
-real app large whenever it appears (the phone fills most of the frame height), only real app
-screens from the captures, the brand's colours and the account's own end card. Adapt it, never copy it: it is
+treatment. It never decides what is on screen or the layout: build the brief as written, with {"the\nreal app large whenever it appears (the phone fills most of the frame height), only real app\nscreens from the captures, " if app else ""}the brand's colours and the account's own end card. Adapt it, never copy it: it is
 someone else's piece ({m['url']}). It never overrides the brief, the brand, the operator's notes,
 the safe areas or the type rules below; drop any part of it that needs assets we do not have.
 """
@@ -573,8 +579,7 @@ def self_check(client: str, slot: str, source: Path, allowed: str = ALLOWED_FILM
 Frames of the cut (the time is in each file name): read every image in {plat.sh(cdir.relative_to(ROOT))}.
 Brief: {(sd / 'brief.md').read_text()}
 Brand: clients/{client}/brand.md.{L.notes_block(client)}
-Check the frames against the brief, the brand and every note above: the app large and only real
-Rosa screens, nothing cut off or outside the safe area, text readable, nothing the notes forbid.
+Check the frames against the brief, the brand and every note above: {f"the app large and only real\n{(B.app(client) or {}).get('name') or 'app'} screens, " if B.app(client) else ""}nothing cut off or outside the safe area, text readable, nothing the notes forbid.
 If something breaks them, fix it in {plat.sh(source.relative_to(ROOT))} only (keep everything else) and make
 sure it still builds. End with one line: CHANGED: <what you fixed>, or OK.""", allowed, FILM_TIMEOUT)
     finally:
@@ -682,22 +687,24 @@ def html_prompt(client: str, slot: str) -> str:
     sd = C.client_dir(client) / "posts" / slot
     meta = json.loads((sd / "meta.json").read_text())
     fdir = meta["film"]["dir"]
-    cdir = "captures-light" if meta.get("theme") == "light" else "captures"
+    app = B.app(client)
+    cdir = (app.get("captures_light") or app["captures"]) if app and meta.get("theme") == "light" else app["captures"] if app else ""
+    screens = f"Real {app.get('name') or 'app'} app\nscreens only, from {cdir}/; " if app else ""
+    look = "app-launch motion design" if app else "brand motion design"
     card = B.closing_card(client)   # none: produce() makes no film, and this names no end card
     logo = B.logo(client, card) if card else None
     vo = (f"\nA voice-over plays from 0.5 s: \"{meta['voiceover_script']}\". Pace the beats to it and keep "
           f"on-screen text short so it does not repeat the voice word for word." if meta.get("voiceover_script") else "")
     return f"""Make one Instagram Reel for the client "{client}": a 15-30 s motion piece that looks like the best
-app-launch motion design out there. You are the motion designer: pick the look, the movement and the
+{look} out there. You are the motion designer: pick the look, the movement and the
 pacing yourself. No templates and no framework.
 
 Brief: {(sd / 'brief.md').read_text()}
-App theme: {meta.get('theme', 'dark')}. Brand: clients/{client}/brand.md. Numbers only from clients/{client}/product.md.{vo}
+{f"App theme: {meta.get('theme', 'dark')}. " if app else ""}Brand: clients/{client}/brand.md. Numbers only from clients/{client}/product.md.{vo}
 
 Build it as one self-contained page: {fdir}/index.html plus {fdir}/film.json, which holds
 {{"duration": <seconds>, "width": 1080, "height": 1920}}. Use any technique (CSS, SVG, canvas, WebGL,
-plain JS) but nothing from the network: copy every file you use into {fdir}/ with cp. Real Rosa app
-screens only, from engines/remotion/public/{cdir}/; footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> {fdir}/<name>.mp4` (it refuses a used clip); the
+plain JS) but nothing from the network: copy every file you use into {fdir}/ with cp. {screens}footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> {fdir}/<name>.mp4` (it refuses a used clip); the
 font engines/remotion/public/fonts/inter-latin-wght-normal.woff2{f" and the logo {plat.sh(logo.relative_to(ROOT) if logo.is_relative_to(ROOT) else logo)}" if logo else ""}.
 The ending: {B.end_card(client, card)}. {B.OWN}
 
@@ -715,7 +722,7 @@ own. If you use <video>, seek it and return a promise that resolves once it has 
 ?variant=reel|story from the URL. Keep every text and button inside the safe box (x 65 to 1015,
 y 285 to 1248 for reel; y 269 to 1248 for story): Instagram's own UI covers the rest. No text under
 38 px. No music or voice in the page; the soundtrack is mixed in afterwards.
-Never "comment for the link".{R.capture_hint(client)} Copy a new capture into {fdir}/ too.{NO_OPERATOR}{L.notes_block(client)}
+Never "comment for the link".{(R.capture_hint(client) + f" Copy a new capture into {fdir}/ too.") if app else ""}{NO_OPERATOR}{L.notes_block(client)}
 Look at your work: `{plat.VENV} -m spine.render {fdir} --still <seconds> {fdir}/.still.png` renders one
 frame (and prints page errors); check several moments and fix what is off. Delete .still.png when
 done. Do not render the video, do not commit, do not edit files outside {fdir}/.{instructions_block(_batch_instructions(client, meta))}"""

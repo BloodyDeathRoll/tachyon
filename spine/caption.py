@@ -47,13 +47,16 @@ SPACER = ".\n.\n."
 def rules(client: str | None = None) -> str:
     """The caption structure, with the client's own CTA (its closing card): never another account's."""
     cta, urls = B.caption_cta(client)
+    app = B.app(client) if client else None   # the surf app's own words and numbers stay its own
+    words = "plain surfer words" if app else "plain words"
+    facts = 'e.g. "3,056 spots, 16 days out, four updates a day. Free."' if app else "only numbers product.md gives"
     return f"""The caption follows this structure exactly (it matches every post already live):
 
 <hook: one short line, a question or a plain statement; the CTA may sit at its end>
 
-<one to three short paragraphs: what the video shows, in plain surfer words>
+<one to three short paragraphs: what the video shows, in {words}>
 
-<a closing line of facts from product.md, e.g. "3,056 spots, 16 days out, four updates a day. Free.">
+<a closing line of facts from product.md, {facts}>
 <the CTA here if it is not on the hook line>
 .
 .
