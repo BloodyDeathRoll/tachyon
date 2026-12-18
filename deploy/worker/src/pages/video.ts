@@ -386,7 +386,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const right: string[] = [await whenCard(s, label, cls)];
   right.push(captionCard(s));
-  if (HAND_FROM.has(row.state) && row.state !== "MANUAL_HANDOFF") {   // MANUAL_HANDOFF has its own card with Link
+  if (HAND_FROM.has(row.state) && row.state !== "MANUAL_HANDOFF" && row.state !== "FAILED") {   // those two have their own card with Link
     right.push(`<section class=card><h2>Posted it by hand?</h2><div class=crow><p>Want to use a song only the Instagram app has? Post manually in the app, then link the post here so it gets tracked.</p><a class='btn sec' href='${path(p.client.id, slot)}/byhand'>${icon("link", 16)}Link</a></div></section>`);
   }
   const links = [`<a class='btn plain' href='${path(p.client.id, slot)}/qa'>QA report</a>`];
