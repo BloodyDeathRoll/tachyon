@@ -235,6 +235,16 @@ export const CSS = LOCAL_CSS + `
 .nact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nact .btn,.nsug .btn{padding:8px 14px;font-size:13.5px;background:#fff;border:1px solid var(--rule)}
 .nsug{margin-top:12px;padding:14px;border:1px dashed #C9B26A;border-radius:12px;background:#fff}.nsugh{margin:0;font-size:12px;font-weight:600;color:#8A6D1A;text-transform:uppercase;letter-spacing:.04em}.nsugt{margin:6px 0 10px;font-size:15px;line-height:24px}
 .nsubmit{display:flex;justify-content:flex-end;margin-top:20px}
+/* Brand & closing card (src/pages/brand.ts) */
+.cardf .cgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}@media (max-width:900px){.cardf .cgrid{grid-template-columns:1fr}}
+.cardf .fl{display:flex;flex-direction:column;gap:6px;margin:0 0 18px;padding:0;border:0;font-size:14px;font-weight:500}.cardf legend{padding:0;margin-bottom:6px;font-weight:500}
+.cardf input[type=text]{height:44px;padding:0 14px;border:1px solid #DEDEDE;border-radius:10px;background:#fff;font-size:15px;width:100%;max-width:520px}.cardf input[type=text]:focus{outline:none;border-color:var(--ink)}.cardf input[aria-invalid=true]{border-color:#E5484D}
+.cardf small{color:var(--ink3);font-weight:400;font-size:12.5px}.cardf .ferr{margin:2px 0 0;color:#B42318;font-size:13px;font-weight:500}
+.cardf .rads{display:flex;flex-wrap:wrap;gap:8px 18px}.cardf .rad,.cardf .chk{display:inline-flex;align-items:center;gap:6px;font-weight:400;cursor:pointer}.cardf .rad+input,.cardf .rads+input,.cardf .rads+.ferr+input{margin-top:8px}
+.cardf .logonow{display:flex;align-items:center;gap:14px;margin-bottom:8px}.cardf .logonow img{height:48px;max-width:160px;object-fit:contain;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/12px 12px;border-radius:6px;padding:4px}
+.cprev{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cframe{aspect-ratio:9/16;border-radius:12px;display:grid;place-items:center;padding:12px;border:1px solid var(--rule)}.cframe.dark{background:#0B0C10;color:#fff}.cframe.light{background:#fff;color:#111}
+.cin{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;min-width:0}.clogo{max-width:70%;max-height:56px;object-fit:contain}.cname{font-size:13px;letter-spacing:.06em;text-transform:uppercase;word-break:break-word}
+.ccta{font-size:11px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--lime);color:#111;word-break:break-word}.ccta:empty,.cname:empty{display:none}.chandle{font-size:10.5px;opacity:.7}
 .tag.need.wait{background:#FEF3C7;color:#92400E}.tag.need.wait:before{display:block;background:#D97706}
 .tag.need.fail{background:#FDECEC;color:#B42318}.tag.need.fail:before{display:block;background:#E5484D}   /* not "Needs approval" */
 .banner.ok{background:var(--lime-bg);color:var(--lime-ink);margin-bottom:20px}.banner.ok span,.acctpage .banner span{flex:1;font-weight:400}.banner.ok b,.acctpage .banner b{display:block;font-weight:600}

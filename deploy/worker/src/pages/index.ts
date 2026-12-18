@@ -15,6 +15,7 @@
 //   POST /<client>/move                 slot, swap | at
 //   POST /<client>/new | new/upload     a prompt | the file  src/pages/newvideo.ts
 //   GET  /<client>/settings             src/pages/settings.ts
+//   GET|POST /<client>/settings/brand   the closing card; GET .../logo its logo   src/pages/brand.ts
 //   POST /<client>/muse-key             a new key for Muse, shown once on the Settings page (src/muse.ts)
 //   POST /<client>/flag | schedule | sync
 //   GET  /<client>/insights             src/pages/insights.ts
@@ -37,6 +38,8 @@ import { upload as audienceUpload } from "./audience.ts";
 import { metas, renderInsights } from "./insights.ts";
 import { prepareWeek, renderOverview } from "./overview.ts";
 import { draftTask, renderTask, submitTask, suggestTask } from "./needs.ts";
+import { brandLogo, renderBrand, saveBrand } from "./brand.ts";
+import { LOGO_MAX } from "../card.ts";
 import { errorPage, path, type ClientInfo, type Page } from "./shell.ts";
 import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./video.ts";
 // slice b
@@ -163,6 +166,20 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       }
       if (req.method === "GET") return renderTask(page, slot, await posts(page.c, null), await metas(page.c));
       if (req.method === "POST") return submitTask(page, slot, await formOf(req), await posts(page.c, null), await metas(page.c));
+      throw new HttpError(405, "method", "not here");
+    });
+  }
+  if (kind === "settings" && slot === "brand" && (parts.length === 3 || (parts.length === 4 && action === "logo" && req.method === "GET"))) {
+    return catching(`${path(client)}/settings/brand`, async () => {
+      const page = await pageFor();
+      if (action === "logo") return brandLogo(page);
+      if (req.method === "GET") return renderBrand(page, url.searchParams);
+      if (req.method === "POST") {   // the size is known before the body is read: formData() buffers it all
+        const len = Number(req.headers.get("Content-Length"));
+        if (!Number.isInteger(len) || len <= 0) throw new HttpError(411, "length", "the form needs a Content-Length: a browser sends one");
+        if (len > LOGO_MAX + 64 * 1024) throw new HttpError(413, "size", "the logo is larger than 2 MB");
+        return saveBrand(page, await formOf(req));
+      }
       throw new HttpError(405, "method", "not here");
     });
   }

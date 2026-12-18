@@ -7,6 +7,8 @@
 
 import { blocker as blockerOf, blockers, blockersOf, type Blocker, type BlockerVideo } from "../blockers.ts";
 import { files, type PostRow } from "../db.ts";
+import { CARD_TASKS, cardOf } from "../card.ts";
+import { cardForm } from "./brand.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
@@ -130,6 +132,7 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
   const rows = new Map(all.map((r) => [r.slot_id, r]));
   const live = ["open", "submitted", "validating", "escalated"].includes(b.status);
   const form = live && b.type === "missing_spoken_lines";
+  const card = live && CARD_TASKS.has(b.type);   // answered by the account's card: its form, right here
   const kept = form ? await drafts(p.c, b.id) : new Map<string, string>();
   const open = b.videos.filter((v) => v.resolved_at == null).length;
   const vids = (await Promise.all(b.videos.map(async (v) => {
@@ -143,7 +146,9 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
   }))).join("");
   const status = live ? "" : `<div class=note>${b.status === "resolved" ? "Done: nothing more is needed here." : b.status === "expired" ? "No longer needed: the videos it held were cancelled." : "Closed."}</div>`;
   const list = vids ? `<h2>${plural(b.videos.length, "video", "videos")}</h2><ul class=nvlist>${vids}</ul>` : "";
-  const inner = form && open
+  const inner = card
+    ? `<h2>Your closing card</h2>${cardForm(p, cardOf(p.client.grants), {}, { action: `${path(p.client.id)}/settings/brand`, back: "needs", submit: "Save the card" })}${list}`
+    : form && open
     ? `<form method=post action='${path(p.client.id)}/needs/${b.id}' class=nform>${list}<div class=nsubmit><button class='btn pri'>${open > 1 ? "Submit all" : "Submit"}</button></div></form><script>${LINES_JS}</script>`
     : list;
   const body = `<a class=back href='${path(p.client.id)}#needs'>${icon("back", 16)}Overview</a><div class=needpage>`

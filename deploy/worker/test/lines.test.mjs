@@ -54,6 +54,8 @@ const jobs = async () => (await env.DB.prepare("SELECT count(*) AS n FROM jobs")
 
 before(async () => {
   ({ mf, env } = await start());
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id IN ('rosa', 'acme')")   // a whole card: its own task is not what these tests are about
+    .bind(JSON.stringify({ brand: "Rosa", cta: "Link in bio", destination: { kind: "link_in_bio" } })).run();
   env = { ...env, GEMINI_API_KEY: "test-gemini-key" };
   for (const [i, slot] of SLOTS.entries()) {
     await OPS.create_post(ctx(), { slot_id: slot, fields: { scheduled_at: `2032-02-1${i}T06:30:00+00:00` } });

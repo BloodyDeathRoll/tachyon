@@ -12,6 +12,7 @@ generation, so the prompts keep reading files. The folder itself stays: the asse
 from __future__ import annotations
 
 import copy
+import hashlib
 import os
 import re
 import time
@@ -126,9 +127,40 @@ def pull(name: str) -> list[str]:
             continue   # never a path, never anything but the markdown
         put(f["name"], f["text"])
         written.append(f["name"])
-    put("grants.yaml", yaml.safe_dump(_row_grants(db.client_row()), sort_keys=False))
+    grants = _row_grants(db.client_row())
+    put("grants.yaml", yaml.safe_dump(grants, sort_keys=False))
     written.append("grants.yaml")
+    logo = _pull_logo(name, grants.get("closing_card"))
+    if logo:
+        written.append(logo)
     return written
+
+
+def _pull_logo(name: str, card) -> str | None:
+    """The closing card's logo, uploaded online (spine/brand.py), into the client's own folder when
+    this PC's copy is missing or another file. The name written, or None."""
+    if not isinstance(card, dict) or not card.get("logo_key") or not isinstance(card.get("logo"), str):
+        return None
+    mine = f"clients/{name}/assets/"
+    rel = card["logo"]
+    if not rel.startswith(mine) or "/" in rel[len(mine):] or not re.fullmatch(r"logo\.(png|jpg|webp)", rel[len(mine):]):
+        return None   # only the client's own assets folder, only the names the Worker writes
+    to = CLIENTS / name / "assets" / rel[len(mine):]
+    if to.exists() and hashlib.sha256(to.read_bytes()).hexdigest() == card.get("logo_sha"):
+        return None
+    try:
+        data = R.call("GET", f"/api/brand/{name}/logo", parse=False)
+    except R.RemoteError as e:
+        if e.status == 404:   # not there online (yet): no logo on this PC, the pull goes on
+            return None
+        raise
+    if hashlib.sha256(data).hexdigest() != card.get("logo_sha"):
+        return None   # not the file the card names (replaced meanwhile): the next pull takes the new one
+    to.parent.mkdir(parents=True, exist_ok=True)
+    tmp = to.with_suffix(to.suffix + ".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(to)
+    return f"assets/{to.name}"
 
 
 def set_flag(name: str, dotted: str, value: bool) -> dict:

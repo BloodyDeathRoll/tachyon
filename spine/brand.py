@@ -12,6 +12,10 @@ brand, a link or a logo that is not the client's.
       logo: <the logo file, a path in the repo or under clients/<client>/, optional>
       name_with_logo: <false: the logo is the name, the card shows no name beside it; default true>
       caption_ctas: [<the CTA endings its captions vary between>, optional]
+      logo_key, logo_sha: <set online when the logo is uploaded: the PC copies it to the path in `logo`>
+
+A video may override the card's words (its meta.json `closing_card`: brand, cta, destination,
+handle); the logo, colours and font stay the account's.
 """
 
 from __future__ import annotations
@@ -38,9 +42,16 @@ class MissingCard(RuntimeError):
         super().__init__(f"{what} for {client}: its videos are not made until the account defines it")
 
 
-def closing_card(client: str) -> dict | None:
+OVERRIDE = ("brand", "cta", "destination", "handle")
+
+
+def closing_card(client: str, meta: dict | None = None) -> dict | None:
+    """The account's card; with a video's `meta`, that video's own words over it."""
     card = C.load_grants(client).get("closing_card")
-    return card if isinstance(card, dict) else None
+    if not isinstance(card, dict):
+        return None
+    own = (meta or {}).get("closing_card")
+    return {**card, **{k: own[k] for k in OVERRIDE if k in own}} if isinstance(own, dict) else card
 
 
 def _text(v) -> str:
@@ -99,10 +110,10 @@ def bio_link(card: dict, slot: str) -> str | None:
     return f"{to}{'&' if '?' in to else '?'}{UTM}{slot}" if to else None
 
 
-def meta(client: str, slot: str) -> dict:
-    """meta.json's CTA and links for a video of the client, from its card. No card: none of them,
-    never another account's."""
-    card = closing_card(client)
+def meta(client: str, slot: str, video: dict | None = None) -> dict:
+    """meta.json's CTA and links for a video of the client, from its card (`video`: its meta, for
+    its own override). No card: none of them, never another account's."""
+    card = closing_card(client, video)
     if missing(card):
         return {"cta": None, "landing": None, "bio_link_while_live": None}
     return {"cta": f"link in bio ({shown(card)} on the end card)", "landing": url(card), "bio_link_while_live": bio_link(card, slot)}
@@ -113,7 +124,8 @@ def logo(client: str, card: dict) -> Path | None:
     rel = _text(card.get("logo"))
     if not rel:
         return None
-    p = (ROOT / rel).resolve()
+    mine = f"clients/{client}/"
+    p = (C.CLIENTS / client / rel[len(mine):] if rel.startswith(mine) else ROOT / rel).resolve()   # an uploaded logo: the account's own folder
     own = C.CLIENTS / client
     if not p.is_file() or not (p.is_relative_to(PUBLIC) or p.is_relative_to(own.resolve())):
         return None   # a path into another client's folder is no logo of this one

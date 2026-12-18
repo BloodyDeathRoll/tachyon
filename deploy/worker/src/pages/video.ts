@@ -20,6 +20,8 @@ import { nextFree, previewSlots, slots, slotForApproval, takenSlots } from "./sc
 import {
   ago, CAPTION_LOCKED, display, ENGINES, esc, icon, jobLine, jobResult, LIVE, mediaLatest, MOVABLE, NO_DELETE, num, overdue, page, parse, parseJson, path,
   publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page, FAIL_TAGS, NO_FILE, WAITING } from "./shell.ts";
+import { cardFor, cardOf, lacks, parseCard } from "../card.ts";
+import { cardForm } from "./brand.ts";
 import { waitingSlots } from "../blockers.ts";
 import { videoNeeds } from "./needs.ts";
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
@@ -71,6 +73,21 @@ async function setMeta(s: Slot, patch: Json): Promise<void> {
 
 async function enqueue(s: Slot, kind: string, payload: Json | null): Promise<void> {
   await insertJob(s.p.env.DB, kind, s.p.client.id, s.slot, payload && JSON.stringify(payload), s.p.user.id, s.p.now);
+}
+
+/** The closing card this video ends on: the account's, or this video's own words, marked as an override. */
+function closingCard(s: Slot): string {
+  const base = cardOf(s.p.client.grants);
+  const own = s.meta.closing_card && typeof s.meta.closing_card === "object" ? (s.meta.closing_card as Json) : null;
+  const card = cardFor(s.p.client.grants, s.meta);
+  const act = `${path(s.p.client.id, s.slot)}/card`;
+  const locked = CAPTION_LOCKED.has(s.row.state) || Boolean(s.row.published_at);
+  const line = card && !lacks(card).length ? `<p dir=auto style='margin:8px 0 0'><b>${esc(String(card.brand))}</b> · ${esc(String(card.cta))}</p>` : `<p class=muted style='margin:8px 0 0'>The account has no closing card yet.</p>`;
+  const tag = own ? " <span class='tag need wait'>Override</span>" : "";
+  const edit = locked || !base ? "" : `<details class=capedit style='margin-top:12px'><summary class='btn sec'>${icon("edit", 16)}${own ? "Change this video's card" : "Override for this video"}</summary>`
+    + cardForm(s.p, card, {}, { action: act, words: true, submit: "Save for this video" })
+    + (own ? `<form method=post action='${act}'><input type=hidden name=reset value=1><button class='btn plain'>Use the account's card again</button></form>` : "") + "</details>";
+  return `<section class=card><h2>Closing card${tag}</h2>${line}${own ? "" : "<p class=hint>The account's card.</p>"}${edit}</section>`;
 }
 
 /** The text goes out with the container: editable until it is publishing or live. */
@@ -402,6 +419,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const right: string[] = [await whenCard(s, label, cls)];
   right.push(captionCard(s));
+  right.push(closingCard(s));
   if (HAND_FROM.has(row.state) && row.state !== "MANUAL_HANDOFF" && row.state !== "FAILED") {   // those two have their own card with Link
     right.push(`<section class=card><h2>Posted it by hand?</h2><div class=crow><p>Want to use a song only the Instagram app has? Post manually in the app, then link the post here so it gets tracked.</p><a class='btn sec' href='${path(p.client.id, slot)}/byhand'>${icon("link", 16)}Link</a></div></section>`);
   }
@@ -651,6 +669,18 @@ export async function act(p: Page, slot: string, action: string, form: FormData,
         next = { custom: true, comments: Boolean(g.comments), dm: Boolean(g.dm) };
       }
       await setMeta(s, { replies: next });
+      return redirect(back);
+    }
+    case "card": {   // this video's own words on the closing card, or the account's again
+      if (CAPTION_LOCKED.has(row.state) || row.published_at) throw new HttpError(409, "locked", "the video is out or going out");
+      if (form.get("reset") === "1") {
+        const { closing_card: _, ...rest } = s.meta;
+        await setFiles(s, { "meta.json": JSON.stringify(rest, null, 2) + "\n" });
+        return redirect(back);
+      }
+      const { card, errors } = parseCard(form, null, true);
+      if (Object.keys(errors).length) throw new HttpError(400, "card", Object.values(errors).join(" "));
+      await setMeta(s, { closing_card: card });
       return redirect(back);
     }
     case "ailabel":

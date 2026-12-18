@@ -198,3 +198,46 @@ def test_the_app_account_keeps_its_screens_films_spots_and_voice(clients):
         assert line in text, line
     for line in ("Study engines/remotion/src/Showreel.tsx", "captures"):
         assert line not in everything("coach")   # still nothing of it for another account
+
+
+def test_a_video_s_own_words_override_the_card_and_the_logo_stays_the_account_s(clients):
+    over = {"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://surf.example/workshop"}, "logo": "../coach/x.svg"}}
+    card = B.closing_card("surf", over)
+    assert (card["brand"], card["cta"], B.url(card)) == ("Surf Co", "Join the workshop", "https://surf.example/workshop")
+    assert card["logo"] == B.closing_card("surf")["logo"]   # a video never brings its own logo
+    assert B.meta("surf", "w01-01", over)["landing"] == "https://surf.example/workshop"
+    assert B.closing_card("bare", over) is None   # no account card: an override is no card
+
+
+def test_an_uploaded_logo_is_read_from_the_account_s_own_folder(clients):
+    (clients / "coach" / "assets").mkdir()
+    (clients / "coach" / "assets" / "logo.png").write_bytes(b"\x89PNG")
+    card = {**COACH, "logo": "clients/coach/assets/logo.png", "logo_key": "coach/brand/logo.png"}
+    assert B.logo("coach", card) == (clients / "coach" / "assets" / "logo.png").resolve()
+    assert B.logo("surf", card) is None   # the same path named by another account is not its logo
+
+
+def test_a_pc_copies_the_uploaded_logo_only_when_it_changed(clients, monkeypatch):
+    import hashlib
+    png = b"\x89PNG\r\n\x1a\nlogo"
+    card = {**COACH, "logo": "clients/coach/assets/logo.png", "logo_key": "coach/brand/logo.png", "logo_sha": hashlib.sha256(png).hexdigest()}
+    calls = []
+    monkeypatch.setattr(C.R, "call", lambda m, path, **k: calls.append(path) or png)
+    assert C._pull_logo("coach", card) == "assets/logo.png"
+    assert (clients / "coach" / "assets" / "logo.png").read_bytes() == png and calls == ["/api/brand/coach/logo"]
+    assert C._pull_logo("coach", card) is None and len(calls) == 1   # the same file: not fetched again
+    for bad in ("clients/surf/assets/logo.png", "clients/coach/assets/../x.png", "clients/coach/assets/evil.sh", "/etc/passwd"):
+        assert C._pull_logo("coach", {**card, "logo": bad}) is None, bad
+    assert len(calls) == 1
+
+
+def test_a_pc_takes_only_the_logo_the_card_names_and_goes_on_without_one(clients, monkeypatch):
+    import hashlib
+    card = {**COACH, "logo": "clients/coach/assets/logo.png", "logo_key": "coach/brand/logo-1.png", "logo_sha": hashlib.sha256(b"right").hexdigest()}
+    monkeypatch.setattr(C.R, "call", lambda *a, **k: b"wrong")
+    assert C._pull_logo("coach", card) is None and not (clients / "coach" / "assets" / "logo.png").exists()
+
+    def gone(*a, **k):
+        raise C.R.RemoteError(404, "logo", "no logo")
+    monkeypatch.setattr(C.R, "call", gone)
+    assert C._pull_logo("coach", card) is None   # not uploaded yet: the pull goes on
