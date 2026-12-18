@@ -6,6 +6,7 @@
 //
 //   GET  /<client>                      the overview          src/pages/overview.ts
 //   POST /<client>/week                 Prepare next week (a `plan` job)
+//   GET  /<client>/needs/<id>           one task of "Needs you" src/pages/needs.ts
 //   GET  /<client>/v/<slot>             one video             src/pages/video.ts
 //   GET  /<client>/v/<slot>/byhand|qa
 //   POST /<client>/v/<slot>/<action>    decide | replies | ailabel | byhand | formats | remove | delete
@@ -23,7 +24,7 @@
 //   GET /account, POST /account/disconnect  the signed-in user     src/pages/account.ts
 //   GET /account/pcs, GET /pc/link          the user's PCs, a new setup file src/pages/pc.ts
 
-import { clientRow, type Ctx } from "../db.ts";
+import { clientRow, posts, type Ctx } from "../db.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
 import { pcDown } from "../jobs.ts";
@@ -32,8 +33,9 @@ import { disconnect, renderAccount } from "./account.ts";
 import { pcList, renderLink } from "./pc.ts";
 import { noClient, renderAdmin } from "./admin.ts";
 import { upload as audienceUpload } from "./audience.ts";
-import { renderInsights } from "./insights.ts";
+import { metas, renderInsights } from "./insights.ts";
 import { prepareWeek, renderOverview } from "./overview.ts";
+import { renderTask } from "./needs.ts";
 import { errorPage, path, type ClientInfo, type Page } from "./shell.ts";
 import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./video.ts";
 // slice b
@@ -146,6 +148,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       return req.method === "GET" ? renderSetup(page, url.searchParams) : setupPost(page, req);
     });
   }
+  if (parts.length === 3 && kind === "needs" && req.method === "GET") return catching(path(client), () => pageFor().then(async (page) => renderTask(page, slot!, await posts(page.c, null), await metas(page.c))));
   if (parts.length === 2 && kind === "insights" && req.method === "GET") return catching(path(client), () => pageFor().then(renderInsights));
   if (parts.length === 3 && kind === "audience" && slot === "upload" && req.method === "POST") return catching(path(client), () => pageFor().then((page) => audienceUpload(page, req)));
   // slice b: the calendar, a new video and settings (calendar.ts, newvideo.ts, settings.ts); a refusal goes back to its page
