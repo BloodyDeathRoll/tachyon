@@ -11,7 +11,7 @@ import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-await build({ absWorkingDir: root, entryPoints: ["src/index.ts"], bundle: true, format: "esm", logLevel: "warning", outfile: ".test/index.mjs" });
+await build({ absWorkingDir: root, entryPoints: ["src/index.ts"], bundle: true, format: "esm", external: ["cloudflare:workers"], logLevel: "warning", outfile: ".test/index.mjs" });
 
 const { mf } = await start({ port: Number(process.argv[2] ?? 8787) });
 const url = (await mf.ready).toString().replace(/\/$/, "");

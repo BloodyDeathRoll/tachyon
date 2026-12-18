@@ -136,7 +136,8 @@ CREATE TABLE IF NOT EXISTS journal (
   target  TEXT,
   intent  TEXT,                     -- json, written before the act
   outcome TEXT,                     -- json, written after
-  by      INTEGER                   -- users.id, null for the cron and the migration
+  by      INTEGER,                  -- users.id, null for the cron and the migration
+  via     TEXT                      -- 'claude': done through the MCP endpoint (src/mcp.ts), null: the web, a PC or the cron
 );
 CREATE INDEX IF NOT EXISTS journal_target ON journal(client, target);
 CREATE TABLE IF NOT EXISTS post_files (        -- posts/<slot>/caption.txt, first_comment.txt, meta.json
@@ -288,4 +289,10 @@ CREATE TABLE IF NOT EXISTS muse_jobs (         -- an opportunity of a brief, and
   skip           TEXT,                          -- why it was left out (expired, classified ignore)
   created_at     INTEGER NOT NULL,
   PRIMARY KEY (client, brief_id, opportunity_id)
+);
+
+CREATE TABLE IF NOT EXISTS oauth_kv (     -- the MCP endpoint's OAuth clients, grants and tokens (src/oauthstore.ts), hashed by the library
+  key     TEXT PRIMARY KEY,
+  value   TEXT NOT NULL,
+  expires INTEGER                         -- unix ms, null: until deleted
 );

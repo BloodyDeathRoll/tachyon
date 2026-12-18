@@ -20,9 +20,12 @@ META_APP_ID = "1497581085764373"
 # Where Instagram fetches a video (no trailing slash): `<MEDIA_PUBLIC_URL>/<r2_key>`. The Worker's
 # own /ig route streams it from the private bucket while it waits to publish (src/index.ts).
 MEDIA_PUBLIC_URL = "https://tachyon.os2.workers.dev/ig"
+# The MCP endpoint's resource is `<PUBLIC_ORIGIN>/mcp`, the URL to add in Claude as a custom connector (src/oauth.ts).
+PUBLIC_ORIGIN = "https://tachyon.os2.workers.dev"
 # Secrets, NOT here: `npx wrangler secret put SESSION_SECRET`, `... GOOGLE_CLIENT_SECRET`,
 # `... META_APP_SECRET`, `... TOKEN_SECRET` (seals the Page tokens), `... VERCEL_TOKEN` (the bio link),
-# `... GEMINI_API_KEY` and `... PIXABAY_KEY` (handed to a member's PC, src/pc.ts).
+# `... GEMINI_API_KEY` and `... PIXABAY_KEY` (handed to a member's PC, src/pc.ts), `... PREVIEW_SECRET`
+# (signs the MCP's one-hour preview links, src/mcp.ts).
 
 [triggers]
 # The one Cron Trigger, every minute: publish steps, then the daily sweep (src/cron.ts).

@@ -56,6 +56,7 @@ export async function sweep(env: { DB: D1Database; MEDIA: R2Bucket }, now: numbe
   const gone = page.objects.filter((o) => !referenced.has(o.key) && !/^[^/]+\/(avatar\.png$|music\/|intake\/)/.test(o.key) && o.key !== BUNDLE_KEY && o.uploaded.getTime() < now - GRACE_MS).map((o) => o.key);
   if (gone.length) await env.MEDIA.delete(gone);
   await env.DB.prepare("DELETE FROM pending_connects WHERE expires < ?").bind(now).run();
+  await env.DB.prepare("DELETE FROM oauth_kv WHERE expires < ?").bind(now).run(); // the MCP's OAuth codes and tokens past their time (src/oauthstore.ts)
   return { deleted: gone, kept: page.objects.length - gone.length };
 }
 

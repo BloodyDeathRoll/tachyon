@@ -38,8 +38,8 @@ const TYPES = ["Website", "Document", "Reviews", "Competitor", "Other"];
 const MAX_SOURCES = 20;
 const MAX_FILE = 25 * 1024 * 1024;
 const RESEARCH = /\.(md|markdown|txt|pdf)$/i; // what the PC's claude reads as a research file
-const LONG = "industry.md";
-const SHORT = "industry-short.md";
+export const LONG = "industry.md";
+export const SHORT = "industry-short.md";
 const CHECK = "<svg width=14 height=14 viewBox='0 0 16 16' fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d='M3.5 8.5l3 3 6-7'/></svg>";
 
 interface Source {
@@ -51,7 +51,7 @@ interface Source {
   size?: number;
   research?: boolean; // the finished research file of an import: the study is read from it, not from the web
 }
-interface Intake {
+export interface Intake {
   industry: string;
   summary: string;
   notes: string;
@@ -59,7 +59,7 @@ interface Intake {
   answers: Record<string, string>;
 }
 
-async function intakeOf(p: Page): Promise<Intake> {
+export async function intakeOf(p: Page): Promise<Intake> {
   const r = await p.env.DB.prepare("SELECT industry, summary, notes, sources, answers FROM client_intake WHERE client = ?").bind(p.client.id).first<Record<string, string>>();
   const list = (text: string | undefined): Source[] => {
     try {
@@ -84,7 +84,7 @@ async function learnJob(p: Page): Promise<JobRow | null> {
   return p.env.DB.prepare("SELECT * FROM jobs WHERE client = ? AND kind = 'learn' ORDER BY id DESC LIMIT 1").bind(p.client.id).first<JobRow>();
 }
 
-async function fileText(p: Page, name: string): Promise<{ text: string; updated_at: number } | null> {
+export async function fileText(p: Page, name: string): Promise<{ text: string; updated_at: number } | null> {
   return p.env.DB.prepare("SELECT text, updated_at FROM client_files WHERE client = ? AND name = ?").bind(p.client.id, name).first<{ text: string; updated_at: number }>();
 }
 

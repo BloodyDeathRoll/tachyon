@@ -38,6 +38,9 @@
 //                                                     opportunity; the client's key, no session
 //   GET  /pc/setup.cmd, /pc/boot.ps1, POST /pc/link/redeem, GET /api/pc/state | bundle,
 //   PUT  /api/admin/pc/bundle                      -> src/pc.ts: a member's Windows PC, connected with one file
+//   POST /mcp                                      -> src/mcp.ts: Claude as the signed-in user (OAuth: src/oauth.ts)
+//   /oauth/authorize | token | register, /.well-known/oauth-*   the OAuth 2.1 server for /mcp (src/oauth.ts)
+//   GET  /p/<client>/<slot>/video|story|cover?exp&sig  -> an MCP preview link, no sign-in, one hour
 //
 // Authenticated routes take `Authorization: Bearer <session>` (the PCs) or the `s`
 // cookie (the browser). session.ts and google.ts are Rosa's (deploy/user-api), session.ts with a PC token's `k` added;
@@ -59,6 +62,10 @@ import { bootScript, bundle as pcBundle, putBundle, redeem, setupFile, state as 
 import { esc } from "./pages/shell.ts";
 import { FORMAT_HEADROOM, roomFor } from "./quota.ts";
 import { mint, SESSION_TTL_MS, verify, type Session } from "./session.ts";
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { handleMcp, previewFile } from "./mcp.ts";
+import { AUTHORIZE_PATH, authorize, provider } from "./oauth.ts";
+import { d1Kv } from "./oauthstore.ts";
 
 export { HttpError };
 export type { UserRow };
@@ -76,6 +83,10 @@ export interface Env {
   VERCEL_TOKEN?: string; // secret: the bio link
   GEMINI_API_KEY?: string; // secret: handed to a member's PC for the voice-over (src/pc.ts)
   PIXABAY_KEY?: string; // secret: handed to a member's PC for the footage (src/pc.ts)
+  OAUTH_KV?: KVNamespace; // the OAuth library's store: set per request over D1 (src/oauthstore.ts)
+  OAUTH_PROVIDER?: OAuthHelpers; // set by the provider for /oauth/authorize
+  PREVIEW_SECRET?: string; // secret: signs the MCP's preview links (src/mcp.ts)
+  PUBLIC_ORIGIN?: string; // https://tachyon.os2.workers.dev: the MCP resource's exact URL is built on it
 }
 
 const COOKIE = "s";
@@ -698,6 +709,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   // a PC being connected (src/pc.ts): its first script, and the one-time code for its own token
   if (path === "/pc/boot.ps1" && req.method === "GET") return bootScript();
   if (path === "/pc/link/redeem" && req.method === "POST") return redeem(env, await readJson(req), now);
+  // a preview link the MCP handed out (src/mcp.ts): its signature is the permission, for an hour
+  if (path.startsWith("/p/") && (req.method === "GET" || req.method === "HEAD")) {
+    const res = await previewFile(req, env, path.split("/").slice(2), now, serve);
+    return req.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
+  }
 
   const p = path.split("/").slice(1);
   // the client's Muse agent is no user: its key says which client this is (src/muse.ts)
@@ -715,6 +731,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   }
 
   if (path === "/me" && req.method === "GET") return me(env, user);
+  // Claude asking to connect (src/oauth.ts): the consent page for the signed-in user
+  if (path === AUTHORIZE_PATH && (req.method === "GET" || req.method === "POST")) return authorize(req, env, user);
   if (path === "/app" && req.method === "GET") return homePage(env, user, now);
   // the pages' player: the API's GET with the cookie allowed (the path is not under /api/)
   if (p[0] === "m" && p.length === 4 && req.method === "GET") return media(req, env, user, id(p[1], "client"), id(p[2], "slot"), p[3] ?? "");
@@ -777,7 +795,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   return (await pages(req, env, ctx, user, url, now)) ?? json(404, { error: "not found" });
 }
 
-export default {
+/** Every request but the OAuth protocol's own and /mcp: the site and its API. */
+const app = {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
       return await route(req, env, ctx);
@@ -786,6 +805,24 @@ export default {
       console.error("tachyon", e);
       return json(500, { error: "internal" });
     }
+  },
+};
+
+/** POST /mcp with a valid token (src/oauth.ts checked it and the user's session epoch). */
+async function mcp(req: Request, env: Env, ctx: ExecutionContext, user: UserRow): Promise<Response> {
+  try {
+    return await handleMcp(req, env, ctx, user, Date.now());
+  } catch (e) {
+    console.error("mcp", e);
+    return json(500, { jsonrpc: "2.0", id: null, error: { code: -32603, message: "internal error" } });
+  }
+}
+
+export default {
+  // the OAuth provider in front (src/oauth.ts): discovery, registration, tokens, the /mcp guard; the rest is `app`
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const origin = env.PUBLIC_ORIGIN || new URL(req.url).origin;
+    return (await provider(origin, app as never, mcp as never)).fetch(req, { ...env, OAUTH_KV: d1Kv(env.DB) } as never, ctx);
   },
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
     console.log("cron", JSON.stringify(await tick(env, event.scheduledTime)));

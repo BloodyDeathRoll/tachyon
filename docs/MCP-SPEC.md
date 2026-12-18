@@ -1,6 +1,6 @@
 # Tachyon MCP endpoint: spec
 
-Status: draft, spec only, no implementation.
+Status: built (`deploy/worker/src/mcp.ts`, `src/oauth.ts`). Connector URL: `https://tachyon.os2.workers.dev/mcp`.
 
 Goal: Claude in the Claude app can do everything the Tachyon web app lets a member do, through a
 remote MCP server on the same Worker.
@@ -19,7 +19,11 @@ it reuses.
 
 - Remote MCP server, Streamable HTTP, at `POST|GET /mcp` on the `tachyon` Worker
   (`https://tachyon.os2.workers.dev/mcp`).
-- Stateless handler: a fresh `McpServer` per request. Cloudflare's remote-MCP guide says it needs
+- Both protocol eras on one endpoint: 2026-07-28 (current: no handshake, `server/discover`, the
+  version on every request in `MCP-Protocol-Version` and `params._meta`, `Mcp-Method`/`Mcp-Name`
+  checked against the body) and 2025-11-25, 2025-06-18, 2025-03-26 (`initialize`). Claude's
+  connector docs say some Claude connections still use `initialize`.
+- Stateless handler: no MCP SDK, one JSON response per POST. Cloudflare's remote-MCP guide says it needs
   no Durable Object or session. State stays in D1 and R2 as today. This keeps it on the Workers
   Free plan.
 - Users add it in claude.ai as a custom connector.
@@ -359,18 +363,17 @@ download), and avatar and music file uploads from a PC.
 - **G5. Page handlers return redirects.** Each `decide()`/`act()` branch needs a data-returning
   core so the page and the tool share it. This is the main implementation cost.
 
-## 8. Open questions
+## 8. Decisions (were open questions)
 
-- **Q1.** Which OAuth client registration does claude.ai use today for custom connectors: CIMD,
-  DCR, or both? Its callback URL? (The support page I tried returned 404; not verified.)
-- **Q2.** The OAuth library stores grants in KV (`OAUTH_KV`, 1,000 writes a day on Free). Is that
-  enough, or should grants live in D1?
-- **Q3.** Consent screen: one grant for all the user's projects, or a choice of projects at
-  authorize?
-- **Q4.** Decided: Claude may publish (see the decision at the top).
-- **Q5.** File inputs (`upload_video`, `import_research`, `upload_followers_export`): an MCP tool
-  takes JSON, not a file stream. Options: a public URL Tachyon fetches, or a one-time signed
-  upload URL that `upload_video` returns and Claude's environment PUTs to.
-- **Q6.** Decided: `rotate_muse_key` returns the new key, as the page shows it.
-- **Q7.** Decided: admin tools are included, for users who are admins.
-- **Q8.** Preview link lifetime: 1 h, as asked? Count each fetch against the R2 read budget?
+- **Q1.** claude.ai registers by DCR or CIMD; this server offers DCR (`/oauth/register`). Claude's
+  redirect is `https://claude.ai/api/mcp/auth_callback`; PKCE S256 is required (Claude's connector
+  authentication docs).
+- **Q2.** Grants live in KV (`OAUTH_KV`), as the library needs: one write per sign-in and per hourly
+  refresh, inside the Free plan's 1,000 writes a day.
+- **Q3.** One grant covers every project the user is a member of; each call still checks membership.
+- **Q4.** Claude may publish (see the decision at the top).
+- **Q5.** Files come by an https link Tachyon downloads (`file_url`, 100 MB at most).
+- **Q6.** `rotate_muse_key` returns the new key; the journal does not keep it.
+- **Q7.** Admin tools are included, for users who are admins (`admin_list` added).
+- **Q8.** Preview links last 1 h, signed with `PREVIEW_SECRET` over client, slot, kind, R2 key and
+  expiry; each fetch is a normal R2 read.
