@@ -14,6 +14,7 @@
 //   GET  /<client>/calendar             week | ?view=month   src/pages/calendar.ts
 //   POST /<client>/move                 slot, swap | at
 //   POST /<client>/new | new/upload     a prompt | the file  src/pages/newvideo.ts
+//   POST /<client>/thread, GET /<client>/files/<id>   a task's or video's conversation   src/pages/thread.ts
 //   GET  /<client>/settings             src/pages/settings.ts
 //   GET|POST /<client>/settings/brand   the closing card; GET .../logo its logo   src/pages/brand.ts
 //   POST /<client>/muse-key             a new key for Muse, shown once on the Settings page (src/muse.ts)
@@ -40,6 +41,8 @@ import { prepareWeek, renderOverview } from "./overview.ts";
 import { draftTask, renderTask, submitTask, suggestTask } from "./needs.ts";
 import { brandLogo, renderBrand, saveBrand } from "./brand.ts";
 import { LOGO_MAX } from "../card.ts";
+import { FILE_MAX } from "../threads.ts";
+import { postThread, threadFile } from "./thread.ts";
 import { errorPage, path, type ClientInfo, type Page } from "./shell.ts";
 import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./video.ts";
 // slice b
@@ -167,6 +170,16 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       if (req.method === "GET") return renderTask(page, slot, await posts(page.c, null), await metas(page.c), undefined, url.search.slice(1));
       if (req.method === "POST") return submitTask(page, slot, await formOf(req), await posts(page.c, null), await metas(page.c));
       throw new HttpError(405, "method", "not here");
+    });
+  }
+  if ((kind === "thread" && parts.length === 2 && req.method === "POST") || (kind === "files" && parts.length === 3 && req.method === "GET")) {
+    return catching(path(client), async () => {
+      const page = await pageFor();
+      if (kind === "files") return threadFile(page, slot!);
+      const len = Number(req.headers.get("Content-Length"));   // the size is known before the body is read: formData() buffers it all
+      if (!Number.isInteger(len) || len <= 0) throw new HttpError(411, "length", "the message needs a Content-Length: a browser sends one");
+      if (len > FILE_MAX + 64 * 1024) throw new HttpError(413, "size", "the file is larger than 10 MB");
+      return postThread(page, await formOf(req));
     });
   }
   if (kind === "settings" && slot === "brand" && (parts.length === 3 || (parts.length === 4 && action === "logo" && req.method === "GET"))) {

@@ -9,6 +9,7 @@ import { blocker, settle, type Blocker, type BlockerVideo } from "./blockers.ts"
 import { files, type Ctx } from "./db.ts";
 import type { Fetcher } from "./graph.ts";
 import { HttpError } from "./http.ts";
+import { system } from "./threads.ts";
 
 export type Lang = "he" | "en";
 export interface Rules {
@@ -145,8 +146,12 @@ export async function submit(c: Ctx, id: number, given: Record<string, string>):
         .bind(c.client, slot, JSON.stringify(meta, null, 2) + "\n", c.by, c.now, id, c.client, slot, c.now, value),
       DB.prepare("DELETE FROM blocker_drafts WHERE blocker_id = ? AND client = ? AND slot_id = ?").bind(id, c.client, slot),
     ]);
-    if (res[0]!.meta.changes === 1) out.taken.push(slot);
+    if (res[0]!.meta.changes === 1) {
+      out.taken.push(slot);
+      await system(c, `video:${slot}`, "Your lines are in.");
+    }
   }
+  if (out.taken.length) await system(c, `task:${id}`, `Lines received for ${out.taken.length === 1 ? "1 video" : `${out.taken.length} videos`}.`);
   out.blocker = out.taken.length ? await settle(c, id, "member") : b;
   return out;
 }

@@ -347,6 +347,19 @@ CREATE TABLE IF NOT EXISTS blocker_events (    -- the audit trail of a blocker: 
   detail     TEXT                              -- json
 );
 CREATE INDEX IF NOT EXISTS blocker_events_of ON blocker_events(blocker_id, id);
+CREATE TABLE IF NOT EXISTS messages (          -- a conversation on a task or a video (src/threads.ts)
+  id        INTEGER PRIMARY KEY,
+  client    TEXT NOT NULL,
+  target    TEXT NOT NULL,                       -- task:<blocker id> | video:<slot>
+  author    TEXT NOT NULL,                       -- member | operator | system
+  by        INTEGER,                             -- users.id, null for Tachyon
+  body      TEXT NOT NULL,
+  file_key  TEXT,                                -- R2, under <client>/threads/
+  file_name TEXT,
+  file_type TEXT,
+  at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_of ON messages(client, target, id);
 CREATE TABLE IF NOT EXISTS submissions (       -- a member's submission, once: a double click, refresh or retry is the same one (src/requeue.ts)
   client TEXT NOT NULL,
   key    TEXT NOT NULL,                          -- made by the page that sent it

@@ -7,6 +7,7 @@
 import { blockers, move, type Blocker } from "./blockers.ts";
 import type { Ctx } from "./db.ts";
 import { HttpError } from "./http.ts";
+import { system } from "./threads.ts";
 
 export type Json = Record<string, unknown>;
 export const KINDS = ["link_in_bio", "website_url", "whatsapp", "other"] as const;
@@ -149,6 +150,7 @@ async function resolveAll(c: Ctx, b: Blocker, card: Json): Promise<Blocker> {
     c.env.DB.prepare("UPDATE blocker_videos SET value = ?, resolved_at = ? WHERE blocker_id = ? AND client = ? AND resolved_at IS NULL").bind(value, c.now, b.id, c.client),
     c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, 'member', 'supplied', NULL, 'account', ?)").bind(b.id, c.client, c.now, c.by, value),
   ]);
+  await system(c, `task:${b.id}`, "Closing card saved. Every video uses it from now on.");
   return move(c, b.id, "resolved", "member", { why: "the account's closing card is whole" });
 }
 

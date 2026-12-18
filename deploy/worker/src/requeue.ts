@@ -8,6 +8,7 @@
 import { blockersOf, LIVE_SQL } from "./blockers.ts";
 import type { Ctx } from "./db.ts";
 import { insertJob } from "./jobs.ts";
+import { system } from "./threads.ts";
 
 const KEY = /^[\w-]{8,64}$/;
 const MISSED_MS = 24 * 60 * 60 * 1000;   // how far back a retry makes what a stopped submission left
@@ -82,6 +83,7 @@ export async function requeue(c: Ctx, slots: string[]): Promise<Requeued> {
     if (!row || !NOT_MADE.has(row.state)) continue;   // made, gone or out: nothing to make
     await insertJob(c.env.DB, "produce", c.client, slot, JSON.stringify({ argv: ["spine.manual", "produce", c.client, slot], from_brief: true }), c.by, c.now);
     out.making.push(slot);
+    await system(c, `video:${slot}`, "Being made now. It comes to Needs approval when it is ready.");
   }
   return out;
 }

@@ -10,6 +10,7 @@ import { files, type PostRow } from "../db.ts";
 import { CARD_TASKS, cardOf } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { answer, gotQuery, missed } from "../requeue.ts";
+import { threadCard } from "./thread.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
@@ -153,7 +154,8 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
     ? `<form method=post action='${path(p.client.id)}/needs/${b.id}' class=nform>${keyField()}${list}<div class=nsubmit><button class='btn pri'>${open > 1 ? "Submit all" : "Submit"}</button></div></form><script>${LINES_JS}</script>`
     : list;
   const body = `<a class=back href='${path(p.client.id)}#needs'>${icon("back", 16)}Overview</a><div class=needpage>`
-    + gotNote(new URLSearchParams(got)) + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}${inner}</section></div>`;
+    + gotNote(new URLSearchParams(got)) + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}${inner}</section>`
+    + await threadCard(p, `task:${b.id}`, `${path(p.client.id)}/needs/${b.id}`, "A question about this? Write it here: the Tachyon team reads it.") + "</div>";
   const res = shell(p, "overview", body, b.title);
   return sent ? new Response(res.body, { status: 422, headers: res.headers }) : res;
 }
