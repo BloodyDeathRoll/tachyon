@@ -266,3 +266,18 @@ test("two different briefs sent at once: one is the day's, the other a 429; a de
   assert.match(prompt, /\{"e":1\}/);
   assert.doesNotMatch(prompt, /\[object Object\]/);
 });
+
+test("nothing could be queued: a 503, and the day is not used up", async () => {
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const posts = await count("SELECT count(*) AS n FROM posts");
+  await env.DB.prepare("CREATE TRIGGER muse_down BEFORE INSERT ON muse_jobs BEGIN SELECT RAISE(ABORT, 'down'); END").run();
+  const r = await send(brief("2027-01-02"));
+  await env.DB.prepare("DROP TRIGGER muse_down").run();
+  assert.equal(r.status, 503);
+  assert.equal(r.body.error, "unavailable");
+  assert.equal(await count("SELECT count(*) AS n FROM muse_briefs WHERE brief_id = 'brief_2027-01-02'"), 0);
+  assert.equal(await count("SELECT count(*) AS n FROM posts"), posts);
+  const next = await send(brief("2027-01-03")); // a corrected brief under a new id, the same day
+  assert.equal(next.status, 202);
+  assert.deepEqual(next.body.jobs.map((j) => j.status), ["queued", "queued", "queued"]);
+});

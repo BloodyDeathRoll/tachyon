@@ -208,6 +208,11 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
       jobs.push({ opportunity_id: it.id, job_id: null, rank: it.rank, status: "failed", error: "not queued: send the brief again" });
     }
   }
+  if (jobs.every((j) => j.status === "failed")) {
+    // nothing was queued: the day is not used up, so the brief (or a corrected one) can come again
+    await env.DB.prepare("DELETE FROM muse_briefs WHERE client = ?1 AND brief_id = ?2 AND NOT EXISTS (SELECT 1 FROM muse_jobs WHERE client = ?1 AND brief_id = ?2)").bind(client, brief.id).run().catch(() => {});
+    throw new HttpError(503, "unavailable", "nothing could be queued: send the brief again");
+  }
   return json(202, { brief_id: brief.id, status: "accepted", jobs });
 }
 
