@@ -6,9 +6,11 @@
 // dir=auto, so a right-to-left line reads right to left in a left-to-right page.
 
 import { blocker as blockerOf, blockers, type Blocker } from "../blockers.ts";
-import type { PostRow } from "../db.ts";
+import { files, type PostRow } from "../db.ts";
+import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome } from "../lines.ts";
+import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
-import { esc, icon, path, shell, slotNo, titleOf, when, type Json, type Page } from "./shell.ts";
+import { esc, icon, path, redirect, shell, slotNo, titleOf, when, type Json, type Page } from "./shell.ts";
 
 /** The button on a task's card: what the member does. */
 const ACTION: Record<string, string> = {
@@ -63,15 +65,17 @@ export async function needsSection(p: Page, all: PostRow[], meta: Map<string, Js
   return `<section class='card needs' id=needs><h2>${icon("alert", 20)}Needs you</h2><p class=nhead>${esc(headline(videos.size, tasks.length))}</p><ul class=ntasks>${cards}</ul>${history}</section>`;
 }
 
-/** GET /<client>/needs/<id>: one task, what it asks for and the videos it holds. Another
-    client's task, or none: 404. */
-export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<string, Json>): Promise<Response> {
-  if (!/^\d{1,12}$/.test(id)) throw new HttpError(404, "blocker", "no such task");
-  const b = await blockerOf(p.c, Number(id));
-  if (b.assignee !== "member") throw new HttpError(404, "blocker", "no such task");
+/** GET /<client>/needs/<id>: one task, what it asks for and the videos it holds; a spoken-lines
+    task is answered here, a box per video. Another client's task, one of ours, or none: 404.
+    `sent`: a submission that was not all taken, shown again with what to change. */
+export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<string, Json>, sent?: Outcome): Promise<Response> {
+  const b = sent?.blocker ?? (await memberTask(p, id));
   const rows = new Map(all.map((r) => [r.slot_id, r]));
   const live = ["open", "submitted", "validating", "escalated"].includes(b.status);
-  const vids = b.videos.map((v) => {
+  const form = live && b.type === "missing_spoken_lines";
+  const kept = form ? await drafts(p.c, b.id) : new Map<string, string>();
+  const open = b.videos.filter((v) => v.resolved_at == null).length;
+  const vids = (await Promise.all(b.videos.map(async (v) => {
     const row = rows.get(v.slot_id);
     const m = meta.get(v.slot_id) ?? {};
     const need = v.need as { hook?: unknown; must_say?: unknown; words?: unknown };
@@ -81,14 +85,93 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
       Array.isArray(need.words) && need.words.length === 2 ? `<p><small>Length</small><span>${esc(need.words[0])}–${esc(need.words[1])} words</span></p>` : "",
       Array.isArray(need.must_say) && need.must_say.length ? `<p><small>Must include</small><span dir=auto>${need.must_say.map((w) => `<mark>${esc(w)}</mark>`).join(" ")}</span></p>` : "",
     ].join("");
-    const state = v.resolved_at != null ? `<span class=muted>Done</span>` : "";
-    return `<li class=nvideo><div class=row><a href='${path(p.client.id, v.slot_id)}'><b dir=auto>${esc(row ? titleOf(row, m) : v.slot_id)}</b></a>${state}</div>`
-      + `<p class=hint>${row?.scheduled_at ? when(row.scheduled_at) : "No time yet"}</p>${facts ? `<div class=nfacts>${facts}</div>` : ""}</li>`;
-  }).join("");
+    const done = v.resolved_at != null;
+    const given = done && typeof (v.value as { text?: unknown } | null)?.text === "string" ? `<p class=ngiven dir=auto>${esc((v.value as { text: string }).text)}</p>` : "";
+    const head = `<li class=nvideo id='v-${esc(v.slot_id)}'><div class=row><a href='${path(p.client.id, v.slot_id)}'><b dir=auto>${esc(row ? titleOf(row, m) : v.slot_id)}</b></a>${done ? `<span class=ndone>${icon("check", 15)}Done</span>` : ""}</div>`
+      + `<p class=hint>${row?.scheduled_at ? when(row.scheduled_at) : "No time yet"}</p>${facts ? `<div class=nfacts>${facts}</div>` : ""}`;
+    if (!form || done) return `${head}${given}</li>`;
+    const r = rulesOf(v);
+    const caption = (await files(p.c, v.slot_id))["caption.txt"]?.trim();
+    const bad = sent?.problems[v.slot_id] ?? [];
+    const text = sent?.texts[v.slot_id] ?? kept.get(v.slot_id) ?? "";
+    const he = r.lang === "he" ? " dir=rtl lang=he" : " dir=auto";   // the member's language: Hebrew is set right to left outright
+    const ticks = r.must.map((w) => `<li data-w='${esc(w)}'>${icon("check", 13)}<span dir=auto>${esc(w)}</span></li>`).join("");
+    return `${head}`
+      + (caption ? `<details class=ncap><summary>Caption</summary><p dir=auto>${esc(caption)}</p></details>` : "")
+      + `<div class=nbox data-slot='${esc(v.slot_id)}' data-min='${r.min ?? ""}' data-max='${r.max ?? ""}'>`
+      + `<p class=nreq${he}>${esc(asked(r))}</p>`
+      + `<textarea name='l:${esc(v.slot_id)}'${he} rows=4 maxlength=${MAX_CHARS} aria-label='Your lines'${bad.length ? " aria-invalid=true" : ""}>${esc(text)}</textarea>`
+      + `<div class=nmeter><span class=wc></span><span class=dur></span>${ticks ? `<ul class=nticks>${ticks}</ul>` : ""}</div>`
+      + (bad.length ? `<ul class=nerr role=alert${he}>${bad.map((x) => `<li>${esc(x.message)}</li>`).join("")}</ul>`
+        + `<p class=hint>Write it again, or ask for a version that already fits. Nothing is used until you submit it.</p>` : "")
+      + `<div class=nact>${open > 1 ? `<button class='btn sec' name=only value='${esc(v.slot_id)}'>Submit this one</button>` : ""}`
+      + `<button type=button class='btn sec' data-suggest>${icon("redo", 15)}Suggest a version</button></div>`
+      + `<div class=nsug hidden><p class=nsugh>Suggested by Tachyon</p><p class=nsugt${he}></p><button type=button class='btn sec' data-use>Use this</button></div>`
+      + "</div></li>";
+  }))).join("");
   const status = live ? "" : `<div class=note>${b.status === "resolved" ? "Done: nothing more is needed here." : b.status === "expired" ? "No longer needed: the videos it held were cancelled." : "Closed."}</div>`;
+  const list = vids ? `<h2>${plural(b.videos.length, "video", "videos")}</h2><ul class=nvlist>${vids}</ul>` : "";
+  const inner = form && open
+    ? `<form method=post action='${path(p.client.id)}/needs/${b.id}' class=nform>${list}<div class=nsubmit><button class='btn pri'>${open > 1 ? "Submit all" : "Submit"}</button></div></form><script>${LINES_JS}</script>`
+    : list;
   const body = `<a class=back href='${path(p.client.id)}#needs'>${icon("back", 16)}Overview</a><div class=needpage>`
-    + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}`
-    + (vids ? `<h2>${plural(b.videos.length, "video", "videos")}</h2><ul class=nvlist>${vids}</ul>` : "")
-    + "</section></div>";
-  return shell(p, "overview", body, b.title);
+    + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}${inner}</section></div>`;
+  const res = shell(p, "overview", body, b.title);
+  return sent ? new Response(res.body, { status: 422, headers: res.headers }) : res;
 }
+
+/** The member's task by the id in the address: another client's, one of ours, or none is a 404. */
+async function memberTask(p: Page, id: string): Promise<Blocker> {
+  if (!/^\d{1,12}$/.test(id)) throw new HttpError(404, "blocker", "no such task");
+  const b = await blockerOf(p.c, Number(id));
+  if (b.assignee !== "member") throw new HttpError(404, "blocker", "no such task");
+  return b;
+}
+
+/** POST /<client>/needs/<id>: the lines of every open video (Submit all) or of one (`only`).
+    All taken: back to the Overview with a note; else the page again with what to change. */
+export async function submitTask(p: Page, id: string, form: FormData, all: PostRow[], meta: Map<string, Json>): Promise<Response> {
+  const b = await memberTask(p, id);
+  const only = form.get("only");
+  const given: Record<string, string> = {};
+  for (const v of b.videos) {
+    if (v.resolved_at != null || (typeof only === "string" && only && only !== v.slot_id)) continue;
+    const t = form.get(`l:${v.slot_id}`);
+    if (typeof t === "string") given[v.slot_id] = t;
+  }
+  const out = await submit(p.c, b.id, given);
+  if (Object.keys(out.problems).length) return renderTask(p, id, all, meta, out);
+  const left = out.blocker.videos.some((v) => v.resolved_at == null);
+  return redirect(left ? `${path(p.client.id)}/needs/${b.id}` : `${path(p.client.id)}#needs`, "lines");
+}
+
+/** POST /<client>/needs/<id>/draft {slot_id, text}: what the member has typed, kept. */
+export async function draftTask(p: Page, id: string, body: Record<string, unknown>): Promise<Response> {
+  const b = await memberTask(p, id);
+  await saveDraft(p.c, b.id, body.slot_id, body.text);
+  return new Response(null, { status: 204 });
+}
+
+/** POST /<client>/needs/<id>/suggest {slot_id, text}: a version of the lines that fits, or none. */
+export async function suggestTask(p: Page, id: string, body: Record<string, unknown>, key: string | undefined, fetcher: Fetcher = fetch): Promise<Response> {
+  const b = await memberTask(p, id);
+  if (!key) throw new HttpError(503, "suggest", "suggestions are not set up on this server");
+  const text = await suggest(p.c, b.id, body.slot_id, body.text, gemini(key, fetcher));
+  return Response.json({ text });
+}
+
+// the boxes in the browser: the word count, the duration, the required words ticking off, the
+// draft kept as they type, a suggestion fetched and put in the box only when they choose it
+const LINES_JS = `(()=>{const RATE=${WORDS_PER_SEC},f=document.querySelector('.nform');if(!f)return;const url=f.action;
+const n=t=>t.trim().split(/\\s+/).filter(w=>/[\\p{L}\\p{N}]/u.test(w)).length;
+for(const box of f.querySelectorAll('.nbox')){const ta=box.querySelector('textarea'),wc=box.querySelector('.wc'),du=box.querySelector('.dur'),min=+box.dataset.min||0,max=+box.dataset.max||0,slot=box.dataset.slot;let tm;
+ const draw=()=>{const k=n(ta.value);wc.textContent=k+(max?' / '+min+'–'+max:'')+' words';wc.className='wc'+(max&&(k<min||k>max)?' off':k?' ok':'');du.textContent='≈ '+Math.round(k/RATE)+' s';
+  const low=ta.value.toLowerCase();for(const li of box.querySelectorAll('.nticks li'))li.classList.toggle('on',low.includes(li.dataset.w.toLowerCase()));};
+ const keep=()=>{clearTimeout(tm);tm=setTimeout(()=>fetch(url+'/draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})}).catch(()=>{}),700);};
+ ta.addEventListener('input',()=>{draw();keep();});draw();
+ const sug=box.querySelector('.nsug'),btn=box.querySelector('[data-suggest]');
+ btn.addEventListener('click',async()=>{btn.disabled=true;sug.hidden=false;sug.querySelector('.nsugt').textContent='Writing a version…';sug.querySelector('[data-use]').hidden=true;
+  try{const r=await fetch(url+'/suggest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})});const j=r.ok?await r.json():{};
+   sug.querySelector('.nsugt').textContent=j.text||'No version fitted this time. Try again, or write it yourself.';sug.querySelector('[data-use]').hidden=!j.text;}
+  catch(_){sug.querySelector('.nsugt').textContent='Could not reach the writer. Try again.';}btn.disabled=false;});
+ sug.querySelector('[data-use]').addEventListener('click',()=>{ta.value=sug.querySelector('.nsugt').textContent;sug.hidden=true;ta.dispatchEvent(new Event('input'));ta.focus();});}})();`;

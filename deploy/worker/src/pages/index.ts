@@ -6,7 +6,8 @@
 //
 //   GET  /<client>                      the overview          src/pages/overview.ts
 //   POST /<client>/week                 Prepare next week (a `plan` job)
-//   GET  /<client>/needs/<id>           one task of "Needs you" src/pages/needs.ts
+//   GET|POST /<client>/needs/<id>       one task of "Needs you"; POST: its lines   src/pages/needs.ts
+//   POST /<client>/needs/<id>/draft | suggest   the lines as typed, kept | a version that fits
 //   GET  /<client>/v/<slot>             one video             src/pages/video.ts
 //   GET  /<client>/v/<slot>/byhand|qa
 //   POST /<client>/v/<slot>/<action>    decide | replies | ailabel | byhand | formats | remove | delete
@@ -35,7 +36,7 @@ import { noClient, renderAdmin } from "./admin.ts";
 import { upload as audienceUpload } from "./audience.ts";
 import { metas, renderInsights } from "./insights.ts";
 import { prepareWeek, renderOverview } from "./overview.ts";
-import { renderTask } from "./needs.ts";
+import { draftTask, renderTask, submitTask, suggestTask } from "./needs.ts";
 import { errorPage, path, type ClientInfo, type Page } from "./shell.ts";
 import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./video.ts";
 // slice b
@@ -148,7 +149,23 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       return req.method === "GET" ? renderSetup(page, url.searchParams) : setupPost(page, req);
     });
   }
-  if (parts.length === 3 && kind === "needs" && req.method === "GET") return catching(path(client), () => pageFor().then(async (page) => renderTask(page, slot!, await posts(page.c, null), await metas(page.c))));
+  if (kind === "needs" && slot !== undefined && (parts.length === 3 || (parts.length === 4 && (action === "draft" || action === "suggest") && req.method === "POST"))) {
+    return catching(`${path(client)}/needs/${slot}`, async () => {
+      const page = await pageFor();
+      if (action === "draft" || action === "suggest") {   // the page's own fetches: JSON in, a refusal as JSON out
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        try {
+          return action === "draft" ? await draftTask(page, slot, body) : await suggestTask(page, slot, body, (env as { GEMINI_API_KEY?: string }).GEMINI_API_KEY, fetcher);
+        } catch (e) {
+          if (e instanceof HttpError) return Response.json({ error: e.message, detail: e.detail }, { status: e.status });
+          throw e;
+        }
+      }
+      if (req.method === "GET") return renderTask(page, slot, await posts(page.c, null), await metas(page.c));
+      if (req.method === "POST") return submitTask(page, slot, await formOf(req), await posts(page.c, null), await metas(page.c));
+      throw new HttpError(405, "method", "not here");
+    });
+  }
   if (parts.length === 2 && kind === "insights" && req.method === "GET") return catching(path(client), () => pageFor().then(renderInsights));
   if (parts.length === 3 && kind === "audience" && slot === "upload" && req.method === "POST") return catching(path(client), () => pageFor().then((page) => audienceUpload(page, req)));
   // slice b: the calendar, a new video and settings (calendar.ts, newvideo.ts, settings.ts); a refusal goes back to its page
