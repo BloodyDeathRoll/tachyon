@@ -109,8 +109,9 @@ const LOGO_FIELDS = ["logo", "logo_key", "logo_sha", "logo_type"];
     answers. Only the card's key is written: the rest of the grants stay as they are now. A new logo
     goes under a key of its own, the old one is deleted only once the card names the new one.
     Neither a new file nor `removed`: the logo stays the one the card names when it is written, not
-    the one the form was opened with, since a save from another tab may have changed it meanwhile. */
-export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false): Promise<number[]> {
+    the one the form was opened with, since a save from another tab may have changed it meanwhile.
+    The videos those tasks held, now freed of them (src/requeue.ts makes the ones nothing else holds). */
+export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false): Promise<string[]> {
   if (logo) {
     const sha = await sha256(logo.bytes);
     const key = `${c.client}/brand/logo-${sha.slice(0, 16)}.${logo.ext}`;
@@ -130,12 +131,13 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json
   const old = text(cardIn(was).logo_key);
   const saved = cardIn(is);
   if (old && old !== text(saved.logo_key) && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);   // replaced or removed
-  const done: number[] = [];
+  const done: string[] = [];
   if (lacks(saved).length) return done;
   for (const b of (await blockers(c)).filter((x) => x.assignee === "member" && CARD_TASKS.has(x.type))) {
     // a missing logo is answered by an upload, or by a card that names no logo any more
     if (b.type === "missing_brand_asset" && !logo && saved.logo) continue;
-    done.push((await resolveAll(c, b, saved)).id);
+    done.push(...b.videos.filter((v) => v.resolved_at == null).map((v) => v.slot_id));
+    await resolveAll(c, b, saved);
   }
   return done;
 }

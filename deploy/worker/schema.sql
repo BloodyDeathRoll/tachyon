@@ -347,6 +347,13 @@ CREATE TABLE IF NOT EXISTS blocker_events (    -- the audit trail of a blocker: 
   detail     TEXT                              -- json
 );
 CREATE INDEX IF NOT EXISTS blocker_events_of ON blocker_events(blocker_id, id);
+CREATE TABLE IF NOT EXISTS submissions (       -- a member's submission, once: a double click, refresh or retry is the same one (src/requeue.ts)
+  client TEXT NOT NULL,
+  key    TEXT NOT NULL,                          -- made by the page that sent it
+  at     INTEGER NOT NULL,
+  by     INTEGER,
+  PRIMARY KEY (client, key)
+);
 CREATE TABLE IF NOT EXISTS blocker_drafts (    -- what a member has typed for one video of a task, kept as they type (src/lines.ts)
   blocker_id INTEGER NOT NULL REFERENCES blockers(id) ON DELETE CASCADE,
   client     TEXT NOT NULL,

@@ -50,7 +50,7 @@ test("each video's page shows both tasks; its lines are anchored to its own segm
     assert.equal(r.status, 200);
     assert.match(r.text, /<h2>[\s\S]{0,400}Waiting on you<\/h2>/);
     assert.match(r.text, new RegExp(`href='/rosa/needs/${card}'>Define closing card</a>`));
-    assert.match(r.text, new RegExp(`<form method=post action='/rosa/needs/${lines}' class=nform><input type=hidden name=only value='${slot}'>`));
+    assert.match(r.text, new RegExp(`<form method=post action='/rosa/needs/${lines}' class=nform><input type=hidden name=key value='[\\w-]+'><input type=hidden name=only value='${slot}'>`));
     assert.match(r.text, new RegExp(`<span>${2 + i}–${12 + i} s</span>`));
     assert.match(r.text, new RegExp(`<span dir=auto>שורה ${i + 1}</span>`));
     assert.match(r.text, /<p class=nreq dir=rtl lang=he>20 עד 28 מילים/);
@@ -63,7 +63,7 @@ test("each video's page shows both tasks; its lines are anchored to its own segm
 
 test("lines in from one video's page: back on that page; the other two still wait; the counts move", async () => {
   const r = await call("POST", `/rosa/needs/${lines}`, { only: SLOTS[0], back: "video", [`l:${SLOTS[0]}`]: `${words(20)} שלום` });
-  assert.deepEqual([r.status, r.headers.get("Location")], [303, `/rosa/v/${SLOTS[0]}`]);
+  assert.deepEqual([r.status, r.headers.get("Location")], [303, `/rosa/v/${SLOTS[0]}?got=1&making=0&waits=1&for=Define+your+closing+card`]);   // the card still holds it: told so
   const page = (await call("GET", `/rosa/v/${SLOTS[0]}`)).text;
   assert.doesNotMatch(page, /class=nform/);   // its lines are in
   assert.match(page, /Define closing card/);   // the card still holds it

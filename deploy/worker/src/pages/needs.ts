@@ -9,6 +9,7 @@ import { blocker as blockerOf, blockers, blockersOf, type Blocker, type BlockerV
 import { files, type PostRow } from "../db.ts";
 import { CARD_TASKS, cardOf } from "../card.ts";
 import { cardForm } from "./brand.ts";
+import { firstTime, gotQuery, requeue } from "../requeue.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
@@ -114,7 +115,7 @@ export async function videoNeeds(p: Page, slot: string): Promise<string> {
     if (b.type === "missing_spoken_lines") {
       if (!kept.has(b.id)) kept.set(b.id, await drafts(p.c, b.id));
       return `<li class=ntask><h3 dir=auto>${esc(b.title)}</h3>${facts(v)}<form method=post action='${base}/needs/${b.id}' class=nform>`
-        + `<input type=hidden name=only value='${esc(slot)}'><input type=hidden name=back value=video>${await lineBox(p, v, [], kept.get(b.id)!.get(slot) ?? "", false)}`
+        + `${keyField()}<input type=hidden name=only value='${esc(slot)}'><input type=hidden name=back value=video>${await lineBox(p, v, [], kept.get(b.id)!.get(slot) ?? "", false)}`
         + `<div class=nsubmit><button class='btn pri'>Submit</button></div></form></li>`;
     }
     return `<li class=ntask><div class=row><h3 dir=auto>${esc(b.title)}</h3><a class='btn pri' href='${base}/needs/${b.id}'>${esc(ACTION[b.type] ?? "Open")}</a></div>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}</li>`;
@@ -127,7 +128,7 @@ export async function videoNeeds(p: Page, slot: string): Promise<string> {
 /** GET /<client>/needs/<id>: one task, what it asks for and the videos it holds; a spoken-lines
     task is answered here, a box per video. Another client's task, one of ours, or none: 404.
     `sent`: a submission that was not all taken, shown again with what to change. */
-export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<string, Json>, sent?: Outcome): Promise<Response> {
+export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<string, Json>, sent?: Outcome, got = ""): Promise<Response> {
   const b = sent?.blocker ?? (await memberTask(p, id));
   const rows = new Map(all.map((r) => [r.slot_id, r]));
   const live = ["open", "submitted", "validating", "escalated"].includes(b.status);
@@ -149,12 +150,29 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
   const inner = card
     ? `<h2>Your closing card</h2>${cardForm(p, cardOf(p.client.grants), {}, { action: `${path(p.client.id)}/settings/brand`, back: "needs", submit: "Save the card" })}${list}`
     : form && open
-    ? `<form method=post action='${path(p.client.id)}/needs/${b.id}' class=nform>${list}<div class=nsubmit><button class='btn pri'>${open > 1 ? "Submit all" : "Submit"}</button></div></form><script>${LINES_JS}</script>`
+    ? `<form method=post action='${path(p.client.id)}/needs/${b.id}' class=nform>${keyField()}${list}<div class=nsubmit><button class='btn pri'>${open > 1 ? "Submit all" : "Submit"}</button></div></form><script>${LINES_JS}</script>`
     : list;
   const body = `<a class=back href='${path(p.client.id)}#needs'>${icon("back", 16)}Overview</a><div class=needpage>`
-    + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}${inner}</section></div>`;
+    + gotNote(new URLSearchParams(got)) + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}${inner}</section></div>`;
   const res = shell(p, "overview", body, b.title);
   return sent ? new Response(res.body, { status: 422, headers: res.headers }) : res;
+}
+
+/** The submission's key: a page sends each submission once (src/requeue.ts firstTime). */
+export function keyField(): string {
+  return `<input type=hidden name=key value='${crypto.randomUUID()}'>`;
+}
+
+/** What the last submission did, from the address it landed on: taken, being made, still waiting. */
+export function gotNote(q: URLSearchParams): string {
+  const got = Number(q.get("got"));
+  if (!Number.isInteger(got) || got <= 0) return "";
+  const making = Number(q.get("making")) || 0;
+  const waits = Number(q.get("waits")) || 0;
+  const what = (q.get("for") ?? "").split(" | ").filter(Boolean).slice(0, 3);
+  const parts = [making ? `${plural(making, "video is", "videos are")} being made now: each comes to Needs approval when it is ready.` : "",
+    waits ? `${plural(waits, "video still waits", "videos still wait")}${what.length ? ` for: ${what.map((w) => esc(w)).join(", ")}` : ""}.` : ""].filter(Boolean).join(" ");
+  return `<div class='banner ok' role=status><span><b>Got it</b>${plural(got, "video", "videos")} answered. ${parts}</span></div>`;
 }
 
 /** The member's task by the id in the address: another client's, one of ours, or none is a 404. */
@@ -169,6 +187,7 @@ async function memberTask(p: Page, id: string): Promise<Blocker> {
     All taken: back to the Overview with a note; else the page again with what to change. */
 export async function submitTask(p: Page, id: string, form: FormData, all: PostRow[], meta: Map<string, Json>): Promise<Response> {
   const b = await memberTask(p, id);
+  if (!["open", "escalated"].includes(b.status)) return redirect(`${path(p.client.id)}/needs/${b.id}`);   // a retry after it was done: its page says so
   const only = form.get("only");
   const given: Record<string, string> = {};
   for (const v of b.videos) {
@@ -176,11 +195,15 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
     const t = form.get(`l:${v.slot_id}`);
     if (typeof t === "string") given[v.slot_id] = t;
   }
+  const fromVideo = form.get("back") === "video" && typeof only === "string";
+  if (!(await firstTime(p.c, form.get("key")))) return redirect(fromVideo ? path(p.client.id, only as string) : `${path(p.client.id)}/needs/${b.id}`);   // the same submission again: it was taken
   const out = await submit(p.c, b.id, given);
-  if (Object.keys(out.problems).length) return renderTask(p, id, all, meta, out);
-  if (form.get("back") === "video" && typeof only === "string" && out.taken.includes(only)) return redirect(path(p.client.id, only), "lines");   // from the video page: back to it
+  const made = await requeue(p.c, out.taken);   // a video nothing holds any more is made now
+  if (Object.keys(out.problems).length) return renderTask(p, id, all, meta, out, gotQuery(out.taken.length, made));
+  const q = out.taken.length ? `?${gotQuery(out.taken.length, made)}` : "";
+  if (fromVideo && out.taken.includes(only as string)) return redirect(`${path(p.client.id, only as string)}${q}`);   // from the video page: back to it
   const left = out.blocker.videos.some((v) => v.resolved_at == null);
-  return redirect(left ? `${path(p.client.id)}/needs/${b.id}` : `${path(p.client.id)}#needs`, "lines");
+  return redirect(left ? `${path(p.client.id)}/needs/${b.id}${q}` : `${path(p.client.id)}${q}#needs`);
 }
 
 /** POST /<client>/needs/<id>/draft {slot_id, text}: what the member has typed, kept. */

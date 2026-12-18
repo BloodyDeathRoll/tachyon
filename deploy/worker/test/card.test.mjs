@@ -62,7 +62,7 @@ test("no card: the task is on the Overview before any video, and its page is the
   await raise(ctx(), { type: "missing_closing_card", scope: "account", title: "Define your closing card", videos: SLOTS });   // the plan found it too: the same task
   assert.equal((await blockers(ctx())).filter((b) => b.type === "missing_closing_card").length, 1);
   const page = (await get(`/rosa/needs/${task.id}`)).text;
-  assert.match(page, /<form method=post action='\/rosa\/settings\/brand' enctype=multipart\/form-data class=cardf><input type=hidden name=back value='needs'>/);
+  assert.match(page, /<form method=post action='\/rosa\/settings\/brand' enctype=multipart\/form-data class=cardf><input type=hidden name=key value='[\w-]+'><input type=hidden name=back value='needs'>/);
   assert.match(page, /aria-label='Preview of your closing card'/);
   assert.match((await get("/rosa/settings")).text, /Brand &amp; closing card[\s\S]*Not set: your videos wait for it\.[\s\S]*Set it up/);
 });
@@ -86,7 +86,7 @@ test("what does not fit is said next to its field; nothing is saved", async () =
 
 test("the card defined once: saved with its logo, the task and every video it held resolve, nothing left to fix", async () => {
   const r = await post("/rosa/settings/brand", { ...CARD, back: "needs" }, { bytes: PNG });
-  assert.deepEqual([r.status, r.headers.get("Location")], [303, "/rosa#needs"]);
+  assert.deepEqual([r.status, r.headers.get("Location")], [303, "/rosa?got=3&making=3&waits=0#needs"]);   // the three it held are made now
   const card = (await grants()).closing_card;
   const KEY = card.logo_key;
   assert.match(KEY, /^rosa\/brand\/logo-[0-9a-f]{16}\.png$/);   // a key of its own: a new logo never overwrites the one a card still names
