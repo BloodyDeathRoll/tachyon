@@ -1016,15 +1016,17 @@ async function callTool(t: T, name: string, args: Args): Promise<Json> {
   const target = typeof args.id === "string" && ID.test(args.id) ? args.id : null;
   const write = !tl.annotations.readOnlyHint;
   const c = (client: string): Ctx => ({ env: t.env, client, by: t.user.id, now: t.now, via: "claude" });
+  // the call's own row is under its project; an admin's call has none: under "" (no project's activity shows it)
+  const logAs = project ?? (write ? "" : null);
   let jid: number | null = null;
   try {
-    if (write && project) {
-      await member(t.env, t.user, project);
+    if (write && logAs !== null) {
+      if (project) await member(t.env, t.user, project);
       const logged = Object.fromEntries(Object.entries(args).filter(([k]) => k !== "project" && k !== "id").map(([k, v]) => [k, typeof v === "string" && v.length > 300 ? `${v.slice(0, 300)}…` : v]));
-      jid = await journal(c(project), `mcp.${name}`, target, logged);
+      jid = await journal(c(logAs), `mcp.${name}`, target, logged);
     }
     const out = await tl.run(t, args);
-    if (jid !== null && project) await journalOutcome(c(project), jid, { ok: true });
+    if (jid !== null && logAs !== null) await journalOutcome(c(logAs), jid, { ok: true });
     // the Muse key is shown once: not kept in the journal's outcome either
     return { content: [{ type: "text", text: JSON.stringify(out, null, 1) }], structuredContent: out as Json, isError: false };
   } catch (e) {
@@ -1033,7 +1035,7 @@ async function callTool(t: T, name: string, args: Args): Promise<Json> {
     if (e instanceof ToolError) [code, detail] = [e.code, e.message];
     else if (e instanceof HttpError) [code, detail] = [String(e.status), e.detail ?? e.message];
     else console.error("mcp", name, e);
-    if (jid !== null && project) await journalOutcome(c(project), jid, { error: code, detail }).catch(() => {});
+    if (jid !== null && logAs !== null) await journalOutcome(c(logAs), jid, { error: code, detail }).catch(() => {});
     return { content: [{ type: "text", text: `Not done (${code}): ${detail}` }], structuredContent: { error: code, detail }, isError: true };
   }
 }
@@ -1146,7 +1148,11 @@ export async function handleMcp(req: Request, env: McpEnv, ctx: ExecutionContext
   };
   if (Array.isArray(body)) {
     if (era === "modern") return send(rpcError(null, -32600, "one request per POST", undefined, 400));
-    const outs = (await Promise.all(body.map((m) => serve(m as Rpc)))).filter((x): x is Out => x !== null);
+    const outs: Out[] = [];
+    for (const m of body) {
+      const o = await serve(m as Rpc); // in order, one at a time: two writes in a batch never race
+      if (o) outs.push(o);
+    }
     return outs.length ? new Response(JSON.stringify(outs.map((o) => o.body)), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }) : new Response(null, { status: 202 });
   }
   const out = await serve(body as Rpc);

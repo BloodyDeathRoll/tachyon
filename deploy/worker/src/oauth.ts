@@ -39,7 +39,7 @@ export async function provider(
 ): Promise<OAuthProvider<OAuthEnv>> {
   let p = providers.get(origin);
   if (!p) {
-    const { OAuthProvider } = await lib();
+    const { OAuthProvider, OAuthError } = await lib();
     p = new OAuthProvider<OAuthEnv>({
       apiRoute: MCP_PATH,
       apiHandler: {
@@ -69,6 +69,13 @@ export async function provider(
       accessTokenTTL: 3600,
       refreshTokenTTL: 90 * 24 * 3600,
       refreshTokenIdleTTL: 30 * 24 * 3600,
+      // a refresh after Sign out (the epoch moved on) is refused, and the grant with it: Claude asks to connect again
+      async tokenExchangeCallback({ grantType, props, env }) {
+        if (grantType !== "refresh_token") return;
+        const p = props as Props;
+        const row = await env.DB.prepare("SELECT session_epoch FROM users WHERE id = ?").bind(p?.uid ?? -1).first<{ session_epoch: number }>();
+        if (!row || row.session_epoch !== p.ep) throw new OAuthError("invalid_grant", { description: "signed out of Tachyon: connect again" });
+      },
     });
     providers.set(origin, p);
   }
@@ -101,12 +108,13 @@ export async function authorize(req: Request, env: OAuthEnv, user: UserRow): Pro
         const denied = await oauth.denyConsent(req, handle);
         return new Response(null, { status: 302, headers: denied.headers });
       }
-      const approved = await oauth.approveConsent(req, handle, { scope: [SCOPE, ...(form.get("offline") ? ["offline_access"] : [])] });
+      const scope = [SCOPE, ...(form.get("offline") ? ["offline_access"] : [])];
+      const approved = await oauth.approveConsent(req, handle, { scope });
       const { redirectTo } = await oauth.completeAuthorization({
         request: approved.request,
         userId: String(user.id),
         metadata: { email: user.email },
-        scope: approved.request.scope.filter((s) => s === SCOPE || s === "offline_access").concat(approved.request.scope.includes(SCOPE) ? [] : [SCOPE]),
+        scope,
         props: { uid: user.id, ep: user.session_epoch } satisfies Props,
       });
       approved.headers.set("Location", redirectTo);

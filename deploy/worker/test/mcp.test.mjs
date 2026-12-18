@@ -58,10 +58,11 @@ async function connect(user = 1, { deny = false } = {}) {
     body: new URLSearchParams({ grant_type: "authorization_code", code: back.searchParams.get("code"), redirect_uri: CB, client_id, code_verifier: verifier, resource: `${O}/mcp` }).toString(),
   });
   assert.equal(tok.status, 200, await tok.clone().text());
-  return tok.json();
+  return { ...(await tok.json()), client_id };
 }
 
 let token;
+let grant; // the whole token response: its refresh token and client
 let n = 0;
 /** One JSON-RPC call; `modern` sends the 2026-07-28 headers and _meta. */
 async function rpc(method, params = {}, { modern = false, headers = {}, bearer = token } = {}) {
@@ -118,7 +119,8 @@ test("authorize: no session goes to the sign-in page and back; Deny returns acce
 });
 
 test("legacy era: initialize, tools/list with every tool of the spec, ping", async () => {
-  token = (await connect(1)).access_token;
+  grant = await connect(1);
+  token = grant.access_token;
   const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
   assert.equal(init.body.result.protocolVersion, "2025-06-18");
   assert.equal(init.body.result.serverInfo.name, "tachyon");
@@ -269,12 +271,25 @@ test("every read tool answers; the everyday actions change what the page shows",
   assert.equal((await call("nope_tool", {})).isError, true);
 });
 
-test("admin tools are for admins; Sign out ends Claude's access", async () => {
+test("admin tools are for admins, journaled with no project; Sign out ends Claude's access, refresh too", async () => {
   assert.equal((await call("admin_create_client", { id: "zz", name: "Zz" })).isError, true); // alice is no admin
+  const root = (await connect(3)).access_token;
+  const made = await call("admin_create_client", { id: "zz", name: "Zz" }, { bearer: root });
+  assert.equal(made.isError, false, made.content[0].text);
+  const row = await env.DB.prepare("SELECT client, by, via, outcome FROM journal WHERE action = 'mcp.admin_create_client' ORDER BY id DESC").first();
+  assert.deepEqual([row.client, row.by, row.via, JSON.parse(row.outcome).ok], ["", 3, "claude", true]);
+  assert.ok((await call("admin_list", {}, { bearer: root })).structuredContent.projects.some((c) => c.id === "zz"));
+  const refresh = () => fetchT("/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: grant.refresh_token, client_id: grant.client_id }).toString() });
+  const fresh = await refresh();
+  assert.equal(fresh.status, 200, await fresh.clone().text()); // still signed in: refresh works
+  grant = { ...grant, ...(await fresh.json()) };
   await fetchT("/auth/logout", { method: "POST", headers: { Cookie: await cookieFor(1) } });
-  const r = await rpc("tools/list");
+  const r = await rpc("tools/list", {}, { bearer: grant.access_token });
   assert.equal(r.status, 401);
   assert.match(r.headers.get("WWW-Authenticate"), /invalid_token/);
+  const late = await refresh();
+  assert.equal(late.status, 400);
+  assert.equal((await late.json()).error, "invalid_grant"); // no new token after Sign out: Claude connects again
 });
 
 test("the OAuth store over D1: json and text, a TTL, a prefix listed page by page", async () => {
