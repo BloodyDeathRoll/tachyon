@@ -45,8 +45,9 @@ function thumb(p: Page, slot: string, row: PostRow | undefined, meta: Json): str
 /** The Overview's section: nothing at all while the member has nothing to do. */
 export async function needsSection(p: Page, all: PostRow[], meta: Map<string, Json>): Promise<string> {
   const { tasks, videos } = await memberTasks(p);
-  const done = (await blockers(p.c, "all")).filter((b) => b.assignee === "member" && (b.status === "resolved" || b.status === "expired"));
   if (!tasks.length) return "";
+  const done = (await blockers(p.c, "all")).filter((b) => b.assignee === "member" && (b.status === "resolved" || b.status === "expired"))
+    .sort((a, b) => (b.resolved_at ?? b.updated_at) - (a.resolved_at ?? a.updated_at));   // the latest done first
   const rows = new Map(all.map((r) => [r.slot_id, r]));
   const base = path(p.client.id);
   const cards = tasks.map((b) => {
@@ -57,7 +58,7 @@ export async function needsSection(p: Page, all: PostRow[], meta: Map<string, Js
       + `<a class='btn pri' href='${base}/needs/${b.id}'>${esc(ACTION[b.type] ?? "Open")}</a></div>`
       + (b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : "") + list + "</li>";
   }).join("");
-  const past = done.slice(-HISTORY).reverse().map((b) => `<li><a href='${base}/needs/${b.id}' dir=auto>${esc(b.title)}</a> <span class=muted>${b.status === "resolved" ? "Done" : "No longer needed"}</span></li>`).join("");
+  const past = done.slice(0, HISTORY).map((b) => `<li><a href='${base}/needs/${b.id}' dir=auto>${esc(b.title)}</a> <span class=muted>${b.status === "resolved" ? "Done" : "No longer needed"}</span></li>`).join("");
   const history = past ? `<details class=nhist><summary>Done</summary><ul>${past}</ul></details>` : "";
   return `<section class='card needs' id=needs><h2>${icon("alert", 20)}Needs you</h2><p class=nhead>${esc(headline(videos.size, tasks.length))}</p><ul class=ntasks>${cards}</ul>${history}</section>`;
 }
@@ -84,7 +85,7 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
     return `<li class=nvideo><div class=row><a href='${path(p.client.id, v.slot_id)}'><b dir=auto>${esc(row ? titleOf(row, m) : v.slot_id)}</b></a>${state}</div>`
       + `<p class=hint>${row?.scheduled_at ? when(row.scheduled_at) : "No time yet"}</p>${facts ? `<div class=nfacts>${facts}</div>` : ""}</li>`;
   }).join("");
-  const status = live ? "" : `<div class=note>${b.status === "resolved" ? "Done: nothing more is needed here." : "No longer needed: the videos it held were cancelled."}</div>`;
+  const status = live ? "" : `<div class=note>${b.status === "resolved" ? "Done: nothing more is needed here." : b.status === "expired" ? "No longer needed: the videos it held were cancelled." : "Closed."}</div>`;
   const body = `<a class=back href='${path(p.client.id)}#needs'>${icon("back", 16)}Overview</a><div class=needpage>`
     + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}`
     + (vids ? `<h2>${plural(b.videos.length, "video", "videos")}</h2><ul class=nvlist>${vids}</ul>` : "")
