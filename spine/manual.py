@@ -151,12 +151,7 @@ def add_upload(client: str, at: str, src: Path, name: str) -> str:
                 "plan": "manual"}
         (sd / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
         (sd / "caption.txt").write_text("")
-        verdicts = {}
-        for variant, f in (("reel", "video.mp4"), ("story", "video-story.mp4")):
-            r = subprocess.run([sys.executable, "tools/safezone.py", "check", str(sd / f), "--variant", variant, "--every", "1"],
-                               cwd=ROOT, capture_output=True, text=True)
-            verdicts[variant] = (r.stdout.strip().splitlines() or ["VERDICT: ?"])[-1]
-        verdicts |= R.spec_verdicts(sd)
+        verdicts = R.safe_zone_verdicts(sd) | R.spec_verdicts(sd)
         qa = R._qa_md(slot, verdicts, f"Uploaded by hand: {name}", None)
         (sd / "qa.md").write_text(qa)
         db = DB.for_client(C.client_dir(client))

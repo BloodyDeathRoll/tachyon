@@ -9,7 +9,7 @@ A slot's meta.json carries its film:
              "music": "clients/rosa/assets/music/old-steel-449645.mp3"}
 
 Flow: REJECTED → SCRIPTED → (claude -p edits the film source per the notes) → render reel +
-story → music → cover → safe-zone check → RENDERED → QA → NEEDS_APPROVAL. The previous
+story → music → cover → safe-zone check (a flagged cut is looked at) → RENDERED → QA → NEEDS_APPROVAL. The previous
 version moves to posts/<slot>/versions/vN/. Progress in posts/<slot>/revise.json, which the
 dashboard reads for the "Re-rendering" tag.
 """
@@ -34,6 +34,7 @@ from .remote import RemoteError
 ROOT = Path(__file__).resolve().parent.parent
 REMOTION = ROOT / "engines" / "remotion"
 EDIT_TIMEOUT = 25 * 60
+LOOK_TIMEOUT = 5 * 60   # the safe-zone vision pass: one read of one or two sheets
 RENDER_TIMEOUT_MS = 180_000   # delayRender limit; large stock clips took > 28 s to fetch
 SAT_PY = plat.sh(plat.venv_python(Path.home() / ".cache" / "tachyon-sat" / "venv"))   # rasterio, for tools/spotfilm/sat.py; as a prompt writes it
 # the app's spot list and the country view of a map film: without them a film writer stopped to ask for
@@ -380,12 +381,97 @@ def render(client: str, slot: str) -> dict:
     (slot_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
     from . import caption as CAP   # the footage credit is a line of the post text, never on the video
     CAP.credit_slot(client, slot)
-    verdicts = {}
-    for variant, f in (("reel", "video.mp4"), ("story", "video-story.mp4")):
+    return safe_zone_verdicts(slot_dir)
+
+
+_BAND = re.compile(r"^\s*(top|bottom|left|right)\s+band .*\(([\d.]+)x safe box\)", re.M)
+SAFE_FILES = (("reel", "video.mp4"), ("story", "video-story.mp4"))
+
+
+def _one_line(text: str, most: int = 300) -> str:
+    return " ".join(str(text).split())[:most].rstrip(" .;,") or "no reason given"
+
+
+def _look(slot_dir: Path, flagged: dict[str, str]) -> dict[str, tuple[bool, str]]:
+    """The safe-zone vision pass. Claude reads the overlay sheet of each flagged file
+    ({variant: file name}) and says whether something the viewer must read or see sits in a band
+    Instagram covers. Returns {variant: (safe, what it saw)}; raises when there is no answer."""
+    if not plat.which("claude"):
+        raise RuntimeError("no Claude on this PC")
+    cdir = slot_dir / ".safezone"
+    cdir.mkdir(exist_ok=True)
+    try:
+        sheets = []
+        for variant, f in flagged.items():
+            out = cdir / f"{variant}.jpg"
+            every = max(_duration(slot_dir / f) / 8, 0.5)   # eight frames, large enough to read
+            _run([sys.executable, "tools/safezone.py", "overlay", str(slot_dir / f), str(out), "--variant", variant,
+                  "--every", f"{every:.2f}", "--width", "360", "--cols", "4"])
+            shown = out.relative_to(ROOT) if out.is_relative_to(ROOT) else out
+            sheets.append(f"{variant.upper()}: {plat.sh(shown)}")
+        names = " and ".join(v.upper() for v in flagged)
+        prompt = f"""Check the Instagram safe zones of one finished video. Read each image:
+{chr(10).join(sheets)}
+A sheet is frames of the video in time order, left to right, top to bottom. The green box is the
+safe area. The tinted bands are where Instagram covers the video: red is cut off in the feed
+preview, orange lies under Instagram's own caption, buttons and header.
+An edge counter flagged these sheets. It cannot tell what the edges are, so look and decide.
+UNSAFE: something the viewer must read or see to get the video sits in a tinted band, in whole or
+cut by the band's edge: a headline, a caption line, a number or label the film points at, the logo,
+the web address, a call to action.
+SAFE: the bands hold only background: footage, gradients, particles, or the rest of a phone screen
+or app page that continues past the part the film is showing.
+End with one line for each of {names}, exactly in this form:
+REEL: SAFE - <what is in the bands>
+REEL: UNSAFE - <what is in a band, which band, which frame>"""
+        cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL])
+        try:
+            r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=LOOK_TIMEOUT, **kw)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"Claude did not finish within {LOOK_TIMEOUT // 60} min") from None
+        LIM.check(r.returncode, r.stdout, r.stderr)
+        if r.returncode != 0:
+            raise RuntimeError(f"claude failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-200:]}")
+        seen = {}
+        for variant in flagged:
+            m = re.findall(rf"^\W*{variant}\W*:\W*(UNSAFE|SAFE)\b[\s*:–—-]*(.*)$", r.stdout, re.I | re.M)
+            if not m:
+                raise RuntimeError(f"no answer for the {variant}")
+            seen[variant] = (m[-1][0].upper() == "SAFE", _one_line(m[-1][1]))
+        return seen
+    finally:
+        shutil.rmtree(cdir, ignore_errors=True)
+
+
+def safe_zone_verdicts(slot_dir: Path, look=None) -> dict:
+    """The safe-zone lines of qa.md, for the reel and the story. tools/safezone.py counts edges in
+    the bands Instagram covers; it cannot tell a headline from the rest of a phone screen, so its
+    FAIL never fails QA by itself. A FAIL is looked at (`_look`), and that look has the final word:
+    PASS when only background is there, FAIL with what and where when not. With no look (no Claude
+    on this PC, its limit, an answer nobody can read) the number stays a warning."""
+    out, flagged, bands = {}, {}, {}
+    for variant, f in SAFE_FILES:
         r = subprocess.run([sys.executable, "tools/safezone.py", "check", str(slot_dir / f), "--variant", variant,
                             "--every", "1"], cwd=ROOT, capture_output=True, text=True)
-        verdicts[variant] = (r.stdout.strip().splitlines() or ["VERDICT: ?"])[-1]
-    return verdicts
+        out[variant] = (r.stdout.strip().splitlines() or ["VERDICT: ?"])[-1]
+        if out[variant].startswith("VERDICT: FAIL"):
+            flagged[variant] = f
+            over = [f"{name} {x}x" for name, x in _BAND.findall(r.stdout) if float(x) > 0.6]
+            bands[variant] = "edge count " + (", ".join(over) if over else "over 0.6x in a band")
+    if not flagged:
+        return out
+    try:
+        seen, why = (look or _look)(slot_dir, flagged), ""
+    except Exception as e:   # no look is no verdict: the number alone only warns
+        seen, why = None, _one_line(str(e).splitlines()[0] if str(e).strip() else type(e).__name__, 140)
+        print(f"{slot_dir.name}: safe zones not looked at: {why}", file=sys.stderr)
+    for variant in flagged:
+        if seen is None:
+            out[variant] = f"VERDICT: WARN ({bands[variant]}; not looked at: {why})"
+        else:
+            safe, said = seen[variant]
+            out[variant] = f"VERDICT: {'PASS' if safe else 'FAIL'} (looked at: {said}; {bands[variant]})"
+    return out
 
 
 BANNED_LINE = re.compile(r"wind\W+(?:\w+\W+){0,4}polish|polish\w*\W+(?:\w+\W+){0,4}wind", re.I)   # operator ban 2026-12-04
@@ -440,7 +526,7 @@ def _qa_md(slot: str, verdicts: dict, changes: str | None, notes: str | None) ->
     if changes:
         lines += ["## Changes", "", changes, ""]
     lines += ["## Safe zones", ""] + [f"- {k}: {v}" for k, v in verdicts.items()]
-    ok = all("FAIL" not in v for v in verdicts.values())
+    ok = not any(v.startswith("VERDICT: FAIL") for v in verdicts.values())   # the verdict, not a word in its reason
     lines += ["", f"VERDICT: {'APPROVED' if ok else 'NEEDS_REVISION'}"]
     return "\n".join(lines) + "\n"
 

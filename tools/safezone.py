@@ -8,15 +8,20 @@ On top of that, a reel shown in the feed is cropped to 4:5 (centre 1080x1350), w
 crop.
 
     python3 tools/safezone.py overlay <video.mp4> <out.jpg> [--variant reel|story] [--every 3]
+                                      [--width 216] [--cols 10]
         contact sheet, one frame every N seconds, unsafe bands tinted: red = feed crop
-        (reel only), orange = Meta's 14/35/6 bands. The QA vision pass reads this sheet.
+        (reel only), orange = Meta's 14/35/6 bands. The QA vision pass reads this sheet
+        (--width: a frame's width on the sheet, --cols: frames per row).
 
     python3 tools/safezone.py check <video.mp4> [--variant reel|story] [--every 1]
         numeric guard: for each sampled frame, the share of high-contrast pixels (edges) in
         the unsafe bands relative to the safe box. Prints a line per band and a verdict:
         PASS (< 0.25), WARN (0.25-0.6), FAIL (> 0.6). Text and UI are edge-dense; gradients,
         water and dark grounds are not, so this flags cards and captions in the bands and
-        ignores atmosphere. The vision pass has the final word.
+        ignores atmosphere. It counts edges and cannot tell what they are: the rest of a phone
+        screen below the part a film shows reads like text. So the number never fails QA by
+        itself: a FAIL is looked at (spine/revise.py safe_zone_verdicts), and that vision pass
+        has the final word.
 
     python3 tools/safezone.py box [--variant reel|story]
         prints the safe box in pixels and as CSS custom properties for the film templates.
@@ -52,7 +57,7 @@ def bands(variant: str) -> list[tuple[str, int, int, int, int]]:
     return out
 
 
-def overlay(video: Path, out: Path, variant: str, every: float) -> None:
+def overlay(video: Path, out: Path, variant: str, every: float, width: int = 216, per_row: int = 10) -> None:
     b = box(variant)
     boxes = []
     if variant == "reel":
@@ -62,8 +67,8 @@ def overlay(video: Path, out: Path, variant: str, every: float) -> None:
               f"drawbox=0:{b['y0']}:{SIDE}:{b['h']}:orange@0.35:fill", f"drawbox={W-SIDE}:{b['y0']}:{SIDE}:{b['h']}:orange@0.35:fill",
               f"drawbox={b['x0']}:{b['y0']}:{b['w']}:{b['h']}:lime@0.9:4"]
     n = max(1, int(duration(video) / every))
-    cols = min(n, 10); rows = (n + cols - 1) // cols
-    vf = f"fps=1/{every},scale={W}:{H}," + ",".join(boxes) + f",scale=216:-1,tile={cols}x{rows}"
+    cols = min(n, per_row); rows = (n + cols - 1) // cols
+    vf = f"fps=1/{every},scale={W}:{H}," + ",".join(boxes) + f",scale={width}:-1,tile={cols}x{rows}"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-vf", vf, "-frames:v", "1", str(out)], check=True)
 
 
@@ -107,7 +112,8 @@ def main(argv: list[str]) -> int:
         print(f"--safe-x:{b['x0']}px; --safe-y:{b['y0']}px; --safe-w:{b['w']}px; --safe-h:{b['h']}px;")
         return 0
     if argv[0] == "overlay":
-        overlay(Path(argv[1]), Path(argv[2]), variant, every); print(argv[2]); return 0
+        opt = lambda name, default: int(argv[argv.index(name) + 1]) if name in argv else default
+        overlay(Path(argv[1]), Path(argv[2]), variant, every, opt("--width", 216), opt("--cols", 10)); print(argv[2]); return 0
     return check(Path(argv[1]), variant, every)
 
 
