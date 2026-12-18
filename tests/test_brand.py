@@ -169,3 +169,32 @@ def test_a_map_film_is_made_only_for_the_account_whose_card_it_ends_on(clients, 
     monkeypatch.setattr(C, "CLIENTS", ROOT / "clients")
     monkeypatch.setattr(B, "PUBLIC", ROOT / "engines" / "remotion" / "public")
     mod.own("rosa")
+
+
+APP_WORDS = ("captures", "Showreel", "Favorites", "surfer", "Rosa", "dude", "Phone", "spots.py", "3,056")
+
+
+def test_an_account_without_an_app_is_offered_nobody_s_screens_films_or_voice(clients):
+    text = everything("coach")
+    for word in APP_WORDS:
+        assert word not in text, word
+    assert "In the voice clients/coach/brand.md gives its" in text   # its own voice, from its own brand file
+    assert "the best\nbrand motion design out there" in text and "plain words>" in text
+    assert W.motion_block(None, False) == W.motion_block(None)   # no style: the same line either way
+    assert B.app("coach") is None
+
+
+def test_the_app_account_keeps_its_screens_films_spots_and_voice(clients):
+    """The first account's prompts read as they did before this moved into its grants (compared
+    word for word when it moved: every prompt the same)."""
+    rosa = yaml.safe_load((ROOT / "clients" / "rosa" / "grants.yaml").read_text())["app"]
+    g = yaml.safe_load((clients / "surf" / "grants.yaml").read_text())
+    (clients / "surf" / "grants.yaml").write_text(yaml.safe_dump({**g, "app": rosa}))
+    text = everything("surf")
+    for line in ("Study engines/remotion/src/Showreel.tsx, Favorites.tsx and lib.tsx first and use their parts:",
+                 'Use staticFile("captures/<name>.png") for every app screen.', "Real Rosa app\nscreens only, from engines/remotion/public/captures",
+                 "A surfer friend\n      telling you about one feature", "plain surfer words", "tools/spots.py surf pumping",
+                 "app captures\nengines/remotion/public/captures/*.png (dark theme)"):
+        assert line in text, line
+    for line in ("Study engines/remotion/src/Showreel.tsx", "captures"):
+        assert line not in everything("coach")   # still nothing of it for another account

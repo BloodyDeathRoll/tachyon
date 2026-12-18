@@ -133,6 +133,22 @@ def remotion_logo(client: str, card: dict) -> str | None:
     return to.relative_to(PUBLIC).as_posix()
 
 
+def app(client: str) -> dict | None:
+    """The account's own app, when its videos show one (grants `app`): its screen captures (dark
+    and light), the reference films built on them, and its voice-over style. None: the account has
+    no app, and no prompt offers it anyone's screens, films or voice.
+
+        app:
+          captures: <dir of its dark-theme screen captures, in the repo>
+          captures_light: <the light-theme ones, same file names>
+          reference_films: [<.tsx files whose parts its films reuse>]
+          voiceover: <how its voice-overs sound, for the plan>
+          name: <the app's name, as the prompts say it>
+    """
+    a = C.load_grants(client).get("app")
+    return a if isinstance(a, dict) and isinstance(a.get("captures"), str) and a["captures"].strip() else None
+
+
 NO_CARD = "no end card (this account has not defined one: no name, link, logo or call to action at the end)"
 
 

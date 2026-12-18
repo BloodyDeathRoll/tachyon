@@ -7,6 +7,18 @@ bio_link:
   key: rosa_ig
   public_url: https://rosa.surf/ig
   team_id: team_jeHaUEFEe9q9CoUA71Vij1Kr
+app:
+  name: Rosa
+  captures: engines/remotion/public/captures
+  captures_light: engines/remotion/public/captures-light
+  reference_films:
+  - engines/remotion/src/Showreel.tsx
+  - engines/remotion/src/Favorites.tsx
+  voiceover: |-
+    A surfer friend
+          telling you about one feature: easygoing, likeable, a smile in it, laid back or stoked,
+          never a newsreader. Talk like speech: "okay so", "honestly", "dude" at most once; short
+          bits, contractions, plain words, no em dashes.
 blob_bucket: null
 closing_card:
   brand: Rosa

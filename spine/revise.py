@@ -24,6 +24,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import brand as B
 from . import clients as C
 from . import jobs as J
 from . import limit as LIM
@@ -235,7 +236,7 @@ The operator rejected the current cut with these notes:
 ---
 {_motion_intro(slot_dir)}
 {_engine_intro(film, slot_dir)}
-If a note is about the post text, edit {plat.sh(slot_dir.relative_to(ROOT))}/caption.txt instead.{_vo_intro(slot_dir)}{capture_hint(client)}
+If a note is about the post text, edit {plat.sh(slot_dir.relative_to(ROOT))}/caption.txt instead.{_vo_intro(slot_dir)}{capture_hint(client) if B.app(client) else ""}
 
 Rules: keep every text and UI element inside the safe box (SAFE in lib.tsx); numbers only from
 clients/{client}/product.md; never "comment for the link"; no AI-generated footage; new footage only via
