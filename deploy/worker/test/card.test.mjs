@@ -164,8 +164,25 @@ test("a save from a second tab, opened before a new logo was saved, keeps the ne
   const fresh = (await grants()).closing_card.logo_key;
   assert.notEqual(fresh, stale.logo_key);
   assert.equal(await env.MEDIA.get(stale.logo_key), null);   // the replaced logo is gone
-  await saveCard(ctx(), stale, { ...stale, cta: "Late tab" }, null);
+  await saveCard(ctx(), { ...stale, cta: "Late tab" }, null);
   const c = (await grants()).closing_card;
   assert.deepEqual([c.cta, c.logo_key], ["Late tab", fresh]);   // never a card naming a deleted logo
   assert.ok(await env.MEDIA.get(fresh));
+});
+
+test("a save from a tab opened before a logo was added keeps it; one opened before it was removed keeps it removed", async () => {
+  await post("/rosa/settings/brand", { ...CARD, logo_remove: "1" });
+  const bare = (await grants()).closing_card;   // a tab loaded with no logo on the card
+  await post("/rosa/settings/brand", CARD, { bytes: new Uint8Array([...PNG, 7]) });
+  const added = (await grants()).closing_card.logo_key;
+  await saveCard(ctx(), { ...bare, cta: "From the bare tab" }, null);
+  let c = (await grants()).closing_card;
+  assert.deepEqual([c.cta, c.logo_key], ["From the bare tab", added]);
+  assert.ok(await env.MEDIA.get(added));
+  const withLogo = c;   // a tab loaded with the logo on the card
+  await post("/rosa/settings/brand", { ...CARD, logo_remove: "1" });
+  assert.equal(await env.MEDIA.get(added), null);
+  await saveCard(ctx(), { ...withLogo, cta: "From the old tab" }, null);
+  c = (await grants()).closing_card;
+  assert.deepEqual([c.cta, c.logo, c.logo_key], ["From the old tab", undefined, undefined]);   // never a card naming a deleted logo
 });

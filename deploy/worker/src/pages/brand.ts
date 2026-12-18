@@ -76,7 +76,7 @@ export async function saveBrand(p: Page, form: FormData): Promise<Response> {
   if (logo && "error" in logo) errors.logo = logo.error;
   if (Object.keys(errors).length && logo && !("error" in logo)) errors.logo = "Nothing was saved: choose the logo again with the fixes below.";   // a browser never keeps a chosen file
   if (Object.keys(errors).length) return renderBrand(p, new URLSearchParams({ back: String(form.get("back") ?? "") }), card, errors, 422);
-  await saveCard({ ...p.c, env: p.env }, before, card, logo && !("error" in logo) ? logo : null);
+  await saveCard({ ...p.c, env: p.env }, card, logo && !("error" in logo) ? logo : null, form.get("logo_remove") === "1");
   return redirect(form.get("back") === "needs" ? `${path(p.client.id)}#needs` : `${path(p.client.id)}/settings`, "saved");
 }
 

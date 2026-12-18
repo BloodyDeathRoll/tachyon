@@ -84,7 +84,7 @@ export function parseCard(form: FormData, before: Json | null, words = false): P
     const font = f("font_pref") === "none" ? "none" : f("font");
     if (typeof font === "string" && font.length > 60) errors.font = "Keep it under 60 characters.";
     card.font = font || "none";
-    if (form.get("logo_remove") === "1") for (const k of ["logo", "logo_key", "logo_sha", "logo_type"]) delete card[k];
+    if (form.get("logo_remove") === "1") for (const k of LOGO_FIELDS) delete card[k];
   }
   return { card, errors };
 }
@@ -103,30 +103,39 @@ async function sha256(b: Uint8Array): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+const LOGO_FIELDS = ["logo", "logo_key", "logo_sha", "logo_type"];
+
 /** Save the account's card (and its logo into R2), then resolve the member's account tasks it now
     answers. Only the card's key is written: the rest of the grants stay as they are now. A new logo
-    goes under a key of its own, the old one is deleted only once the card names the new one. */
-export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, before: Json | null, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null): Promise<number[]> {
-  const old = text(before?.logo_key);
+    goes under a key of its own, the old one is deleted only once the card names the new one.
+    Neither a new file nor `removed`: the logo stays the one the card names when it is written, not
+    the one the form was opened with, since a save from another tab may have changed it meanwhile. */
+export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false): Promise<number[]> {
   if (logo) {
     const sha = await sha256(logo.bytes);
     const key = `${c.client}/brand/logo-${sha.slice(0, 16)}.${logo.ext}`;
     await c.env.MEDIA.put(key, logo.bytes, { httpMetadata: { contentType: logo.type } });
     Object.assign(card, { logo: `clients/${c.client}/assets/logo.${logo.ext}`, logo_key: key, logo_sha: sha, logo_type: logo.type });
-  }   // no new file: the logo the card already names stays, uploaded or in the repo
-  // a kept uploaded logo is the one the card names now, not the one this form was opened with:
-  // a save from another tab may have replaced it (and deleted the old file) meanwhile
-  const kept = !logo && !!old && text(card.logo_key) === old;
-  const now = (f: string) => `'${f}', json_extract(grants, '$.closing_card.${f}')`;
-  const value = kept ? `json_patch(json(?), json_object(${["logo", "logo_key", "logo_sha", "logo_type"].map(now).join(", ")}))` : "json(?)";
-  await c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', ${value}) WHERE id = ?`).bind(JSON.stringify(card), c.client).run();
-  if (old && old !== text(card.logo_key) && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);   // replaced or removed
+  }
+  const kept = !logo && !removed;
+  const stored = (f: string) => `'${f}', json_extract(grants, '$.closing_card.${f}')`;
+  const value = kept ? `json_patch(json(?), json_object(${LOGO_FIELDS.map(stored).join(", ")}))` : "json(?)";
+  const read = () => c.env.DB.prepare("SELECT json_extract(grants, '$.closing_card') AS card FROM clients WHERE id = ?").bind(c.client);
+  const [was, , is] = await c.env.DB.batch<{ card: string | null }>([   // one transaction: the logo it replaces is the one it read
+    read(),
+    c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', ${value}) WHERE id = ?`).bind(JSON.stringify(card), c.client),
+    read(),
+  ]);
+  const cardIn = (r?: D1Result<{ card: string | null }>): Json => JSON.parse(r?.results[0]?.card || "{}");
+  const old = text(cardIn(was).logo_key);
+  const saved = cardIn(is);
+  if (old && old !== text(saved.logo_key) && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);   // replaced or removed
   const done: number[] = [];
-  if (lacks(card).length) return done;
+  if (lacks(saved).length) return done;
   for (const b of (await blockers(c)).filter((x) => x.assignee === "member" && CARD_TASKS.has(x.type))) {
     // a missing logo is answered by an upload, or by a card that names no logo any more
-    if (b.type === "missing_brand_asset" && !logo && card.logo) continue;
-    done.push((await resolveAll(c, b, card)).id);
+    if (b.type === "missing_brand_asset" && !logo && saved.logo) continue;
+    done.push((await resolveAll(c, b, saved)).id);
   }
   return done;
 }
