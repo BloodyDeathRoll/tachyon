@@ -251,7 +251,7 @@ Annotations:
 | `request_revision` | `{project, id, instructions}` (required) | NEEDS_APPROVAL, NEEDS_INPUT, MANUAL_HANDOFF. The film engine must be `html` or `remotion`; an upload or template returns 409 "use Generate New". | → REJECTED with the note. Queues `revise`. UI name: Edit → Update. | destructive: no (the old cut stays until the new one) |
 | `regenerate_video` | `{project, id, prompt, engine?: html\|remotion\|templates\|random}` | NEEDS_APPROVAL, NEEDS_INPUT. No job running. | Queues `produce`. → REJECTED → SCRIPTED. The current cut is replaced. UI name: Generate new. | **destructive** |
 | `retry_job` | `{project, id}` | The video's newest make job failed and was not a `pc` render. Not while Claude's limit is paused (no-op). | Queues the same job again. UI name: Re-run. | idempotent: yes while one is open |
-| `retry_publish` | `{project, id}` | FAILED | → QUEUED. If its time has passed, it is moved to now and goes out. UI name: Try again. | **destructive**, openWorld |
+| `retry_publish` | `{project, id}` | FAILED | → QUEUED on the next free publishing time (its own time while that is still ahead and free). Never out at once. UI name: Schedule it for <time>. | **destructive**, openWorld |
 | `revoke_approval` | `{project, id, note?}` | APPROVED, QUEUED, PAUSED | → NEEDS_APPROVAL. Stays off Instagram until approved again. UI name: Edit. | idempotent |
 | `publish_now` | `{project, id}` | APPROVED, QUEUED | Moves the slot to now. → QUEUED. The cron publishes within a minute. | **destructive**, openWorld |
 | `pause_video` | `{project, id}` | APPROVED, QUEUED (not while publishing) | → PAUSED | idempotent |

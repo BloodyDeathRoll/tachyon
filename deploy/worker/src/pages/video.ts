@@ -16,7 +16,7 @@ import { insertJob, latestJobs, pausedUntil, slotJobs, working, type JobRow } fr
 import { FIELDS, HAND_FROM, linkByHand } from "../pickup.ts";
 import { dropVideo } from "../publish.ts";
 import { viewsBlock } from "./overview.ts";
-import { previewSlots, slots, slotForApproval, takenSlots } from "./schedule.ts";
+import { nextFree, previewSlots, slots, slotForApproval, takenSlots } from "./schedule.ts";
 import {
   ago, CAPTION_LOCKED, display, ENGINES, esc, icon, jobLine, jobResult, LIVE, mediaLatest, MOVABLE, NO_DELETE, num, overdue, page, parse, parseJson, path,
   publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page, FAIL_TAGS, NO_FILE,
@@ -198,9 +198,21 @@ function handoffCard(s: Slot): string {
   return `<section class=card><h2>Post it by hand</h2><p>Instagram refused it twice, so it is not tried again.${s.row.note ? ` Last error: ${esc(s.row.note)}` : ""}</p><p class=hint>Post it in the Instagram app, then link the post here so it gets tracked.</p><div class=btns>${dl}<a class='btn pri' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Link the post</a></div>${editable ? `<form method=post action='${path(s.p.client.id, s.slot)}/decide' style='margin-top:16px'><label for=notes class=muted style='font-size:14px'>Or change it and approve it again:</label><textarea id=notes name=notes placeholder='e.g. Use another song.' style='margin-top:8px' oninput="this.form.querySelector('[value=reject]').disabled=!this.value.trim()"></textarea><div class=btns><button class='btn sec' name=action value=reject disabled>${icon("edit", 16)}Edit</button></div></form>` : ""}</section>`;
 }
 
-/** The first publish failed (FAILED): Try again puts it back in the queue, now if its time has passed. */
-function publishFailedCard(s: Slot): string {
-  return `<section class=card><h2>Publishing failed</h2><p>${s.row.note ? esc(s.row.note) : "Instagram did not take it."}</p><form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry_publish>${icon("redo")}Try again</button><a class='btn sec' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Posted it by hand</a></div><p class=hint>${overdue(s.row, s.p.now) || !s.row.scheduled_at ? "Its time has passed, so it goes out now." : `It goes out at its time, ${when(s.row.scheduled_at)}.`} A second failure hands it to you to post by hand.</p></form></section>`;
+/** Where a video whose publish failed goes back on the schedule: its own time while that is
+    still ahead and free, else the next free publishing time. Never now. */
+async function retrySlot(p: Page, row: PostRow): Promise<string> {
+  const taken = await takenSlots(p.c, row.slot_id);
+  const own = row.scheduled_at;
+  if (own && (parse(own) ?? 0) > p.now && !taken.has(own)) return own;
+  return nextFree(taken, p.client.grants, p.now);
+}
+
+/** The first publish failed (FAILED): what happened in plain words, and a button that says what
+    it does: back on the schedule at `at` (retrySlot), never out at once. */
+function publishFailedCard(s: Slot, at: string): string {
+  const due = s.row.scheduled_at ? ` It was due ${when(s.row.scheduled_at)}.` : "";
+  const why = s.row.note ? ` The error: ${esc(s.row.note)}` : "";
+  return `<section class=card><h2>This video was not published</h2><p>Instagram did not take it, so it is not on Instagram.${due}${why}</p><form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry_publish>${icon("timer")}<span>Schedule it for ${when(at)}</span></button><a class='btn sec' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Posted it by hand</a></div><p class=hint>Nothing goes out now: it is published at that time. A second failure hands it to you to post by hand.</p></form></section>`;
 }
 
 /** In place of Re-run while Claude's usage limit is reached: why, and when it comes back. */
@@ -370,7 +382,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
   if (cls === "need" && st?.state === "failed") blocks.push(errorCard(s, st));
   const nothingYet = st?.kind === "produce" && st.state !== "done" && !row.r2_key && !s.host;
   if (row.state === "MANUAL_HANDOFF") blocks.push(handoffCard(s));
-  else if (row.state === "FAILED") blocks.push(publishFailedCard(s));
+  else if (row.state === "FAILED") blocks.push(publishFailedCard(s, await retrySlot(p, row)));
   else if (label === NO_FILE) blocks.push(`<section class=card><h2>Waiting for the file</h2><p>The video is made, but the PC that made it has not sent the file up yet. It comes here for approval when it does. This page refreshes itself.</p></section>`);
   else if (cls === "need" && !nothingYet) blocks.push(reviewCard(s));
   else if (["APPROVED", "QUEUED", "PAUSED"].includes(row.state)) {
@@ -793,8 +805,8 @@ async function decide(s: Slot, form: FormData, back: string): Promise<Response> 
       break;
     case "retry_publish": {
       if (row.state !== "FAILED") throw new HttpError(409, "state", `only a video whose publish failed can be tried again (this one is ${row.state})`);
-      await setState(p.c, slot, "QUEUED", "publish tried again", {});
-      if (!row.scheduled_at || overdue(row, p.now)) await OPS.move!(p.c, { slot_id: slot, at: iso(p.now) }); // its time has passed: out now (FAILED cannot move, QUEUED can)
+      // back on the schedule, never now; one write, so the cron never sees it queued and due
+      await setState(p.c, slot, "QUEUED", "back on the schedule after a failed publish", { scheduled_at: await retrySlot(p, row) });
       break;
     }
     case "pause":
