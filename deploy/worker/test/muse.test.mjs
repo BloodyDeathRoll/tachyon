@@ -112,6 +112,9 @@ test("a brief: 202, three videos on Muse's slots, each a produce job; sent again
   assert.deepEqual(again.body.jobs.map((x) => [x.job_id, x.status]), r.body.jobs.map((x) => [x.job_id, "queued"]));
   assert.equal(await count("SELECT count(*) AS n FROM posts"), 3);
   assert.equal(await count("SELECT count(*) AS n FROM jobs"), 3);
+  const { schema, ...rest } = b; // the same brief from another serializer: its keys in another order, other whitespace
+  const reordered = await mf.dispatchFetch("http://t/v1/briefs", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify({ ...rest, schema }, null, 3) });
+  assert.equal(reordered.status, 202);
   const other = await send({ ...b, headline: "Changed." });
   assert.equal(other.status, 409);
   assert.equal(other.body.error, "idempotency");
@@ -234,4 +237,19 @@ test("the agent's own sample brief (2026-12-18, as it sent it): 202, three jobs 
   assert.match(prompt, /Beats:\n1\. North Pacific map, NW swell lines travelling toward Oahu\n2\. /);
   assert.match(prompt, /Fields:\nspot: Pipeline\n/);
   assert.equal((await call("GET", "/v1/briefs/brief_sample")).body.status, "generating");
+});
+
+test("the same brief sent twice at once: one video per opportunity, and both answers name the same jobs", async () => {
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const b = brief("2026-12-27");
+  const [x, y] = await Promise.all([send(b), send(b)]);
+  assert.equal(x.status, 202);
+  assert.equal(y.status, 202);
+  assert.deepEqual(x.body.jobs.map((j) => j.status), ["queued", "queued", "queued"]);
+  assert.deepEqual(y.body.jobs.map((j) => [j.job_id, j.status]), x.body.jobs.map((j) => [j.job_id, j.status]));
+  const rows = (await env.DB.prepare("SELECT m.slot_id, p.scheduled_at FROM muse_jobs m JOIN posts p ON p.client = m.client AND p.slot_id = m.slot_id WHERE m.brief_id = 'brief_2026-12-27' AND m.client = 'rosa'").all()).results;
+  assert.equal(rows.length, 3);
+  assert.equal(new Set(rows.map((r) => r.scheduled_at)).size, 3);
+  assert.equal(await count("SELECT count(*) AS n FROM jobs WHERE client = 'rosa' AND slot_id IN (?, ?, ?)", ...rows.map((r) => r.slot_id)), 3);
+  assert.equal(await count("SELECT count(*) AS n FROM muse_briefs WHERE brief_id = 'brief_2026-12-27'"), 1);
 });

@@ -94,6 +94,13 @@ async function clientOf(req: Request, env: { DB: D1Database }, now: number): Pro
   return row.client;
 }
 
+/** The body with every object's keys in order: the same brief from another serializer is the same brief. */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (typeof v !== "object" || v === null) return v;
+  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]));
+}
+
 /** Any value of the brief as lines of text: DD's fields are text, lists, or small objects. */
 function say(v: unknown, depth = 0): string {
   if (v == null || v === "") return "";
@@ -150,7 +157,7 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
   if (!info || info.status !== "active") throw new HttpError(409, "setup", "the client is not active yet");
   const brief = read(body, req.headers.get("Idempotency-Key"), now);
   if (Array.isArray(brief)) return json(400, { error: "schema", errors: brief });
-  const hash = await sha(JSON.stringify(body));
+  const hash = await sha(JSON.stringify(canonical(body)));
   let had = await env.DB.prepare("SELECT sha FROM muse_briefs WHERE client = ? AND brief_id = ?").bind(client, brief.id).first<{ sha: string }>();
   if (!had) {
     const last = await env.DB.prepare("SELECT max(created_at) AS at FROM muse_briefs WHERE client = ? AND created_at > ?").bind(client, now - DAY_MS).first<{ at: number | null }>();
@@ -165,24 +172,31 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
 
   const c: Ctx = { env, client, by: null, now };
   const grants = { slots: museSlots(parseJson(info.grants)) };
-  const done = new Map((await env.DB.prepare("SELECT opportunity_id, rank, slot_id, skip FROM muse_jobs WHERE client = ? AND brief_id = ?").bind(client, brief.id).all<JobRow>()).results.map((j) => [j.opportunity_id, j]));
-  const taken = await takenSlots(c);
+  const made = "SELECT opportunity_id, rank, slot_id, skip FROM muse_jobs WHERE client = ? AND brief_id = ?";
+  const done = new Map((await env.DB.prepare(made).bind(client, brief.id).all<JobRow>()).results.map((j) => [j.opportunity_id, j]));
   const jobs: Json[] = [];
+  const same = (it: Opportunity, job: JobRow) => void jobs.push({ opportunity_id: it.id, job_id: job.slot_id, rank: it.rank, status: job.skip ? "skipped" : "queued", ...(job.skip ? { error: job.skip } : {}) });
   for (const it of brief.items) {
     const job = done.get(it.id);
     if (job) { // an earlier try of this brief made it
-      jobs.push({ opportunity_id: it.id, job_id: job.slot_id, rank: it.rank, status: job.skip ? "skipped" : "queued", ...(job.skip ? { error: job.skip } : {}) });
+      same(it, job);
       continue;
     }
     try {
-      const at = it.skip ? null : nextFree(taken, grants, now + LEAD_MS);
+      // read again for each one: the same brief sent twice at once is two loops, and each sees what the other booked
+      const at = it.skip ? null : nextFree(await takenSlots(c), grants, now + LEAD_MS);
       const skip = it.skip ?? (it.expires !== null && parse(at)! > it.expires ? "expires before the next free slot" : null);
       const slot = skip ? null : await newSlotId(c, at!);
       const row = env.DB.prepare("INSERT INTO muse_jobs (client, brief_id, opportunity_id, rank, title, slot_id, skip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(client, brief.id, it.id, it.rank, it.title.slice(0, 200), slot, skip, now);
       await env.DB.batch(slot ? [row, ...booking(c, slot, at!, "html", it.prompt, it.title.slice(0, 40))] : [row]);
-      if (slot) taken.add(at!);
       jobs.push({ opportunity_id: it.id, job_id: slot, rank: it.rank, status: skip ? "skipped" : "queued", ...(skip ? { error: skip } : { publish_at: at }) });
     } catch (e) {
+      // the same brief, sent twice at once: the other send made this one first (muse_jobs' key refused ours)
+      const other = await env.DB.prepare(`${made} AND opportunity_id = ?`).bind(client, brief.id, it.id).first<JobRow>().catch(() => null);
+      if (other) {
+        same(it, other);
+        continue;
+      }
       console.error("muse", client, brief.id, it.id, e);
       jobs.push({ opportunity_id: it.id, job_id: null, rank: it.rank, status: "failed", error: "not queued: send the brief again" });
     }
