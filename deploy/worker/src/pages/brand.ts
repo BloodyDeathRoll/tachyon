@@ -23,17 +23,18 @@ export function cardForm(p: Page, card: Json | null, errors: Record<string, stri
   const text = (k: string, label: string, hint: string, v: string, attrs = "") => `<label class=fl><span>${label}</span><input type=text name=${k} value='${esc(v)}' dir=auto ${attrs}${errors[k] ? " aria-invalid=true" : ""}><small>${hint}</small>${err(k)}</label>`;
   const kinds = KINDS.map((k) => `<label class=rad><input type=radio name=kind value=${k}${k === kind ? " checked" : ""}>${KIND_LABEL[k]}</label>`).join("");
   const hasLogo = Boolean(s(c.logo_key));
+  const logoUrl = `${path(p.client.id)}/settings/brand/logo?v=${encodeURIComponent(s(c.logo_sha).slice(0, 16))}`;   // a new logo is a new address: never the old one from the cache
   const colors = Array.isArray(c.colors) ? (c.colors as string[]).join(", ") : "";
   const font = c.font && c.font !== "none" ? s(c.font) : "";
   const extra = opts.words ? "" : `
-<fieldset class=fl><legend>Logo</legend>${hasLogo ? `<div class=logonow><img src='${path(p.client.id)}/settings/brand/logo' alt='Your logo'><label class=chk><input type=checkbox name=logo_remove value=1> Remove it</label></div>` : ""}
+<fieldset class=fl><legend>Logo</legend>${hasLogo ? `<div class=logonow><img src='${logoUrl}' alt='Your logo'><label class=chk><input type=checkbox name=logo_remove value=1> Remove it</label></div>` : ""}
 <input type=file name=logo accept='image/png,image/jpeg,image/webp'><small>A PNG with a transparent background looks best. Up to ${LOGO_MAX / 1024 / 1024} MB.</small>${err("logo")}</fieldset>
 <fieldset class=fl><legend>Colours</legend><label class=rad><input type=radio name=colors_pref value=none${colors ? "" : " checked"}>No preference</label><label class=rad><input type=radio name=colors_pref value=set${colors ? " checked" : ""}>These colours</label>
 <input type=text name=colors value='${esc(colors)}' placeholder='#0B0C10, #C9A227'${errors.colors ? " aria-invalid=true" : ""}>${err("colors")}</fieldset>
 <fieldset class=fl><legend>Font</legend><label class=rad><input type=radio name=font_pref value=none${font ? "" : " checked"}>No preference</label><label class=rad><input type=radio name=font_pref value=set${font ? " checked" : ""}>This font</label>
 <input type=text name=font value='${esc(font)}' placeholder='e.g. Playfair Display'>${err("font")}</fieldset>`;
   const preview = `<div class=cprev aria-label='Preview of your closing card'>${["dark", "light"].map((t) => `<div class='cframe ${t}'><div class=cin>`
-    + `<img class=clogo alt=''${hasLogo && !opts.words ? ` src='${path(p.client.id)}/settings/brand/logo'` : " hidden"}><b class=cname dir=auto></b><span class=ccta dir=auto></span><small class=chandle></small></div></div>`).join("")}</div>`;
+    + `<img class=clogo alt=''${hasLogo && !opts.words ? ` src='${logoUrl}'` : " hidden"}><b class=cname dir=auto></b><span class=ccta dir=auto></span><small class=chandle></small></div></div>`).join("")}</div>`;
   return `<form method=post action='${opts.action}' enctype=multipart/form-data class=cardf>${opts.back ? `<input type=hidden name=back value='${esc(opts.back)}'>` : ""}`
     + `<div class=cgrid><div>`
     + text("brand", "Name on the card", "Exactly as it should appear.", s(c.brand), "maxlength=120 required")
@@ -73,6 +74,7 @@ export async function saveBrand(p: Page, form: FormData): Promise<Response> {
   const { card, errors } = parseCard(form, before);
   const logo = await logoOf(form);
   if (logo && "error" in logo) errors.logo = logo.error;
+  if (Object.keys(errors).length && logo && !("error" in logo)) errors.logo = "Nothing was saved: choose the logo again with the fixes below.";   // a browser never keeps a chosen file
   if (Object.keys(errors).length) return renderBrand(p, new URLSearchParams({ back: String(form.get("back") ?? "") }), card, errors, 422);
   await saveCard({ ...p.c, env: p.env }, before, card, logo && !("error" in logo) ? logo : null);
   return redirect(form.get("back") === "needs" ? `${path(p.client.id)}#needs` : `${path(p.client.id)}/settings`, "saved");

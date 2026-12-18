@@ -148,7 +148,14 @@ def _pull_logo(name: str, card) -> str | None:
     to = CLIENTS / name / "assets" / rel[len(mine):]
     if to.exists() and hashlib.sha256(to.read_bytes()).hexdigest() == card.get("logo_sha"):
         return None
-    data = R.call("GET", f"/api/brand/{name}/logo", parse=False)
+    try:
+        data = R.call("GET", f"/api/brand/{name}/logo", parse=False)
+    except R.RemoteError as e:
+        if e.status == 404:   # not there online (yet): no logo on this PC, the pull goes on
+            return None
+        raise
+    if hashlib.sha256(data).hexdigest() != card.get("logo_sha"):
+        return None   # not the file the card names (replaced meanwhile): the next pull takes the new one
     to.parent.mkdir(parents=True, exist_ok=True)
     tmp = to.with_suffix(to.suffix + ".tmp")
     tmp.write_bytes(data)

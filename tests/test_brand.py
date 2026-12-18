@@ -229,3 +229,15 @@ def test_a_pc_copies_the_uploaded_logo_only_when_it_changed(clients, monkeypatch
     for bad in ("clients/surf/assets/logo.png", "clients/coach/assets/../x.png", "clients/coach/assets/evil.sh", "/etc/passwd"):
         assert C._pull_logo("coach", {**card, "logo": bad}) is None, bad
     assert len(calls) == 1
+
+
+def test_a_pc_takes_only_the_logo_the_card_names_and_goes_on_without_one(clients, monkeypatch):
+    import hashlib
+    card = {**COACH, "logo": "clients/coach/assets/logo.png", "logo_key": "coach/brand/logo-1.png", "logo_sha": hashlib.sha256(b"right").hexdigest()}
+    monkeypatch.setattr(C.R, "call", lambda *a, **k: b"wrong")
+    assert C._pull_logo("coach", card) is None and not (clients / "coach" / "assets" / "logo.png").exists()
+
+    def gone(*a, **k):
+        raise C.R.RemoteError(404, "logo", "no logo")
+    monkeypatch.setattr(C.R, "call", gone)
+    assert C._pull_logo("coach", card) is None   # not uploaded yet: the pull goes on
