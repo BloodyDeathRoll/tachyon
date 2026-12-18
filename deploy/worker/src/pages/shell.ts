@@ -28,7 +28,7 @@ export interface ClientInfo {
 
 /** What every page handler gets: the client, its grants, the DB context for the user. */
 export interface Page {
-  env: { DB: D1Database; MEDIA: R2Bucket; TOKEN_SECRET: string; FLASH?: string }; // FLASH: the note the last action left for this page (redirect, below)
+  env: { DB: D1Database; MEDIA: R2Bucket; TOKEN_SECRET: string; FLASH?: string; MCP?: boolean }; // MCP: called by src/mcp.ts, which wants a refusal as the HttpError, not a page // FLASH: the note the last action left for this page (redirect, below)
   c: Ctx;
   user: UserRow;
   client: ClientInfo;

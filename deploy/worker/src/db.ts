@@ -20,6 +20,7 @@ export interface Ctx {
   client: string;
   by: number | null; // users.id, null for the cron
   now: number;
+  via?: "claude"; // the action came through the MCP endpoint (src/mcp.ts): journal.via
 }
 type Args = Record<string, unknown>;
 type Bindable = string | number | null;
@@ -107,14 +108,14 @@ function dumps(v: unknown): string | null {
 
 /** The journal INSERT, applied only if the statement before it in the batch changed one row. */
 export function journalIfChanged(c: Ctx, action: string, slot: string, intent: unknown): D1PreparedStatement {
-  return c.env.DB.prepare("INSERT INTO journal (client, ts, action, target, intent, by) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1").bind(
-    c.client, iso(c.now), action, slot, dumps(intent), c.by,
+  return c.env.DB.prepare("INSERT INTO journal (client, ts, action, target, intent, by, via) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1").bind(
+    c.client, iso(c.now), action, slot, dumps(intent), c.by, c.via ?? null,
   );
 }
 
 function journalStmt(c: Ctx, action: string, target: string | null, intent: unknown): D1PreparedStatement {
-  return c.env.DB.prepare("INSERT INTO journal (client, ts, action, target, intent, by) VALUES (?, ?, ?, ?, ?, ?)").bind(
-    c.client, iso(c.now), action, target, dumps(intent), c.by,
+  return c.env.DB.prepare("INSERT INTO journal (client, ts, action, target, intent, by, via) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+    c.client, iso(c.now), action, target, dumps(intent), c.by, c.via ?? null,
   );
 }
 

@@ -23,6 +23,8 @@ export async function start({ port } = {}) {
           env: {
             DB: { type: "d1", name: "tachyon" },
             MEDIA: { type: "r2", name: "tachyon-media" },
+            PREVIEW_SECRET: text("test-preview-secret"),
+            PUBLIC_ORIGIN: text("https://t"), // the MCP resource's URL must be https (src/oauth.ts)
             SESSION_SECRET: text(SECRET),
             GOOGLE_CLIENT_ID: text("x"),
             GOOGLE_CLIENT_SECRET: text(""),

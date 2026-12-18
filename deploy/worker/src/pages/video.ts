@@ -28,7 +28,7 @@ const RATIO_ORDER = ["1x1", "4x5", "2x3", "16x9"]; // spine/formats.py RATIOS
 const CAPTION_MAX = 2200;
 const LOCKED = "too late: it is already publishing or live";
 
-interface Slot {
+export interface Slot {
   p: Page;
   slot: string;
   row: PostRow;
@@ -41,7 +41,7 @@ interface Slot {
   formats: string[]; // the reel's other formats a PC sent up (post_formats), in RATIO_ORDER
 }
 
-async function load(p: Page, slot: string): Promise<Slot> {
+export async function load(p: Page, slot: string): Promise<Slot> {
   const row = await post(p.c, slot);
   const f = await files(p.c, slot);
   const m = await p.env.DB.prepare("SELECT host FROM media WHERE client = ? AND slot_id = ? LIMIT 1").bind(p.client.id, slot).first<{ host: string }>();
@@ -51,12 +51,12 @@ async function load(p: Page, slot: string): Promise<Slot> {
 
 /** The job making the video (app.py's revise.json): one still at work wins over a newer one that failed or was
     cancelled, so the page reads busy and shows no buttons while it runs; otherwise the newest. */
-function making(jobs: Record<string, JobRow>): JobRow | undefined {
+export function making(jobs: Record<string, JobRow>): JobRow | undefined {
   const all = [jobs.produce, jobs.revise, jobs.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id);
   return all.find((j) => working(j)) ?? all[0];
 }
 
-function open_(j: JobRow | undefined): boolean {
+export function open_(j: JobRow | undefined): boolean {
   return working(j);
 }
 
@@ -73,17 +73,17 @@ async function enqueue(s: Slot, kind: string, payload: Json | null): Promise<voi
 }
 
 /** The text goes out with the container: editable until it is publishing or live. */
-function locked(s: Slot): boolean {
+export function locked(s: Slot): boolean {
   return CAPTION_LOCKED.has(s.row.state) || Boolean(s.row.published_at);
 }
 
 /** The label is a container flag too, and a due QUEUED slot is the cron's within the minute. */
-function labelLocked(s: Slot): boolean {
+export function labelLocked(s: Slot): boolean {
   return locked(s) || publishing(s.row, s.p.now);
 }
 
 /** The Page token opened for this request only; never on a page. */
-async function graphFor(p: Page, fetcher: Fetcher): Promise<Graph> {
+export async function graphFor(p: Page, fetcher: Fetcher): Promise<Graph> {
   const r = await p.env.DB.prepare("SELECT token_enc FROM clients WHERE id = ?").bind(p.client.id).first<{ token_enc: string | null }>();
   if (!r?.token_enc || !p.client.ig_user_id) throw new HttpError(409, "connect", "Instagram is not connected: Connect it first");
   return new Graph(await open(r.token_enc, p.env.TOKEN_SECRET), fetcher);
@@ -416,15 +416,15 @@ function igUrl(v: unknown): string {
   }
 }
 
-function songLocked(s: Slot): boolean {
+export function songLocked(s: Slot): boolean {
   return locked(s) || publishing(s.row, s.p.now);
 }
 
 /** One row of the picker, spine/tracks.py's shape. */
-interface Track { id: string; title: string; artist?: string | null; mood?: string | null; duration?: number | null; cover?: string | null; preview?: string | null; file?: string | null; audio_id?: string; link?: string | null }
+export interface Track { id: string; title: string; artist?: string | null; mood?: string | null; duration?: number | null; cover?: string | null; preview?: string | null; file?: string | null; audio_id?: string; link?: string | null }
 
 /** The PC's library as it sent it up (spine/worker.py sync_music): tracks.json in R2. */
-async function library(p: Page): Promise<{ tracks: Track[]; ig_queries: string[] }> {
+export async function library(p: Page): Promise<{ tracks: Track[]; ig_queries: string[] }> {
   const o = await p.env.MEDIA.get(`${p.client.id}/music/tracks.json`);
   if (!o) return { tracks: [], ig_queries: [] };
   try {
@@ -492,7 +492,7 @@ async function igList(p: Page, graph: Graph, q: string, queries: string[]): Prom
 
 /** An Instagram song seen in any cached list (for the pick: the form carries only its id), from the
  * newest list: Instagram's download links expire, an older list's can be dead (w50-03). */
-async function igKnown(p: Page, id: string): Promise<Track | null> {
+export async function igKnown(p: Page, id: string): Promise<Track | null> {
   const lists = Object.values(await igCache(p)).filter((v) => v && typeof v === "object").sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   for (const v of lists) for (const t of v.tracks ?? []) if (t.id === id) return t;
   return null;
@@ -567,7 +567,7 @@ export async function trackFile(p: Page, id: string, req: Request): Promise<Resp
 }
 
 /** Recent posts on the account that no slot is linked to yet, newest first. */
-async function candidates(p: Page, graph: Graph): Promise<Json[]> {
+export async function candidates(p: Page, graph: Graph): Promise<Json[]> {
   const rows = await graph.recentMedia(String(p.client.ig_user_id), FIELDS);
   const linked = new Set((await posts(p.c, null)).map((r) => r.ig_media_id).filter(Boolean));
   return rows.filter((r) => !linked.has(String(r.id)));

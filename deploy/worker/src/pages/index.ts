@@ -62,7 +62,7 @@ class NotActive extends Error {
 
 /** `gate`: a client that is not active has only its setup page (src/pages/setup.ts). */
 async function pageOf(env: Page["env"], user: UserRow, client: string, now: number, gate = false): Promise<Page> {
-  const c: Ctx = { env, client, by: user.id, now };
+  const c: Ctx = { env, client, by: user.id, now, ...(env.MCP ? { via: "claude" as const } : {}) };
   const info = (await clientRow(c)) as unknown as ClientInfo;
   const mine = await clientsOf(env, user);
   const nav = (await env.DB.prepare(`SELECT id, name FROM clients WHERE id IN (${mine.map(() => "?").join(", ")}) ORDER BY name`).bind(...mine).all<{ id: string; name: string }>()).results;
@@ -87,6 +87,7 @@ async function pagesOf(req: Request, env: Page["env"], ctx: ExecutionContext, us
     return await routes(req, env, ctx, user, url, now, fetcher);
   } catch (e) {
     if (!(e instanceof NotActive)) throw e;
+    if (env.MCP) throw new HttpError(409, "setup", "the project is still being set up: finish its setup first"); // the MCP wants the refusal, not the setup page
     // the client's own address shows the setup; every other page of it leads there
     const home = url.pathname.replace(/\/+$/, "") === path(e.page.client.id);
     return home && req.method === "GET" ? renderSetup(e.page, url.searchParams) : redirect(path(e.page.client.id));
@@ -106,7 +107,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
     try {
       return await run();
     } catch (e) {
-      if (e instanceof HttpError) return errorPage(e.status, e.detail ?? e.message, back);
+      if (e instanceof HttpError && !env.MCP) return errorPage(e.status, e.detail ?? e.message, back);
       throw e;
     }
   };
@@ -167,7 +168,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       if (b === "schedule") return await schedule(page, form);
       return await flag(page, form);
     } catch (e) {
-      if (e instanceof HttpError) return errorPage(e.status, e.detail ?? e.message, back);
+      if (e instanceof HttpError && !env.MCP) return errorPage(e.status, e.detail ?? e.message, back);
       throw e;
     }
   }
@@ -191,6 +192,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
     if (req.method === "POST" && action) return await act(page, slot!, action, await formOf(req), fetcher);
     return null;
   } catch (e) {
+    if (env.MCP) throw e; // src/mcp.ts turns it into the tool's answer
     // a refused action on a video says why on the video page itself (a member's page only), not on a page of its own
     if (e instanceof HttpError && page && video && req.method === "POST" && e.status < 500) {
       try {

@@ -7,7 +7,7 @@ import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-execFileSync("node_modules/.bin/esbuild", ["src/index.ts", "--bundle", "--format=esm", "--log-level=warning", "--outfile=.test/index.mjs"], { cwd: root });
+execFileSync("node_modules/.bin/esbuild", ["src/index.ts", "--bundle", "--format=esm", "--external:cloudflare:workers", "--log-level=warning", "--outfile=.test/index.mjs"], { cwd: root });
 
 const { mf } = await start({ port: 0 });
 const url = (await mf.ready).toString().replace(/\/$/, "");
