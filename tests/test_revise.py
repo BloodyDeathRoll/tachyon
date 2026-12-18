@@ -87,7 +87,8 @@ def test_qa_fails_on_a_verdict_not_on_a_word_in_its_reason():
 
 
 def _claude_says(monkeypatch, R, answer, code=0):
-    """`_look` with ffmpeg and Claude replaced: the sheet is written, Claude answers `answer`."""
+    """`_look` with ffmpeg and Claude replaced: the sheet is written, Claude answers `answer`.
+    Returns the prompts Claude got (on the command line, or on stdin as plat.call sends it on Windows)."""
     import subprocess as sp
     from pathlib import Path
     prompts = []
@@ -96,7 +97,7 @@ def _claude_says(monkeypatch, R, answer, code=0):
     monkeypatch.setattr(R, "_run", lambda cmd, cwd=None: Path(cmd[4]).write_bytes(b"jpg"))
 
     def run(cmd, **kw):
-        prompts.append(cmd)
+        prompts.append(kw.get("input") or cmd[2])
         return sp.CompletedProcess(cmd, code, answer, "")
 
     monkeypatch.setattr(R.subprocess, "run", run)
@@ -108,7 +109,7 @@ def test_look_reads_one_answer_per_file_and_cleans_up(tmp_path, monkeypatch):
     prompts = _claude_says(monkeypatch, R, "I read both sheets.\n\nREEL: SAFE - only the phone screen continues below.\n**STORY: UNSAFE** - \"Link in bio\" is cut by the bottom band, frame 8\n")
     seen = R._look(tmp_path, {"reel": "video.mp4", "story": "video-story.mp4"})
     assert seen == {"reel": (True, "only the phone screen continues below"), "story": (False, '"Link in bio" is cut by the bottom band, frame 8')}
-    assert len(prompts) == 1 and "REEL: " in " ".join(prompts[0]) and "STORY: " in " ".join(prompts[0])   # one Claude run for both
+    assert len(prompts) == 1 and "REEL: " in prompts[0] and "STORY: " in prompts[0]   # one Claude run for both
     assert not (tmp_path / ".safezone").exists()
 
 
@@ -129,7 +130,7 @@ def test_look_at_the_story_alone_asks_for_and_reads_the_story_line(tmp_path, mon
     from spine import revise as R
     prompts = _claude_says(monkeypatch, R, "STORY: SAFE - footage only\n")
     assert R._look(tmp_path, {"story": "video-story.mp4"}) == {"story": (True, "footage only")}
-    prompt = prompts[0][2]
+    prompt = prompts[0]
     assert "STORY: SAFE - " in prompt and "STORY: UNSAFE - " in prompt and "REEL:" not in prompt   # the form names the sheet asked about
     _claude_says(monkeypatch, R, "REEL: SAFE - footage only\n")   # the wrong label is no answer
     with pytest.raises(RuntimeError, match="no answer for the story"):
