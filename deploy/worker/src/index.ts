@@ -32,6 +32,9 @@
 //   POST /api/db/<client>/<op>  {...args}          -> the op's result (src/db.ts: spine/db.py's
 //                                                     methods, for a member of the client)
 //   /api/admin/users | memberships | clients       -> src/admin.ts, admins only
+//   POST /v1/briefs, GET /v1/briefs/<id>[/performance], GET /v1/health
+//                                                  -> src/muse.ts: the daily brief of the client's Muse agent, a video per
+//                                                     opportunity; the client's key, no session
 //   GET  /pc/setup.cmd, /pc/boot.ps1, POST /pc/link/redeem, GET /api/pc/state | bundle,
 //   PUT  /api/admin/pc/bundle                      -> src/pc.ts: a member's Windows PC, connected with one file
 //
@@ -48,6 +51,7 @@ import { TokenError, verifyIdToken, type GoogleClaims } from "./google.ts";
 import { HttpError, json } from "./http.ts";
 import { HOST_SEEN_MS, insertJob, JOB_KINDS } from "./jobs.ts";
 import { clientsOf, member, servedBy, type UserRow } from "./members.ts";
+import { MAX_BRIEF_BYTES, v1 } from "./muse.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
 import { bootScript, bundle as pcBundle, putBundle, redeem, setupFile, state as pcState } from "./pc.ts";
@@ -119,11 +123,11 @@ interface JobRow {
   updated_at: number;
 }
 
-async function readJson(req: Request): Promise<Record<string, unknown>> {
+async function readJson(req: Request, max = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
   const len = Number(req.headers.get("Content-Length") ?? "0");
-  if (len > MAX_BODY_BYTES) throw new HttpError(413, "body");
+  if (len > max) throw new HttpError(413, "body");
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "body");
+  if (text.length > max) throw new HttpError(413, "body");
   try {
     const v: unknown = text ? JSON.parse(text) : {};
     if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error();
@@ -695,6 +699,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (path === "/pc/link/redeem" && req.method === "POST") return redeem(env, await readJson(req), now);
 
   const p = path.split("/").slice(1);
+  // the client's Muse agent is no user: its key says which client this is (src/muse.ts)
+  if (p[0] === "v1") return v1(req, env, p, () => readJson(req, MAX_BRIEF_BYTES), now, url.origin);
   let user: UserRow;
   try {
     user = await auth(req, env, ctx, now, path);

@@ -27,6 +27,22 @@ venvs, Remotion and the service (its header says what it needs first). Run it ag
    (`spine/worker.py` `ARGV`). The crontab's `spine.week auto` and publish lines stay
    until phase 4's cron takes them over.
 
+## The Muse agent's daily brief
+
+A client's Muse agent (Meta's agent, connected to its Instagram; Rosa's is "DD") sends one brief
+a day with three ranked opportunities, to its own spec (`src/muse.ts`, schema
+`ros-surf.tachyon-brief/v1`): `POST /v1/briefs` (202, a job per opportunity; the `brief_id` is the
+idempotency key), `GET /v1/briefs/<id>` (where each video stands), `GET /v1/briefs/<id>/performance`
+(the newest numbers of the live ones), `GET /v1/health`. An opportunity is the prompt of a
+`produce` job, as Calendar > Add new makes one, on the next free Muse slot at least two hours ahead
+(`MUSE_SLOTS`, UTC, or the client's grants `muse_slots`); the video waits for approval like any
+other. An expired opportunity, one classified `ignore`, or one that would expire before its slot is
+left out (`skipped`). Not read, the operator's call: `approval_mode` (always review),
+`target_platforms` (Instagram only), `template_id`. The agent is no user: it sends the client's
+key, made on the Settings page (**Muse > New key**) and shown there once with the base URL.
+Before the deploy that brings this in: `npm run db:remote` (the `muse_keys`, `muse_briefs` and
+`muse_jobs` tables).
+
 ## A member's Windows PC, with one file
 
 What a member does, and nothing else (no terminal, no GitHub account, nothing typed or pasted):
