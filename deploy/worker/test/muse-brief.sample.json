@@ -1,0 +1,77 @@
+{
+  "schema": "ros-surf.tachyon-brief/v1",
+  "brief_id": "brief_2026-12-18",
+  "date": "2026-12-18",
+  "generated_at": "2026-12-18T12:22:00Z",
+  "window_scanned": "2026-12-11/2026-12-18",
+  "headline": "Pipe Masters owns attention, Stab owns debate, nobody owns the free spot-level forecast answer.",
+  "brand": {
+    "name": "Ros Surf",
+    "also_called": "Rosa",
+    "instagram": "@rosa_surf_forecast",
+    "followers_baseline": 67,
+    "positioning": "Free surf forecast app and website, almost 7,000 spots worldwide, no ads. By surfers, for surfers."
+  },
+  "guardrails": [
+    "Never reuse competitor footage, photos or copy.",
+    "Pull live forecast values from Rosa at generation time; never hard-code numbers from the brief.",
+    "Every post ends with one comment mechanic."
+  ],
+  "opportunities": [
+    {
+      "opportunity_id": "opp_2026-12-18_1",
+      "rank": 1,
+      "title": "Why Pipeline only works on a NW swell",
+      "classification": "ride_the_moment",
+      "relevance_score": 9,
+      "confidence": "high",
+      "sentiment": "awe_curiosity",
+      "time_sensitive": true,
+      "expires_at": "2026-12-21T23:59:59Z",
+      "hook": "Pipeline is not always Pipeline. It needs one swell direction — or it shuts down.",
+      "script_beats": [
+        "North Pacific map, NW swell lines travelling toward Oahu",
+        "Zoom to reef: how the angle lines up to create the barrel",
+        "Contrast with wrong direction: closeouts, no shape",
+        "End card: Rosa live Pipeline forecast, free, no ads"
+      ],
+      "visual_direction": "Animated swell map into reef cross-section; Rosa UI only at end. No competitor footage, photos or copy.",
+      "caption": "Everyone's watching Pipe. Almost nobody explains why it only turns on for a NW swell. We forecast almost 7,000 spots like this — free, no ads, no paywall. By surfers, for surfers.",
+      "cta": "What spot should we explain next?",
+      "target_platforms": ["instagram", "facebook"],
+      "format": {"aspect_ratio": "9:16", "max_duration_sec": 45, "language": "en", "captions": true},
+      "template_id": null,
+      "approval_mode": "draft_for_review",
+      "tachyon_fields": {
+        "spot": "Pipeline",
+        "live_forecast": "pull_from_rosa_at_generation",
+        "expiry": "while Pipe Masters conversation is hot"
+      }
+    },
+    {
+      "opportunity_id": "opp_2026-12-18_2",
+      "rank": 2,
+      "title": "Should a forecast rate a whole county 'fair to good'?",
+      "classification": "exploit_the_complaint",
+      "relevance_score": 10,
+      "hook": "'Fair to good.' For an entire county. Your break deserves better than that.",
+      "cta": "Comment your home break; reply to each with that spot's Rosa link.",
+      "approval_mode": "draft_for_review"
+    },
+    {
+      "opportunity_id": "opp_2026-12-18_3",
+      "rank": 3,
+      "title": "Spot with a story — daily series",
+      "classification": "steal_the_format",
+      "relevance_score": 8,
+      "hook": "The spot's strangest true fact in one line.",
+      "cta": "Nominate tomorrow's spot.",
+      "approval_mode": "draft_for_review",
+      "tachyon_fields": {
+        "series": "spot_with_a_story",
+        "cadence": "daily",
+        "live_forecast": "pull_from_rosa_at_generation"
+      }
+    }
+  ]
+}

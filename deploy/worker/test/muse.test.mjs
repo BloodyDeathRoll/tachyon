@@ -2,6 +2,7 @@
 // from the Settings page, POST /v1/briefs once per brief_id with a video per opportunity on a Muse
 // slot, then the status and the numbers of those videos.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -217,4 +218,20 @@ test("the key says which client; its own slots; a client still in setup; a new k
   assert.notEqual(key, old);
   assert.equal((await call("GET", "/v1/health", undefined, { Authorization: `Bearer ${old}` })).status, 401);
   assert.equal((await call("GET", "/v1/health")).status, 200);
+});
+
+test("the agent's own sample brief (2026-12-18, as it sent it): 202, three jobs queued", async () => {
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const sample = JSON.parse(readFileSync(new URL("./muse-brief.sample.json", import.meta.url), "utf8"));
+  sample.brief_id = "brief_sample"; // rosa's brief_2026-12-18 is taken above
+  sample.opportunities[0].expires_at = "2099-12-21T23:59:59Z"; // the sample's own has passed by the time this runs
+  const r = await send(sample);
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.body.jobs.map((j) => [j.opportunity_id, j.rank, j.status]), [1, 2, 3].map((n) => [`opp_2026-12-18_${n}`, n, "queued"]));
+  for (const j of r.body.jobs) assert.match(j.job_id, /^\d{4}-w\d\d-\d\d$/);
+  const prompt = JSON.parse((await env.DB.prepare("SELECT payload FROM jobs WHERE slot_id = ?").bind(r.body.jobs[0].job_id).first()).payload).prompt;
+  assert.match(prompt, /Title: Why Pipeline only works on a NW swell\n\nHook \(the first 3 seconds\): Pipeline is not always Pipeline\./);
+  assert.match(prompt, /Beats:\n1\. North Pacific map, NW swell lines travelling toward Oahu\n2\. /);
+  assert.match(prompt, /Fields:\nspot: Pipeline\n/);
+  assert.equal((await call("GET", "/v1/briefs/brief_sample")).body.status, "generating");
 });
