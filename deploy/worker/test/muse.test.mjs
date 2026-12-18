@@ -1,5 +1,6 @@
-// Muse's daily scripts (src/muse.ts): the client's key from the Settings page, then each script a
-// new video on a Muse slot with its `produce` job, once, three a day.
+// The daily brief of a client's Muse agent (src/muse.ts, the agent's own spec): the client's key
+// from the Settings page, POST /v1/briefs once per brief_id with a video per opportunity on a Muse
+// slot, then the status and the numbers of those videos.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { mint } from "../src/session.ts";
@@ -17,28 +18,40 @@ after(() => mf.dispose());
 const cookie = async (id) => `s=${await mint({ sub: String(id), exp: NOW + 3600_000, ep: 0 }, SECRET)}`;
 const count = async (sql, ...args) => (await env.DB.prepare(sql).bind(...args).first()).n;
 
-async function send(client, body, headers = { Authorization: `Bearer ${key}` }) {
-  const res = await mf.dispatchFetch(`http://t/api/muse/${client}/scripts`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
-  return { status: res.status, body: await res.json() };
+async function call(method, path, body, headers = { Authorization: `Bearer ${key}` }) {
+  const res = await mf.dispatchFetch(`http://t${path}`, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: res.status, body: await res.json(), headers: res.headers };
 }
+const send = (brief, headers) => call("POST", "/v1/briefs", brief, headers ?? { Authorization: `Bearer ${key}`, "Idempotency-Key": brief.brief_id });
 
 async function makeKey(user = 1, client = "rosa") {
   const res = await mf.dispatchFetch(`http://t/${client}/muse-key`, { method: "POST", headers: { Cookie: await cookie(user) }, redirect: "manual" });
   const text = await res.text();
-  return { status: res.status, text, key: /Bearer (tk_[0-9a-f]{64})/.exec(text)?.[1] };
+  return { status: res.status, text, key: />(tk_[0-9a-f]{64})</.exec(text)?.[1] };
 }
 
-const three = { brief: "Bali had the most saves this week.", opportunities: [{ title: "Uluwatu at dawn", script: "Open on the cliff. Say the swell is 6 ft at 14 s." }, { title: "Why 14 seconds matters", script: "Period over height." }, { script: "The channel at Padang." }] };
+const opp = (day, rank, more = {}) => ({
+  opportunity_id: `opp_${day}_${rank}`, rank, title: `Idea ${rank}`, classification: "ride_the_moment", relevance_score: 8, confidence: "high", time_sensitive: false,
+  why_it_works: "People saved the last one.", source_links: ["https://www.instagram.com/reel/other/"], hook: { on_screen: "6 ft at 14 s", voice: "Look at that period." },
+  script_beats: ["Open on the cliff.", "Show the chart."], visual_direction: "Satellite, then the app.", caption: "Dawn at the reef.", cta: "Which spot next?",
+  target_platforms: ["instagram", "facebook"], format: { aspect_ratio: "9:16", max_duration_sec: 45, language: "en", captions: true }, approval_mode: "auto_publish",
+  tachyon_fields: { spot: "Uluwatu", live_forecast: "pull_from_rosa_at_generation" }, ...more,
+});
+const brief = (day, more = {}) => ({
+  schema: "ros-surf.tachyon-brief/v1", brief_id: `brief_${day}`, date: day, headline: "Long period swell is the story.", guardrails: ["No competitor footage."],
+  competitor_snapshot: [{ name: "Other", handle: "@other" }], opportunities: [opp(day, 1), opp(day, 2), opp(day, 3)], ...more,
+});
 
-test("no key, a wrong key, a session token: 401, and nothing is made", async () => {
-  assert.equal((await send("rosa", three, {})).status, 401);
-  assert.equal((await send("rosa", three, { Authorization: "Bearer tk_nope" })).status, 401);
-  assert.equal((await send("rosa", three, { Authorization: `Bearer ${(await cookie(1)).slice(2)}` })).status, 401);
-  assert.equal((await send("nobody", three, { Authorization: "Bearer tk_nope" })).status, 401);
+test("no key, a wrong key, a session token: 401 on every route, and nothing is made", async () => {
+  for (const h of [{}, { Authorization: "Bearer tk_nope" }, { Authorization: `Bearer ${(await cookie(1)).slice(2)}` }]) {
+    assert.equal((await send(brief("2026-12-18"), h)).status, 401);
+    assert.equal((await call("GET", "/v1/health", undefined, h)).status, 401);
+    assert.equal((await call("GET", "/v1/briefs/brief_2026-12-18", undefined, h)).status, 401);
+  }
   assert.equal(await count("SELECT count(*) AS n FROM posts"), 0);
 });
 
-test("Settings makes the key and shows it once; the table holds its hash", async () => {
+test("Settings makes the key and shows it once with the address; the table holds its hash", async () => {
   const page = await (await mf.dispatchFetch("http://t/rosa/settings", { headers: { Cookie: await cookie(1) } })).text();
   assert.match(page, /<b>Muse<\/b>/);
   assert.match(page, /No key yet\./);
@@ -46,7 +59,7 @@ test("Settings makes the key and shows it once; the table holds its hash", async
   const made = await makeKey();
   assert.equal(made.status, 200);
   assert.ok(made.key);
-  assert.match(made.text, /POST http:\/\/t\/api\/muse\/rosa\/scripts/);
+  assert.match(made.text, />http:\/\/t\/v1</);
   key = made.key;
   const row = await env.DB.prepare("SELECT * FROM muse_keys WHERE client = 'rosa'").first();
   assert.match(row.hash, /^[0-9a-f]{64}$/);
@@ -56,89 +69,152 @@ test("Settings makes the key and shows it once; the table holds its hash", async
   assert.doesNotMatch(again, /tk_/);
   assert.match(again, /Key made /);
   assert.equal((await makeKey(2)).status, 403); // bob is no member of rosa
+  assert.deepEqual((await call("GET", "/v1/health")).body, { ok: true, version: "1" });
+  assert.ok((await env.DB.prepare("SELECT used_at FROM muse_keys WHERE client = 'rosa'").first()).used_at);
 });
 
-test("three scripts: three videos on Muse's slots, each a produce job; sent again they are the same videos", async () => {
-  const r = await send("rosa", three);
-  assert.equal(r.status, 200);
-  assert.deepEqual(r.body.videos.map((v) => v.status), ["queued", "queued", "queued"]);
-  assert.deepEqual(r.body.videos.map((v) => v.title), ["Uluwatu at dawn", "Why 14 seconds matters", "Muse video"]);
-  const ats = r.body.videos.map((v) => v.publish_at);
+test("a brief: 202, three videos on Muse's slots, each a produce job; sent again it is the same brief", async () => {
+  const b = brief("2026-12-18");
+  const r = await send(b);
+  assert.equal(r.status, 202);
+  assert.equal(r.body.brief_id, "brief_2026-12-18");
+  assert.equal(r.body.status, "accepted");
+  assert.deepEqual(r.body.jobs.map((j) => [j.opportunity_id, j.rank, j.status]), [1, 2, 3].map((n) => [`opp_2026-12-18_${n}`, n, "queued"]));
+  const ats = r.body.jobs.map((j) => j.publish_at);
   assert.equal(new Set(ats).size, 3);
   for (const at of ats) {
     assert.ok(["10:30", "14:30", "22:30"].includes(at.slice(11, 16)), at);
     assert.ok(Date.parse(at) >= Date.now() + 2 * 3600_000 - 60_000, at);
   }
-  assert.deepEqual([...ats].sort(), ats); // the next three, in order
-  assert.ok(Date.parse(ats[2]) - Date.parse(ats[0]) < 36 * 3600_000);
-  const v = r.body.videos[0];
-  assert.equal(v.url, `http://t/rosa/v/${v.slot_id}`);
-  const row = await env.DB.prepare("SELECT * FROM posts WHERE slot_id = ?").bind(v.slot_id).first();
+  assert.deepEqual([...ats].sort(), ats); // rank 1 first
+  const j = r.body.jobs[0];
+  const row = await env.DB.prepare("SELECT * FROM posts WHERE slot_id = ?").bind(j.job_id).first();
   assert.equal(row.state, "BRIEFED");
-  assert.equal(row.scheduled_at, v.publish_at);
-  assert.equal(row.angle, "Uluwatu at dawn");
-  assert.equal(row.engine, "html");
-  const job = await env.DB.prepare("SELECT * FROM jobs WHERE kind = 'produce' AND slot_id = ?").bind(v.slot_id).first();
+  assert.equal(row.scheduled_at, j.publish_at);
+  assert.equal(row.angle, "Idea 1");
+  const job = await env.DB.prepare("SELECT * FROM jobs WHERE kind = 'produce' AND slot_id = ?").bind(j.job_id).first();
   const payload = JSON.parse(job.payload);
-  assert.deepEqual(payload.argv, ["spine.manual", "produce", "rosa", v.slot_id]);
+  assert.deepEqual(payload.argv, ["spine.manual", "produce", "rosa", j.job_id]);
   assert.equal(payload.engine, "html");
-  assert.match(payload.prompt, /^An idea for one video, from Muse/);
-  assert.match(payload.prompt, /It is an idea, not an order/);
-  assert.match(payload.prompt, /Title: Uluwatu at dawn\n\nOpen on the cliff\. Say the swell is 6 ft at 14 s\.\n\nFrom the same brief:\nBali had the most saves this week\./);
   assert.equal(job.by, null);
-  assert.equal(job.state, "queued");
-  const meta = JSON.parse((await env.DB.prepare("SELECT text FROM post_files WHERE slot_id = ? AND name = 'meta.json'").bind(v.slot_id).first()).text);
-  assert.deepEqual(meta, { slot_id: v.slot_id, title: "Uluwatu at dawn", source: "prompt", plan: "manual", engine_choice: "html" });
-  assert.ok((await env.DB.prepare("SELECT used_at FROM muse_keys WHERE client = 'rosa'").first()).used_at);
+  assert.match(payload.prompt, /^An idea for one video, from DD/);
+  assert.match(payload.prompt, /It is an idea, not an order/);
+  assert.match(payload.prompt, /Title: Idea 1\n\nWhy it works: People saved the last one\.\n\nHook \(the first 3 seconds\):\non_screen: 6 ft at 14 s\nvoice: Look at that period\.\n\nBeats:\n1\. Open on the cliff\.\n2\. Show the chart\./);
+  assert.match(payload.prompt, /CTA idea: Which spot next\?\n\nLength: at most 45 seconds\n\nFields:\nspot: Uluwatu\nlive_forecast: pull_from_rosa_at_generation\n\nBrief headline: Long period swell is the story\.\n\nGuardrails of the brief: 1\. No competitor footage\./);
+  assert.doesNotMatch(payload.prompt, /instagram\.com|@other|auto_publish|facebook/); // evidence, the other accounts and what is the operator's call stay out
   // a Muse slot is none of the publishing slots: the calendar shows the video all the same
-  const cal = await (await mf.dispatchFetch(`http://t/rosa/calendar?w=${v.slot_id.slice(0, 8).toUpperCase()}`, { headers: { Cookie: await cookie(1) } })).text();
-  assert.ok(cal.includes(`/rosa/v/${v.slot_id}`));
+  const cal = await (await mf.dispatchFetch(`http://t/rosa/calendar?w=${j.job_id.slice(0, 8).toUpperCase()}`, { headers: { Cookie: await cookie(1) } })).text();
+  assert.ok(cal.includes(`/rosa/v/${j.job_id}`));
 
-  const again = await send("rosa", three, { "X-Tachyon-Key": key }); // the other header; whitespace does not make a new script
-  assert.equal(again.status, 200);
-  assert.deepEqual(again.body.videos.map((x) => [x.status, x.slot_id, x.publish_at]), r.body.videos.map((x) => ["duplicate", x.slot_id, x.publish_at]));
-  assert.equal((await send("rosa", { opportunities: [{ script: "  Period   over\nheight. " }] })).body.videos[0].status, "duplicate");
+  const again = await send(b);
+  assert.equal(again.status, 202);
+  assert.deepEqual(again.body.jobs.map((x) => [x.job_id, x.status]), r.body.jobs.map((x) => [x.job_id, "queued"]));
   assert.equal(await count("SELECT count(*) AS n FROM posts"), 3);
   assert.equal(await count("SELECT count(*) AS n FROM jobs"), 3);
+  const other = await send({ ...b, headline: "Changed." });
+  assert.equal(other.status, 409);
+  assert.equal(other.body.error, "idempotency");
 });
 
-test("a fourth script the same day is refused; a day later it is taken, past the slots in use", async () => {
-  const more = { opportunities: [{ title: "A fourth", script: "One more idea." }] };
-  const r = await send("rosa", more);
+test("the status follows the videos; the numbers come once one is live", async () => {
+  const jobs = (await env.DB.prepare("SELECT slot_id FROM muse_jobs WHERE brief_id = 'brief_2026-12-18' ORDER BY rank").all()).results.map((x) => x.slot_id);
+  let s = (await call("GET", "/v1/briefs/brief_2026-12-18")).body;
+  assert.equal(s.status, "generating");
+  assert.deepEqual(s.jobs.map((j) => [j.job_id, j.status, j.error]), jobs.map((id) => [id, "queued", null]));
+  assert.equal(s.jobs[0].preview_url, `http://t/rosa/v/${jobs[0]}`);
+  assert.deepEqual(s.jobs[0].published, []);
+  await env.DB.prepare("UPDATE jobs SET state = 'running' WHERE slot_id = ?").bind(jobs[0]).run();
+  await env.DB.prepare("UPDATE jobs SET state = 'failed', result = '\"render failed: no footage\"' WHERE slot_id = ?").bind(jobs[1]).run();
+  await env.DB.prepare("UPDATE posts SET state = 'NEEDS_APPROVAL' WHERE slot_id = ?").bind(jobs[2]).run();
+  s = (await call("GET", "/v1/briefs/brief_2026-12-18")).body;
+  assert.equal(s.status, "partially_failed");
+  assert.deepEqual(s.jobs.map((j) => j.status), ["generating", "failed", "ready_for_review"]);
+  assert.match(s.jobs[1].error, /render failed: no footage/);
+  await env.DB.prepare("UPDATE posts SET state = 'NEEDS_APPROVAL' WHERE slot_id IN (?, ?)").bind(jobs[0], jobs[1]).run();
+  assert.equal((await call("GET", "/v1/briefs/brief_2026-12-18")).body.status, "ready_for_review");
+  await env.DB.prepare("UPDATE posts SET state = 'QUEUED' WHERE slot_id IN (?, ?)").bind(jobs[0], jobs[1]).run();
+  await env.DB.prepare("UPDATE posts SET state = 'MEASURING', ig_media_id = '99', permalink = 'https://www.instagram.com/reel/abc/', published_at = '2026-12-18T22:30:05+00:00' WHERE slot_id = ?").bind(jobs[2]).run();
+  s = (await call("GET", "/v1/briefs/brief_2026-12-18")).body;
+  assert.equal(s.status, "scheduled");
+  assert.deepEqual(s.jobs.map((j) => j.status), ["scheduled", "scheduled", "published"]);
+  assert.deepEqual(s.jobs[2].published, [{ platform: "instagram", url: "https://www.instagram.com/reel/abc/", published_at: "2026-12-18T22:30:05.000Z" }]);
+
+  assert.deepEqual((await call("GET", "/v1/briefs/brief_2026-12-18/performance")).body.posts.map((p) => [p.job_id, p.views, p.measured_at]), [[jobs[2], null, null]]);
+  const snap = "INSERT INTO metric_snapshots (client, post_id, source, window, collected_at, metrics) VALUES ('rosa', ?, 'ig_media', ?, ?, ?)";
+  await env.DB.prepare(snap).bind(jobs[2], "24h", "2026-12-19T22:30:00+00:00", JSON.stringify({ views: 900, likes: 40, comments: 3, shares: 5, saved: 12 })).run();
+  await env.DB.prepare(snap).bind(jobs[2], "h1", "2026-12-19T01:00:00+00:00", JSON.stringify({ views: 100 })).run();
+  const perf = (await call("GET", "/v1/briefs/brief_2026-12-18/performance")).body;
+  assert.deepEqual(perf, { brief_id: "brief_2026-12-18", posts: [{
+    opportunity_id: "opp_2026-12-18_3", job_id: jobs[2], platform: "instagram", url: "https://www.instagram.com/reel/abc/", published_at: "2026-12-18T22:30:05.000Z",
+    views: 900, likes: 40, comments: 3, shares: 5, saves: 12, follower_delta: null, measured_at: "2026-12-19T22:30:00.000Z",
+  }] });
+  await env.DB.prepare("DELETE FROM posts WHERE slot_id = ?").bind(jobs[0]).run();
+  assert.deepEqual((await call("GET", "/v1/briefs/brief_2026-12-18")).body.jobs[0].error, "deleted");
+  assert.equal((await call("GET", "/v1/briefs/brief_2000-01-01")).status, 404);
+  assert.equal((await call("GET", "/v1/briefs/brief_2000-01-01/performance")).status, 404);
+  assert.equal((await call("GET", "/v1/nothing")).status, 404);
+});
+
+test("a second brief the same day: 429 with Retry-After; the next day's is taken", async () => {
+  const b = brief("2026-12-19");
+  const r = await send(b);
   assert.equal(r.status, 429);
-  assert.equal(r.body.error, "limit");
-  const mixed = await send("rosa", { opportunities: [three.opportunities[0], more.opportunities[0]] });
-  assert.equal(mixed.status, 200);
-  assert.deepEqual(mixed.body.videos.map((v) => v.status), ["duplicate", "refused"]);
-  assert.equal(await count("SELECT count(*) AS n FROM posts"), 3);
-  await env.DB.prepare("UPDATE muse_scripts SET created_at = created_at - 86400000").run();
-  const taken = (await env.DB.prepare("SELECT scheduled_at FROM posts").all()).results.map((x) => x.scheduled_at);
-  const next = await send("rosa", more);
-  assert.equal(next.status, 200);
-  assert.equal(next.body.videos[0].status, "queued");
-  assert.ok(!taken.includes(next.body.videos[0].publish_at));
-  assert.ok(next.body.videos[0].publish_at > taken.sort().at(-1));
+  assert.ok(Number(r.headers.get("Retry-After")) > 0);
+  assert.equal(await count("SELECT count(*) AS n FROM muse_briefs"), 1);
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const taken = (await env.DB.prepare("SELECT scheduled_at FROM posts WHERE state IN ('BRIEFED', 'NEEDS_APPROVAL', 'QUEUED')").all()).results.map((x) => x.scheduled_at);
+  const next = await send(b);
+  assert.equal(next.status, 202);
+  for (const j of next.body.jobs) assert.ok(!taken.includes(j.publish_at));
 });
 
-test("a body that is not 1 to 3 scripts is a 400", async () => {
-  const o = { script: "x" };
-  for (const body of [{}, { opportunities: [] }, { opportunities: [o, o, o, o] }, { opportunities: [{}] }, { opportunities: [{ script: " " }] }, { opportunities: ["x"] }, { opportunities: [{ script: "x".repeat(6001) }] }, { opportunities: [o], brief: 5 }]) {
-    assert.equal((await send("rosa", body)).status, 400, JSON.stringify(body).slice(0, 60));
-  }
+test("expired and ignored opportunities are left out; one that expires before its slot too", async () => {
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const day = "2026-12-20";
+  const soon = new Date(Date.now() + 60_000).toISOString();
+  const r = await send(brief(day, { opportunities: [opp(day, 1, { time_sensitive: true, expires_at: "2020-01-01T00:00:00Z" }), opp(day, 2, { classification: "ignore" }), opp(day, 3, { time_sensitive: true, expires_at: soon })] }));
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.body.jobs.map((j) => [j.status, j.job_id, j.error]), [["skipped", null, "expired"], ["skipped", null, "classified ignore"], ["skipped", null, "expires before the next free slot"]]);
+  const s = (await call("GET", `/v1/briefs/brief_${day}`)).body;
+  assert.equal(s.status, "failed");
+  assert.deepEqual(s.jobs.map((j) => [j.status, j.error]), [["skipped", "expired"], ["skipped", "classified ignore"], ["skipped", "expires before the next free slot"]]);
+  assert.deepEqual((await call("GET", `/v1/briefs/brief_${day}/performance`)).body.posts, []);
 });
 
-test("the client's own slots, a client still in setup, a new key in place of the old", async () => {
+test("a brief off the schema is a 400 that names each field", async () => {
+  const day = "2026-12-21";
+  const fields = async (b, headers) => {
+    const r = await send(b, headers);
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "schema");
+    return r.body.errors.map((e) => e.field);
+  };
+  assert.deepEqual(await fields({}), ["schema", "brief_id", "opportunities"]);
+  assert.deepEqual(await fields(brief(day, { schema: "v2" })), ["schema"]);
+  assert.deepEqual(await fields(brief(day), { Authorization: `Bearer ${key}`, "Idempotency-Key": "other" }), ["Idempotency-Key"]);
+  assert.deepEqual(await fields(brief(day, { opportunities: [opp(day, 1), opp(day, 2)] })), ["opportunities"]);
+  assert.deepEqual(await fields(brief(day, { opportunities: [opp(day, 1), opp(day, 1), opp(day, 3)] })), ["opportunities", "opportunities"]);
+  assert.deepEqual(
+    await fields(brief(day, { opportunities: [opp(day, 1, { title: " ", rank: 7 }), opp(day, 2, { hook: "", script_beats: [] }), opp(day, 3, { opportunity_id: "a b", expires_at: "soon" })] })),
+    ["opportunities[0].rank", "opportunities[0].title", "opportunities[1].script_beats", "opportunities[2].opportunity_id", "opportunities[2].expires_at"],
+  );
+  assert.deepEqual(await fields(brief(day, { opportunities: [opp(day, 1, { visual_direction: "x".repeat(13000) }), opp(day, 2), opp(day, 3)] })), ["opportunities[0]"]);
+  assert.equal(await count("SELECT count(*) AS n FROM muse_briefs WHERE brief_id = ?", `brief_${day}`), 0);
+});
+
+test("the key says which client; its own slots; a client still in setup; a new key in place of the old", async () => {
   await env.DB.prepare("UPDATE clients SET grants = ? WHERE id = 'acme'").bind(JSON.stringify({ muse_slots: ["03:15"] })).run();
-  const acme = (await makeKey(3, "acme")).key;
-  assert.equal((await send("acme", three)).status, 401); // rosa's key
-  const r = await send("acme", { opportunities: [{ script: "x" }, { script: "y" }] }, { Authorization: `Bearer ${acme}` });
-  assert.deepEqual(r.body.videos.map((v) => v.publish_at.slice(11, 16)), ["03:15", "03:15"]);
-  assert.notEqual(r.body.videos[0].publish_at, r.body.videos[1].publish_at);
+  const acme = { Authorization: `Bearer ${(await makeKey(3, "acme")).key}` };
+  const r = await send(brief("2026-12-18"), acme); // rosa's brief_id is no conflict: another client
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.body.jobs.map((j) => j.publish_at.slice(11, 16)), ["03:15", "03:15", "03:15"]);
+  assert.equal(await count("SELECT count(*) AS n FROM posts WHERE client = 'acme'"), 3);
+  assert.equal((await call("GET", "/v1/briefs/brief_2026-12-20", undefined, acme)).status, 404); // rosa's
   await env.DB.prepare("UPDATE clients SET status = 'setup' WHERE id = 'acme'").run();
-  assert.equal((await send("acme", { opportunities: [{ script: "z" }] }, { Authorization: `Bearer ${acme}` })).status, 409);
+  assert.equal((await send(brief("2026-12-25"), acme)).status, 409);
   const old = key;
   key = (await makeKey()).key;
   assert.notEqual(key, old);
-  assert.equal((await send("rosa", three, { Authorization: `Bearer ${old}` })).status, 401);
-  assert.equal((await send("rosa", three)).status, 200);
+  assert.equal((await call("GET", "/v1/health", undefined, { Authorization: `Bearer ${old}` })).status, 401);
+  assert.equal((await call("GET", "/v1/health")).status, 200);
 });

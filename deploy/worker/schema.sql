@@ -263,18 +263,29 @@ CREATE TABLE IF NOT EXISTS post_formats (      -- a reel's other formats in R2 (
   created_at INTEGER NOT NULL,                  -- ms, when it was sent up: the sweep drops it FORMAT_KEEP_MS later (src/cron.ts)
   PRIMARY KEY (client, slot_id, ratio)
 );
-CREATE TABLE IF NOT EXISTS muse_keys (         -- the key Muse sends a client's scripts with (src/muse.ts), one per client
+CREATE TABLE IF NOT EXISTS muse_keys (         -- the key the Muse agent of a client sends its daily brief with (src/muse.ts), one per client
   client     TEXT PRIMARY KEY,
-  hash       TEXT NOT NULL,                     -- sha256 of the key, hex: the key itself is shown once, on the Settings page
+  hash       TEXT NOT NULL UNIQUE,              -- sha256 of the key, hex: the key itself is shown once, on the Settings page
   created_by INTEGER,
   created_at INTEGER NOT NULL,
   used_at    INTEGER                            -- written at most every hour
 );
-CREATE TABLE IF NOT EXISTS muse_scripts (      -- a script Muse sent, and the video it became
+CREATE TABLE IF NOT EXISTS muse_briefs (       -- a daily brief that came in
   client     TEXT NOT NULL,
-  sha        TEXT NOT NULL,                     -- sha256 of the script: the same one sent again is the same video
-  slot_id    TEXT NOT NULL,
-  created_at INTEGER NOT NULL,                  -- ms: the daily limit counts these
-  PRIMARY KEY (client, sha)
+  brief_id   TEXT NOT NULL,                     -- the id the sender gave it, and its idempotency key
+  sha        TEXT NOT NULL,                     -- sha256 of the body: the same id with another body is refused
+  created_at INTEGER NOT NULL,                  -- ms: one brief a day
+  PRIMARY KEY (client, brief_id)
 );
-CREATE INDEX IF NOT EXISTS muse_recent ON muse_scripts(client, created_at);
+CREATE INDEX IF NOT EXISTS muse_recent ON muse_briefs(client, created_at);
+CREATE TABLE IF NOT EXISTS muse_jobs (         -- an opportunity of a brief, and the video it became
+  client         TEXT NOT NULL,
+  brief_id       TEXT NOT NULL,
+  opportunity_id TEXT NOT NULL,
+  rank           INTEGER NOT NULL,
+  title          TEXT NOT NULL,
+  slot_id        TEXT,                          -- posts.slot_id, null when left out
+  skip           TEXT,                          -- why it was left out (expired, classified ignore)
+  created_at     INTEGER NOT NULL,
+  PRIMARY KEY (client, brief_id, opportunity_id)
+);
