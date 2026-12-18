@@ -1238,6 +1238,12 @@ def schedule_card(client: str) -> str:
             f"</div></form></section>")
 
 
+def limit_held(st: dict) -> bool:
+    """A week Claude's limit stopped whose reset has not come: Continue would stop the same way."""
+    until = parse(st.get("resume_at"))
+    return bool(until and until > datetime.now(timezone.utc))
+
+
 def limit_body(base: str, wk: str, said: str, until: datetime | None = None) -> str:
     """Next week after Claude's usage limit stopped the run (the Worker's overview.ts weekCard): before
     the reset, why and when it goes on, with no button (it would fail the same way); after it, Continue now."""
@@ -2668,7 +2674,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif form.get("action") == "continue":   # after Claude's limit: the same batch, from where it stopped
                     wk = form.get("week") or W.next_week()
                     st = W.status(name, wk) or {}
-                    if st.get("state") == "limit" and not ((parse(st.get("resume_at")) or datetime.min.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc)):
+                    if st.get("state") == "limit" and not limit_held(st):
                         W.start(name, wk)
                 elif form.get("action") == "auto":
                     ws = W.settings(name)
