@@ -54,6 +54,9 @@ below the account with no video left closes (`expired`). Every status change is 
 trail: who, what, when, old, new. A blocker is its client's: another client's id is a 404.
 A PC's plan validation reaches it through the DB ops `blocker_raise`, `blockers`, `blocker`,
 `blocker_events` and `blocker_detach`.
+The member sees their open tasks at the top of the Overview ("Needs you", `src/pages/needs.ts`),
+one card per task with the videos it holds, and each task at `/<client>/needs/<id>`; a task
+assigned to the system or the operator is not on that list.
 Before the deploy that brings this in: `npm run db:remote` (the three tables).
 
 ## A member's Windows PC, with one file

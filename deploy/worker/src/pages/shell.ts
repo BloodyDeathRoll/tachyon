@@ -178,6 +178,7 @@ const ICONS: Record<string, string> = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
   briefcase: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
 };
 
 export function icon(name: string, size = 18): string {
@@ -208,6 +209,18 @@ export const CSS = LOCAL_CSS + `
 .adm .chip,.adm .rm{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 14px;border:1px solid rgba(0,0,0,.1);border-radius:10px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.25);color:#111;font:inherit;font-size:14px}.adm .chip i{width:6px;height:6px;border-radius:50%;background:var(--blue)}.adm .chip button{all:unset;display:grid;place-items:center;cursor:pointer;border-radius:4px}.adm .chip button:focus-visible{outline:2px solid var(--lime)}.adm .rm{cursor:pointer}.adm .rm.red{color:#C62828;border-color:rgba(34,34,34,.1)}.adm .rm:hover,.adm .chip:hover{border-color:rgba(0,0,0,.25)}
 .adm select.dd{appearance:none;-webkit-appearance:none;width:54px;height:36px;padding:0 12px 0 14px;border:0;border-radius:10px;background:#222;color:#fff;font:inherit;font-size:14px;cursor:pointer}.adm select.dd:hover{background:#2A2A2A}.adm select.dd:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 /* a new client's setup (the Figma screens "new client · 1-4"; src/pages/setup.ts) */
+/* "Needs you": the member's open tasks (src/pages/needs.ts) */
+.needs{border-color:#F5D06B;background:#FFFCF2}.needs h2{display:flex;align-items:center;gap:8px;color:var(--ink)}.needs h2 svg{color:#B7791F}
+.needs .nhead{margin:10px 0 0;font-size:18px;line-height:26px;font-weight:600}
+.ntasks,.nvids,.nvlist,.nhist ul{list-style:none;margin:0;padding:0}.ntask{margin-top:20px;padding-top:20px;border-top:1px solid #F1E3B5}.ntask:first-child{border-top:0;padding-top:0}
+.ntask h3{margin:0;font-size:16px;line-height:22px;font-weight:600}.ntask .row{align-items:flex-start}.ntask>p{margin:10px 0 0;color:var(--ink2);font-size:14.5px;line-height:22px}
+.nvids{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,150px));gap:12px;margin-top:14px}.nvids a{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.nvids img,.nvids .ph{width:100%;aspect-ratio:9/16;max-height:180px;object-fit:cover;border-radius:10px;background:#EFEFEF}.nvids .ph{display:grid;place-items:center;color:var(--ink3);font-weight:600}
+.nvids b{font-weight:600;font-size:13.5px;line-height:18px}.nvids small{color:var(--ink3)}.nvids a:hover b{text-decoration:underline}
+.nhist{margin-top:20px;font-size:14px}.nhist summary{cursor:pointer;color:var(--ink3);font-weight:500}.nhist li{margin-top:8px}
+.needpage .needs>p{margin:12px 0 0;color:var(--ink2);font-size:15px;line-height:24px}.needpage .needs>h2{margin-top:28px}
+.nvideo{padding:16px 0;border-bottom:1px solid #F1E3B5}.nvideo:last-child{border-bottom:0}.nvideo .hint{margin:2px 0 0}
+.nfacts{display:grid;gap:6px;margin-top:10px;font-size:14px}.nfacts p{margin:0;display:flex;gap:12px}.nfacts small{flex:none;width:120px;color:var(--ink3);font-size:13px}.nfacts mark{background:#FDE68A;border-radius:4px;padding:0 4px}
 .tag.need.fail{background:#FDECEC;color:#B42318}.tag.need.fail:before{display:block;background:#E5484D}   /* not "Needs approval" */
 .banner.ok{background:var(--lime-bg);color:var(--lime-ink);margin-bottom:20px}.banner.ok span,.acctpage .banner span{flex:1;font-weight:400}.banner.ok b,.acctpage .banner b{display:block;font-weight:600}
 .setup h1+.sub{margin-bottom:20px}.setup .card+.card,.setup .card+.btns,.setup .card+form{margin-top:20px}.setup .card>h2+*{margin-top:16px}
