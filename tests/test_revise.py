@@ -122,3 +122,15 @@ def test_look_with_no_answer_for_a_file_raises(tmp_path, monkeypatch):
     monkeypatch.setattr(R.plat, "which", lambda name: None)
     with pytest.raises(RuntimeError, match="no Claude on this PC"):
         R._look(tmp_path, {"reel": "video.mp4"})
+
+
+def test_look_at_the_story_alone_asks_for_and_reads_the_story_line(tmp_path, monkeypatch):
+    import pytest
+    from spine import revise as R
+    prompts = _claude_says(monkeypatch, R, "STORY: SAFE - footage only\n")
+    assert R._look(tmp_path, {"story": "video-story.mp4"}) == {"story": (True, "footage only")}
+    prompt = prompts[0][2]
+    assert "STORY: SAFE - " in prompt and "STORY: UNSAFE - " in prompt and "REEL:" not in prompt   # the form names the sheet asked about
+    _claude_says(monkeypatch, R, "REEL: SAFE - footage only\n")   # the wrong label is no answer
+    with pytest.raises(RuntimeError, match="no answer for the story"):
+        R._look(tmp_path, {"story": "video-story.mp4"})

@@ -409,7 +409,8 @@ def _look(slot_dir: Path, flagged: dict[str, str]) -> dict[str, tuple[bool, str]
                   "--every", f"{every:.2f}", "--width", "360", "--cols", "4"])
             shown = out.relative_to(ROOT) if out.is_relative_to(ROOT) else out
             sheets.append(f"{variant.upper()}: {plat.sh(shown)}")
-        names = " and ".join(v.upper() for v in flagged)
+        form = "\n".join(f"{v.upper()}: SAFE - <what is in the bands>\n{v.upper()}: UNSAFE - <what is in a band, which band, which frame>"
+                         for v in flagged)
         prompt = f"""Check the Instagram safe zones of one finished video. Read each image:
 {chr(10).join(sheets)}
 A sheet is frames of the video in time order, left to right, top to bottom. The green box is the
@@ -421,9 +422,8 @@ cut by the band's edge: a headline, a caption line, a number or label the film p
 the web address, a call to action.
 SAFE: the bands hold only background: footage, gradients, particles, or the rest of a phone screen
 or app page that continues past the part the film is showing.
-End with one line for each of {names}, exactly in this form:
-REEL: SAFE - <what is in the bands>
-REEL: UNSAFE - <what is in a band, which band, which frame>"""
+End with one verdict line for each sheet, exactly one of its two forms:
+{form}"""
         cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", "Read", "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL])
         try:
             r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=LOOK_TIMEOUT, **kw)
