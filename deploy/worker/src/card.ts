@@ -114,7 +114,12 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, before: Js
     await c.env.MEDIA.put(key, logo.bytes, { httpMetadata: { contentType: logo.type } });
     Object.assign(card, { logo: `clients/${c.client}/assets/logo.${logo.ext}`, logo_key: key, logo_sha: sha, logo_type: logo.type });
   }   // no new file: the logo the card already names stays, uploaded or in the repo
-  await c.env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = ?").bind(JSON.stringify(card), c.client).run();
+  // a kept uploaded logo is the one the card names now, not the one this form was opened with:
+  // a save from another tab may have replaced it (and deleted the old file) meanwhile
+  const kept = !logo && !!old && text(card.logo_key) === old;
+  const now = (f: string) => `'${f}', json_extract(grants, '$.closing_card.${f}')`;
+  const value = kept ? `json_patch(json(?), json_object(${["logo", "logo_key", "logo_sha", "logo_type"].map(now).join(", ")}))` : "json(?)";
+  await c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', ${value}) WHERE id = ?`).bind(JSON.stringify(card), c.client).run();
   if (old && old !== text(card.logo_key) && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);   // replaced or removed
   const done: number[] = [];
   if (lacks(card).length) return done;

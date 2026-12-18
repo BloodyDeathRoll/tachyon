@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { blockers, raise } from "../src/blockers.ts";
-import { lacks } from "../src/card.ts";
+import { lacks, saveCard } from "../src/card.ts";
 import { OPS, setState } from "../src/db.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -155,4 +155,17 @@ test("a video's own card without a handle shows none; a removed logo is gone fro
   const c = (await grants()).closing_card;
   assert.deepEqual([c.logo, c.logo_key], [undefined, undefined]);
   assert.equal(await env.MEDIA.get(key), null);
+});
+
+test("a save from a second tab, opened before a new logo was saved, keeps the new logo", async () => {
+  await post("/rosa/settings/brand", CARD, { bytes: PNG });
+  const stale = (await grants()).closing_card;   // the second tab's form was loaded here
+  await post("/rosa/settings/brand", CARD, { bytes: new Uint8Array([...PNG, 9]) });
+  const fresh = (await grants()).closing_card.logo_key;
+  assert.notEqual(fresh, stale.logo_key);
+  assert.equal(await env.MEDIA.get(stale.logo_key), null);   // the replaced logo is gone
+  await saveCard(ctx(), stale, { ...stale, cta: "Late tab" }, null);
+  const c = (await grants()).closing_card;
+  assert.deepEqual([c.cta, c.logo_key], ["Late tab", fresh]);   // never a card naming a deleted logo
+  assert.ok(await env.MEDIA.get(fresh));
 });
