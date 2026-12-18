@@ -28,7 +28,7 @@ export interface ClientInfo {
 
 /** What every page handler gets: the client, its grants, the DB context for the user. */
 export interface Page {
-  env: { DB: D1Database; MEDIA: R2Bucket; TOKEN_SECRET: string; FLASH?: string; MCP?: boolean }; // MCP: called by src/mcp.ts, which wants a refusal as the HttpError, not a page // FLASH: the note the last action left for this page (redirect, below)
+  env: { DB: D1Database; MEDIA: R2Bucket; TOKEN_SECRET: string; FLASH?: string; MCP?: boolean; GEMINI_API_KEY?: string }; // MCP: called by src/mcp.ts, which wants a refusal as the HttpError, not a page // FLASH: the note the last action left for this page (redirect, below)
   c: Ctx;
   user: UserRow;
   client: ClientInfo;
@@ -218,9 +218,19 @@ export const CSS = LOCAL_CSS + `
 .nvids img,.nvids .ph{width:100%;aspect-ratio:9/16;max-height:180px;object-fit:cover;border-radius:10px;background:#EFEFEF}.nvids .ph{display:grid;place-items:center;color:var(--ink3);font-weight:600}
 .nvids b{font-weight:600;font-size:13.5px;line-height:18px}.nvids small{color:var(--ink3)}.nvids a:hover b{text-decoration:underline}
 .nhist{margin-top:20px;font-size:14px}.nhist summary{cursor:pointer;color:var(--ink3);font-weight:500}.nhist li{margin-top:8px}
-.needpage .needs>p{margin:12px 0 0;color:var(--ink2);font-size:15px;line-height:24px}.needpage .needs>h2{margin-top:28px}
+.needpage .needs>p{margin:12px 0 0;color:var(--ink2);font-size:15px;line-height:24px}.needpage .needs h2{margin-top:28px}
 .nvideo{padding:16px 0;border-bottom:1px solid #F1E3B5}.nvideo:last-child{border-bottom:0}.nvideo .hint{margin:2px 0 0}
 .nfacts{display:grid;gap:6px;margin-top:10px;font-size:14px}.nfacts p{margin:0;display:flex;gap:12px}.nfacts small{flex:none;width:120px;color:var(--ink3);font-size:13px}.nfacts mark{background:#FDE68A;border-radius:4px;padding:0 4px}
+.ndone{display:inline-flex;align-items:center;gap:6px;color:#1B7F4B;font-size:13px;font-weight:600}.ngiven{margin:10px 0 0;padding:12px 14px;background:#fff;border-radius:10px;font-size:15px;line-height:24px}
+.ncap{margin-top:10px;font-size:13.5px}.ncap summary{cursor:pointer;color:var(--ink3);font-weight:500}.ncap p{margin:8px 0 0;white-space:pre-line;color:var(--ink2);line-height:21px}
+.nbox{margin-top:14px}.nreq{margin:0 0 8px;font-size:14px;font-weight:500}.nbox textarea{display:block;width:100%;min-height:110px;padding:12px 14px;border:1px solid #E5D7A8;border-radius:12px;background:#fff;font-size:16px;line-height:26px;resize:vertical}
+.nbox textarea:focus{outline:none;border-color:var(--ink)}.nbox textarea[aria-invalid=true]{border-color:#E5484D}
+.nmeter{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px;font-size:13px;color:var(--ink3)}.nmeter .wc{font-weight:600}.nmeter .wc.ok{color:#1B7F4B}.nmeter .wc.off{color:#B42318}
+.nticks{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}.nticks li{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#EFEFEF;color:var(--ink3)}.nticks li svg{opacity:.25}.nticks li.on{background:#DCFCE7;color:#166534}.nticks li.on svg{opacity:1}
+.nerr{margin:10px 0 0;padding:10px 14px;list-style:none;background:#FDECEC;color:#B42318;border-radius:10px;font-size:14px;line-height:21px;font-weight:500}.nerr li+li{margin-top:4px}
+.nact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nact .btn,.nsug .btn{padding:8px 14px;font-size:13.5px;background:#fff;border:1px solid var(--rule)}
+.nsug{margin-top:12px;padding:14px;border:1px dashed #C9B26A;border-radius:12px;background:#fff}.nsugh{margin:0;font-size:12px;font-weight:600;color:#8A6D1A;text-transform:uppercase;letter-spacing:.04em}.nsugt{margin:6px 0 10px;font-size:15px;line-height:24px}
+.nsubmit{display:flex;justify-content:flex-end;margin-top:20px}
 .tag.need.fail{background:#FDECEC;color:#B42318}.tag.need.fail:before{display:block;background:#E5484D}   /* not "Needs approval" */
 .banner.ok{background:var(--lime-bg);color:var(--lime-ink);margin-bottom:20px}.banner.ok span,.acctpage .banner span{flex:1;font-weight:400}.banner.ok b,.acctpage .banner b{display:block;font-weight:600}
 .setup h1+.sub{margin-bottom:20px}.setup .card+.card,.setup .card+.btns,.setup .card+form{margin-top:20px}.setup .card>h2+*{margin-top:16px}
@@ -364,6 +374,7 @@ const FLASH: Record<string, [string, string, boolean]> = {
   saved: ["Saved", "Your data was updated. You can view it under Settings.", true],
   draft: ["Saved", "Your changes are kept. Nothing is approved yet: choose Save and approve all when the file is right.", false],
   same: ["Nothing to save", "You did not change anything.", false],
+  lines: ["Lines saved", "They are in the video's plan now.", false],
 };
 
 function flashBanner(p: Page): string {
