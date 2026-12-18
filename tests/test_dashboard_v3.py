@@ -461,9 +461,11 @@ def test_each_video_goes_online_as_soon_as_it_is_made(client_dir, monkeypatch): 
     monkeypatch.setattr(WK, "sync_videos", lambda clients, cfg, only=None: log.append(("sent", only)) or [])
     assert W.prepare("demo", "2099-W02") == 0
     assert log == [("made", "2099-w02-01"), ("sent", "2099-w02-01"), ("made", "2099-w02-02"), ("sent", "2099-w02-02")]
-    monkeypatch.setattr(WK, "sync_videos", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    tried = []
     monkeypatch.setattr(RM, "config", lambda: None)
+    monkeypatch.setattr(WK, "sync_videos", lambda clients, cfg, only=None: tried.append(only) or (_ for _ in ()).throw(OSError("offline")))
     assert W.prepare("demo", "2099-W03") == 0   # offline: the loop sends it later, the week goes on
+    assert tried == ["2099-w03-01", "2099-w03-02"]
 
 
 def test_an_edit_that_hits_claude_s_limit_says_so_with_its_reset(client_dir, monkeypatch):  # noqa: F811
