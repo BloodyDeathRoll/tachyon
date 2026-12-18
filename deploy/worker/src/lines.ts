@@ -5,7 +5,7 @@
 // asks for a version Tachyon writes to the same rules, which is only a suggestion until they
 // submit it themselves. Drafts are kept as they type, per video, until the lines are in.
 
-import { blocker, settle, type Blocker, type BlockerVideo } from "./blockers.ts";
+import { blocker, move, settle, type Blocker, type BlockerVideo } from "./blockers.ts";
 import { files, type Ctx } from "./db.ts";
 import type { Fetcher } from "./graph.ts";
 import { HttpError } from "./http.ts";
@@ -119,7 +119,7 @@ export interface Outcome {
 /** The member's lines for some of the task's videos. Each one that fits is written into its
     video's plan and resolved on the task, with its audit row; one that does not is not taken.
     The same lines sent twice change nothing the second time. */
-export async function submit(c: Ctx, id: number, given: Record<string, string>): Promise<Outcome> {
+export async function submit(c: Ctx, id: number, given: Record<string, string>, actor: "member" | "operator" = "member"): Promise<Outcome> {
   const b = await linesTask(c, id);
   const out: Outcome = { taken: [], problems: {}, texts: {}, blocker: b };
   for (const [slot, raw] of Object.entries(given)) {
@@ -138,8 +138,8 @@ export async function submit(c: Ctx, id: number, given: Record<string, string>):
     const DB = c.env.DB;
     const res = await DB.batch([
       DB.prepare("UPDATE blocker_videos SET value = ?, resolved_at = ? WHERE blocker_id = ? AND client = ? AND slot_id = ? AND resolved_at IS NULL").bind(value, c.now, id, c.client, slot),
-      DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) SELECT ?, ?, ?, ?, 'member', 'supplied', NULL, ?, ? WHERE changes() = 1")
-        .bind(id, c.client, c.now, c.by, slot, value),
+      DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) SELECT ?, ?, ?, ?, ?, 'supplied', NULL, ?, ? WHERE changes() = 1")
+        .bind(id, c.client, c.now, c.by, actor, slot, value),   // the operator's lines for a member: audited as theirs
       // the plan takes the lines only with the row that took them now (a race lost: neither)
       DB.prepare("INSERT INTO post_files (client, slot_id, name, text, updated_by, updated_at) SELECT ?, ?, 'meta.json', ?, ?, ? WHERE EXISTS (SELECT 1 FROM blocker_videos WHERE blocker_id = ? AND client = ? AND slot_id = ? AND resolved_at = ? AND value = ?)"
         + " ON CONFLICT(client, slot_id, name) DO UPDATE SET text = excluded.text, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
@@ -152,8 +152,22 @@ export async function submit(c: Ctx, id: number, given: Record<string, string>):
     }
   }
   if (out.taken.length) await system(c, `task:${id}`, `Lines received for ${out.taken.length === 1 ? "1 video" : `${out.taken.length} videos`}.`);
-  out.blocker = out.taken.length ? await settle(c, id, "member") : b;
+  if (Object.keys(out.problems).length) await rejected(c, b, actor, Object.keys(out.problems));
+  out.blocker = out.taken.length ? await settle(c, id, actor) : await blocker(c, id);
   return out;
+}
+
+export const ESCALATE_AFTER = 3; // tries that did not fit before the operator is asked to look
+
+/** A try that did not fit, in the audit trail; the third one on the task escalates it to the operator. */
+async function rejected(c: Ctx, b: Blocker, actor: string, slots: string[]): Promise<void> {
+  await c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, ?, 'rejected', NULL, NULL, ?)")
+    .bind(b.id, c.client, c.now, c.by, actor, JSON.stringify({ videos: slots })).run();
+  const n = (await c.env.DB.prepare("SELECT count(*) AS n FROM blocker_events WHERE blocker_id = ? AND client = ? AND what = 'rejected'").bind(b.id, c.client).first<{ n: number }>())?.n ?? 0;
+  if (n >= ESCALATE_AFTER && b.status === "open") {
+    await move(c, b.id, "escalated", "system", { why: `${n} tries did not fit` });
+    await system(c, `task:${b.id}`, "This did not fit a few times, so the Tachyon team will look at it with you here.");
+  }
 }
 
 type Generate = (model: string, prompt: string) => Promise<{ status: number; text: string }>;
