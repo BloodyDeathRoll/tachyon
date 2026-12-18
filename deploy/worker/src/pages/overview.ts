@@ -216,8 +216,9 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
     const files = await fileSlots(p.c.env.DB, p.client.id);
     const tags = planned.map((r) => tagFor(r, jobs.get(r.slot_id), files));
     const bad = tags.filter((t) => t?.[1] === "busy").length;
+    const nofile = tags.filter((t) => t?.[0] === NO_FILE).length;
     const failed = tags.filter((t) => t?.[0] === "Failed").length;
-    const left = [bad ? `${bad} still in production` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
+    const left = [bad - nofile ? `${bad - nofile} still in production` : "", nofile ? `${nofile} waiting for the file` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
     body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`
       + (!failed || bad || !mine ? "" : paused ? `${wait(paused)}<p class=hint>Re-run the ${failed} failed comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
         : again(`Re-run the ${failed} failed`, "Makes each failed video again from its brief."));
