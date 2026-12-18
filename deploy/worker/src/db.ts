@@ -47,6 +47,7 @@ export interface PostRow {
   story_sha?: string | null;
   container_id: string | null;
   publishing_at: string | null;
+  note?: string | null; // why it came to its state (setState's note)
   [k: string]: unknown;
 }
 

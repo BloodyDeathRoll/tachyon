@@ -194,13 +194,14 @@ test("approve: the next free slot, a planned slot kept, a passed or taken one re
   assert.match((await call("GET", "/rosa")).text, /Scheduled/);
   // planned slot kept, however far
   await waiting("a2", { scheduled_at: "2099-01-05T18:30:00+00:00" });
+  await env.DB.prepare("INSERT INTO media (client, slot_id, host, path, sha, size) VALUES ('rosa', 'a2', 'pc-a', 'video.mp4', NULL, 1)").run(); // its video is on a PC
   await call("POST", "/rosa/v/a2/decide", { form: { action: "approve" } });
   row = await post("a2");
   assert.equal(row.state, "APPROVED");
   assert.equal(row.scheduled_at, "2099-01-05T18:30:00+00:00");
   assert.equal((await env.DB.prepare("SELECT payload FROM jobs WHERE kind = 'upload' AND slot_id = 'a2'").first()).payload, null); // a host sends the file up
   // passed: refused, the operator reschedules
-  await waiting("a3", { scheduled_at: "2020-01-01T06:30:00+00:00" });
+  await waiting("a3", { scheduled_at: "2020-01-01T06:30:00+00:00", file: true });
   const passed = await call("POST", "/rosa/v/a3/decide", { form: { action: "approve" } });
   assert.equal(passed.status, 409);
   assert.match(passed.headers.get("Content-Type"), /text\/html/); // a page with the reason and a way back, not JSON
@@ -208,12 +209,12 @@ test("approve: the next free slot, a planned slot kept, a passed or taken one re
   assert.match(passed.text, /href='\/rosa\/v\/a3'/);
   assert.equal((await post("a3")).state, "NEEDS_APPROVAL");
   // taken by a2
-  await waiting("a4", { scheduled_at: "2099-01-05T18:30:00+00:00" });
+  await waiting("a4", { scheduled_at: "2099-01-05T18:30:00+00:00", file: true });
   const taken = await call("POST", "/rosa/v/a4/decide", { form: { action: "approve" } });
   assert.equal(taken.status, 409);
   assert.match(taken.text, /its slot is taken/);
   // an unslotted video takes the slot the page showed
-  await waiting("a5");
+  await waiting("a5", { file: true });
   const shown = /datetime="([^"]+)"/.exec((await call("GET", "/rosa/v/a5")).text)[1];
   await call("POST", "/rosa/v/a5/decide", { form: { action: "approve" } });
   assert.equal(Date.parse((await post("a5")).scheduled_at), Date.parse(shown));
@@ -268,6 +269,56 @@ test("a PC's own render shows as rendering with no buttons; when it fails there 
   assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM jobs WHERE slot_id = 'pc1'").first()).n, 1);   // nothing queued
 });
 
+test("QA failed twice reads QA failed, not Needs approval, and can still be approved", async () => {
+  await waiting("qf1", { file: true });
+  await env.DB.prepare("UPDATE posts SET state = 'NEEDS_INPUT' WHERE slot_id = 'qf1'").run();
+  const page = (await call("GET", "/rosa/v/qf1")).text;
+  assert.match(page, /<span class='tag need fail'>QA failed<\/span>/);
+  assert.doesNotMatch(page, />Needs approval</);
+  assert.match(page, /value=approve/);
+  assert.match((await call("GET", "/rosa")).text, /href='\/rosa\/v\/qf1'>(?:(?!<\/a>).)*QA failed/s);
+});
+
+test("a failed publish reads Publish failed with its reason, and Try again queues it", async () => {
+  await waiting("pf1", { file: true, scheduled_at: "2020-01-01T06:30:00+00:00" });
+  for (const st of ["APPROVED", "QUEUED", "PUBLISHING"]) await setState(ctx(), "pf1", st, null, {});
+  await setState(ctx(), "pf1", "FAILED", "Graph 500: try later", {});
+  const page = (await call("GET", "/rosa/v/pf1")).text;
+  assert.match(page, /<span class='tag need fail'>Publish failed<\/span>/);
+  assert.match(page, /Graph 500: try later/);
+  assert.match(page, /value=retry_publish/);
+  assert.doesNotMatch(page, /value=approve/);
+  assert.equal((await call("POST", "/rosa/v/a2/decide", { form: { action: "retry_publish" } })).status, 409); // not failed
+  assert.equal((await call("POST", "/rosa/v/pf1/decide", { form: { action: "retry_publish" } })).status, 303);
+  const row = await post("pf1");
+  assert.equal(row.state, "QUEUED");
+  assert.ok(Date.parse(row.scheduled_at) > Date.parse("2021-01-01T00:00:00Z")); // its time had passed: out now
+});
+
+test("posted by hand reads Post by hand, with Link and no Approve", async () => {
+  await waiting("mh1", { file: true });
+  await setState(ctx(), "mh1", "MANUAL_HANDOFF", "Graph refused it twice", {});
+  const page = (await call("GET", "/rosa/v/mh1")).text;
+  assert.match(page, /<span class='tag need'>Post by hand<\/span>/);
+  assert.match(page, /Graph refused it twice/);
+  assert.match(page, /href='\/rosa\/v\/mh1\/byhand'/);
+  assert.doesNotMatch(page, /value=approve/);
+});
+
+test("a made video with no file anywhere reads Waiting for the file, and Approve is refused", async () => {
+  await waiting("nf1");
+  const page = (await call("GET", "/rosa/v/nf1")).text;
+  assert.match(page, /<span class='tag busy'>Waiting for the file<\/span>/);
+  assert.doesNotMatch(page, /value=approve/);
+  assert.match((await call("GET", "/rosa")).text, /href='\/rosa\/v\/nf1'>(?:(?!<\/a>).)*Waiting for the file/s);
+  const r = await call("POST", "/rosa/v/nf1/decide", { form: { action: "approve" } });
+  assert.equal(r.status, 409);
+  assert.match(r.text, /not online yet/);
+  assert.equal((await post("nf1")).state, "NEEDS_APPROVAL");
+  await env.DB.prepare("INSERT INTO media (client, slot_id, host, path, sha, size) VALUES ('rosa', 'nf1', 'pc-a', 'video.mp4', NULL, 1)").run();
+  assert.match((await call("GET", "/rosa/v/nf1")).text, /value=approve/); // on a PC: approvable, it is sent up on approve
+});
+
 test("a video still being made reads In production with no buttons, even when a newer job failed", async () => {
   await waiting("mk1", { meta: { film: { engine: "html" } }, file: true });
   const ins = (kind, state) => env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, payload, state, holder, until, created_at, updated_at) VALUES (?, 'rosa', 'mk1', '{}', ?, 'pc-a', ?, 1, 1)")
@@ -297,7 +348,7 @@ test("the caption and first comment edit until PUBLISHING, then CAPTION_LOCKED",
 });
 
 test("publish now moves the slot to now and queues it; pause and resume", async () => {
-  await waiting("n1");
+  await waiting("n1", { file: true });
   assert.equal((await call("POST", "/rosa/v/n1/decide", { form: { action: "publish_now" } })).status, 409); // approve it first
   assert.equal((await call("POST", "/rosa/v/a2/decide", { form: { action: "publish_now" } })).status, 303);
   let row = await post("a2");

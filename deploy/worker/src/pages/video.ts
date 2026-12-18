@@ -19,7 +19,7 @@ import { viewsBlock } from "./overview.ts";
 import { previewSlots, slots, slotForApproval, takenSlots } from "./schedule.ts";
 import {
   ago, CAPTION_LOCKED, display, ENGINES, esc, icon, jobLine, jobResult, LIVE, mediaLatest, MOVABLE, NO_DELETE, num, overdue, page, parse, parseJson, path,
-  publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page,
+  publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page, FAIL_TAGS, NO_FILE,
 } from "./shell.ts";
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
 
@@ -190,6 +190,17 @@ function generateBox(s: Slot): string {
   return `<dialog class=dlg id=gennew><form method=post action='${path(s.p.client.id, s.slot)}/decide' class=rgbox onsubmit="return confirm('Replace this video with a new one? The current cut is deleted.')"><input type=hidden name=action value=generate><h2>Generate new</h2>${enginePick()}<label>What should the video be?<textarea name=prompt rows=5 placeholder='e.g. Same message, but lead with the swell map'></textarea></label><p class=hint style='margin:0'>${EMPTY_HINT} This video is replaced; the current cut is deleted.</p><div class=btns><button class='btn pri small'>Generate</button><button type=button class='btn sec small' onclick="this.closest('dialog').close()">Cancel</button></div></form></dialog>`;
 }
 
+/** Publishing failed twice (publish.ts fail): no Approve, it is approved already; post it in the app and link it. */
+function handoffCard(s: Slot): string {
+  const dl = s.row.r2_key ? `<a class='btn sec' href='${mediaUrl(s, "video")}' download>${icon("download", 16)}Download reel</a>` : "";
+  return `<section class=card><h2>Post it by hand</h2><p>Instagram refused it twice, so it is not tried again.${s.row.note ? ` Last error: ${esc(s.row.note)}` : ""}</p><p class=hint>Post it in the Instagram app, then link the post here so it gets tracked.</p><div class=btns>${dl}<a class='btn pri' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Link the post</a></div></section>`;
+}
+
+/** The first publish failed (FAILED): Try again puts it back in the queue, now if its time has passed. */
+function publishFailedCard(s: Slot): string {
+  return `<section class=card><h2>Publishing failed</h2><p>${s.row.note ? esc(s.row.note) : "Instagram did not take it."}</p><form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry_publish>${icon("redo")}Try again</button><a class='btn sec' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Posted it by hand</a></div><p class=hint>${overdue(s.row, s.p.now) || !s.row.scheduled_at ? "Its time has passed, so it goes out now." : `It goes out at its time, ${when(s.row.scheduled_at)}.`} A second failure hands it to you to post by hand.</p></form></section>`;
+}
+
 /** In place of Re-run while Claude's usage limit is reached: why, and when it comes back. */
 function pausedNote(l: { said: string; until: number }): string {
   return `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}. Re-run comes back at ${when(new Date(l.until).toISOString())}.</div>`;
@@ -342,7 +353,7 @@ function removeCard(s: Slot, title: string): string {
 export async function renderVideo(p: Page, slot: string, q: URLSearchParams = new URLSearchParams(), fetcher: Fetcher | null = null): Promise<Response> {
   const s = await load(p, slot);
   const { row, meta, jobs } = s;
-  const [label, cls] = tagFor(row, jobs) ?? ["Not on the plan", "busy"];
+  const [label, cls] = tagFor(row, jobs, new Set(s.host !== null ? [slot] : [])) ?? ["Not on the plan", "busy"];
   const music = q.get("music") ?? "file";
   const mq = (q.get("q") ?? "").trim().slice(0, 100);
   if (q.get("rows") === "1") return page(await musicCard(s, cls, music, mq, false, fetcher), 200); // the Instagram rows, fetched after the page (AUDIO_JS)
@@ -351,12 +362,15 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const whenLine = cls === "live" ? `<span class='tag live'>Live</span> &nbsp;since ${when(row.published_at)}`
     : cls === "sched" ? `<span class='tag sched'>${esc(label)}</span> &nbsp;${when(row.scheduled_at)}`
-    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : label === "Failed" ? "<span class='tag need fail'>Failed</span>" : "<span class='tag need'>Needs approval</span>";
+    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : `<span class='tag need${FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
 
   const blocks: string[] = [];
   if (cls === "need" && st?.state === "failed") blocks.push(errorCard(s, st));
   const nothingYet = st?.kind === "produce" && st.state !== "done" && !row.r2_key && !s.host;
-  if (cls === "need" && !nothingYet) blocks.push(reviewCard(s));
+  if (row.state === "MANUAL_HANDOFF") blocks.push(handoffCard(s));
+  else if (row.state === "FAILED") blocks.push(publishFailedCard(s));
+  else if (label === NO_FILE) blocks.push(`<section class=card><h2>Waiting for the file</h2><p>The video is made, but the PC that made it has not sent the file up yet. It comes here for approval when it does. This page refreshes itself.</p></section>`);
+  else if (cls === "need" && !nothingYet) blocks.push(reviewCard(s));
   else if (["APPROVED", "QUEUED", "PAUSED"].includes(row.state)) {
     blocks.push(`<section class=card><div class=row><h2>Review</h2>${motionPill(s)}</div><form method=post action='${path(p.client.id, slot)}/decide' class=crow><p>Approved. Something came up? Take the approval back and keep editing; it stays off Instagram until you approve again.</p><button class='btn sec' name=action value=revoke>${icon("edit", 16)}Edit</button></form></section>`);
   } else if (cls === "busy" && label === "In production") {
@@ -370,7 +384,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const right: string[] = [await whenCard(s, label, cls)];
   right.push(captionCard(s));
-  if (HAND_FROM.has(row.state)) {
+  if (HAND_FROM.has(row.state) && row.state !== "MANUAL_HANDOFF") {   // MANUAL_HANDOFF has its own card with Link
     right.push(`<section class=card><h2>Posted it by hand?</h2><div class=crow><p>Want to use a song only the Instagram app has? Post manually in the app, then link the post here so it gets tracked.</p><a class='btn sec' href='${path(p.client.id, slot)}/byhand'>${icon("link", 16)}Link</a></div></section>`);
   }
   const links = [`<a class='btn plain' href='${path(p.client.id, slot)}/qa'>QA report</a>`];
@@ -736,6 +750,7 @@ async function decide(s: Slot, form: FormData, back: string): Promise<Response> 
       break;
     }
     case "approve": {
+      if (!row.r2_key && s.host === null) throw new HttpError(409, "file", "the video file is not online yet: the PC that made it has not sent it up");
       if (s.meta.upload) {
         // a browser upload no PC has seen: the `spec` job's check must have passed (docs/CLOUDFLARE-PLAN.md, "Uploads")
         const sp = s.jobs.spec;
@@ -774,6 +789,12 @@ async function decide(s: Slot, form: FormData, back: string): Promise<Response> 
       await OPS.move!(p.c, { slot_id: slot, at: iso(p.now) });
       if (row.state === "APPROVED") await setState(p.c, slot, "QUEUED", null, {}); // the cron takes a due QUEUED slot within the minute
       break;
+    case "retry_publish": {
+      if (row.state !== "FAILED") throw new HttpError(409, "state", `only a video whose publish failed can be tried again (this one is ${row.state})`);
+      await setState(p.c, slot, "QUEUED", "publish tried again", {});
+      if (!row.scheduled_at || overdue(row, p.now)) await OPS.move!(p.c, { slot_id: slot, at: iso(p.now) }); // its time has passed: out now (FAILED cannot move, QUEUED can)
+      break;
+    }
     case "pause":
       if (row.state !== "PAUSED") await setState(p.c, slot, "PAUSED", "held off Instagram", {}); // a second click is a no-op
       break;

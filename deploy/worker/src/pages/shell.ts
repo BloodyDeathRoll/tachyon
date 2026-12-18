@@ -47,12 +47,13 @@ export const ENGINES: Record<string, string> = { html: "Claude", remotion: "Remo
 // state -> [label, css class]
 export const TAG: Record<string, [string, string]> = {
   NEEDS_APPROVAL: ["Needs approval", "need"],
-  NEEDS_INPUT: ["Needs approval", "need"],
+  NEEDS_INPUT: ["QA failed", "need"], // QA failed twice: it can still be approved, edited or made again
   APPROVED: ["Scheduled", "sched"], QUEUED: ["Scheduled", "sched"], PUBLISHING: ["Scheduled", "sched"],
   PAUSED: ["Paused", "sched"], // still a scheduled video, held off Instagram
   PUBLISHED: ["Live", "live"], MEASURING: ["Live", "live"], ANALYZED: ["Live", "live"],
   REMOVED: ["Removed", "live"],
-  MANUAL_HANDOFF: ["Needs approval", "need"],
+  MANUAL_HANDOFF: ["Post by hand", "need"], // publishing failed twice: post it in the app, then link it
+  FAILED: ["Publish failed", "need"], // the first publish failed: Try again puts it back in the queue
   BRIEFED: ["In production", "busy"], SCRIPTED: ["In production", "busy"],
   RENDERED: ["In production", "busy"], QA: ["In production", "busy"],
 };
@@ -60,13 +61,25 @@ export const ORDER: Record<string, number> = { need: 0, busy: 1, sched: 2, live:
 
 /** The tag for a row given the slot's newest job per kind (app.py read revise.json for this).
     A queued job counts as running: app.py wrote "running" the moment it forked. */
-export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined): [string, string] | null {
+export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined, files?: Set<string>): [string, string] | null {
   const all = [jobs?.produce, jobs?.revise, jobs?.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id);
   const busy = all.find((j) => working(j));   // a job still making the video wins over a newer one that failed or was cancelled
   if (busy) return busy.kind === "produce" ? ["In production", "busy"] : ["Re-rendering", "busy"];
   const st = all[0];
   if (["REJECTED", "BRIEFED", "SCRIPTED", "NEEDS_APPROVAL"].includes(row.state) && st?.state === "failed") return ["Failed", "need"]; // red, with Re-run on its page; "need" keeps it in Needs approval
+  // made, but its file is neither in R2 nor on a PC: nothing to look at or approve yet
+  if (files && ["NEEDS_APPROVAL", "NEEDS_INPUT"].includes(row.state) && !row.r2_key && !files.has(row.slot_id)) return [NO_FILE, "busy"];
   return TAG[row.state] ?? null;
+}
+
+export const NO_FILE = "Waiting for the file";
+/** Labels drawn red: something stopped and needs a look. */
+export const FAIL_TAGS = new Set(["Failed", "QA failed", "Publish failed"]);
+
+/** The slots whose video a PC (or a browser upload) holds: the media table. */
+export async function fileSlots(db: D1Database, client: string): Promise<Set<string>> {
+  const r = await db.prepare("SELECT DISTINCT slot_id FROM media WHERE client = ?").bind(client).all<{ slot_id: string }>();
+  return new Set(r.results.map((x) => x.slot_id));
 }
 
 // ── formatting ────────────────────────────────────────────────────────────────

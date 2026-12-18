@@ -35,6 +35,7 @@ async function waiting(slot, scheduled_at = null) {
   await OPS.create_post(ctx(), { slot_id: slot, fields: scheduled_at ? { scheduled_at } : {} });
   for (const s of ["BRIEFED", "SCRIPTED", "RENDERED", "QA", "NEEDS_APPROVAL"]) await setState(ctx(), slot, s, null, {});
   await OPS.set_files(ctx(), { slot_id: slot, files: { "meta.json": JSON.stringify({ title: `Video ${slot}` }) } });
+  await env.DB.prepare("UPDATE posts SET r2_key = ? WHERE slot_id = ?").bind(`rosa/${slot}/v.mp4`, slot).run(); // its video is made
 }
 
 const A = "2099-01-05T06:30:00+00:00"; // Mon of 2099-W02

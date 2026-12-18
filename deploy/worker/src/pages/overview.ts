@@ -14,7 +14,7 @@ import { insertJob, latestJobs, limitOf, pausedUntil, type JobRow } from "../job
 import { metas, recsLine } from "./insights.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
-import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, type Page, type Json } from "./shell.ts";
+import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, FAIL_TAGS, fileSlots, NO_FILE, type Page, type Json } from "./shell.ts";
 import type { PostRow } from "../db.ts";
 
 const DAY_MS = 86400_000;
@@ -161,6 +161,7 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
     line = m ? `${num(m.views)} views · ${num(m.reach)} reached` : `Live since ${whenText(row.published_at)}`;
   } else if (label === "Paused") line = row.scheduled_at ? `Paused · was ${whenText(row.scheduled_at)}` : "Paused";
   else if (cls === "sched") line = row.scheduled_at ? `Posts ${whenText(row.scheduled_at)}` : "Waiting for a slot";
+  else if (label === NO_FILE) line = "Made; the PC has not sent the file up yet";
   else if (cls === "busy") line = row.scheduled_at && label === "In production" ? `For ${whenText(row.scheduled_at)}` : "New version on the way";
   else line = "Review and approve";
   const [wk, no] = slotNo(slot);
@@ -170,7 +171,7 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
     : "";
   const badge = cls === "sched"
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 14)}</span>`
-    : `<span class='tag ${cls}${label === "Removed" ? " gone" : label === "Failed" ? " fail" : ""}'>${esc(label)}</span>`;
+    : `<span class='tag ${cls}${label === "Removed" ? " gone" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
   return `<a class=vid data-cls='${cls}' href='${href}'><div class=thumb>${img}<span class=chips><span class=no title='${esc(wk)} video ${esc(no)}'>${esc(wk ? `${wk} · ` : "")}#${esc(no)}</span>${vo}</span>${pv}${badge}</div>`
     + `<h3>${esc(titleOf(row, meta))}</h3>${cls === "need" ? "" : `<p>${line}</p>`}</a>`;
 }
@@ -212,7 +213,8 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
     body = `<p class=big>${mine.state === "running" ? "Planning the week…" : "Waiting for a PC with the files…"}</p><div class=prog><i></i></div><p class=hint>${jobLine(mine, p.now)}</p><p class=hint>Each one lands in Needs approval when it is ready.</p>`;
   } else if (mine?.state !== "failed" && planned.length) {
     const tot = planned.length;
-    const tags = planned.map((r) => tagFor(r, jobs.get(r.slot_id)));
+    const files = await fileSlots(p.c.env.DB, p.client.id);
+    const tags = planned.map((r) => tagFor(r, jobs.get(r.slot_id), files));
     const bad = tags.filter((t) => t?.[1] === "busy").length;
     const failed = tags.filter((t) => t?.[0] === "Failed").length;
     const left = [bad ? `${bad} still in production` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
@@ -296,7 +298,8 @@ export async function renderOverview(p: Page, q: URLSearchParams): Promise<Respo
   const jobs = await latestJobs(p.c.env.DB, p.client.id);
   const all = await posts(p.c, null);
   const meta = await metas(p.c);
-  let rows = all.map((r): [PostRow, [string, string] | null] => [r, tagFor(r, jobs.get(r.slot_id))]).filter((x): x is [PostRow, [string, string]] => x[1] !== null);
+  const files = await fileSlots(p.c.env.DB, p.client.id);
+  let rows = all.map((r): [PostRow, [string, string] | null] => [r, tagFor(r, jobs.get(r.slot_id), files)]).filter((x): x is [PostRow, [string, string]] => x[1] !== null);
   const key = (r: PostRow) => parse(r.published_at || r.scheduled_at || String(r.updated_at)) ?? 0;
   rows.sort((a, b) => ORDER[a[1][1]]! - ORDER[b[1][1]]! || (["sched", "busy"].includes(a[1][1]) ? key(a[0]) - key(b[0]) : key(b[0]) - key(a[0])));
   const busy = rows.filter((x) => x[1][1] === "busy").length;
