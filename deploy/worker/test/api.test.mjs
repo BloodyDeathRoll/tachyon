@@ -121,6 +121,19 @@ test("jobs: members enqueue, a host claims the oldest, a lease that ran out is c
   assert.deepEqual(row, { state: "failed", result: '"boom"' });
 });
 
+test("jobs: a song swap is claimed before the plans and videos queued ahead of it, swaps oldest first", async () => {
+  const add = async (kind, slot) => (await call("POST", "/api/jobs", { as: 1, body: { kind, client: "rosa", slot_id: slot, payload: { slot } } })).data.id;   // the payload tells two swaps apart (ONCE_KINDS)
+  const video = await add("produce", "w45-1");
+  const swap1 = await add("track", "w45-1");
+  const revise = await add("revise", "w45-2");
+  const swap2 = await add("track", "w45-2");
+  const order = [];
+  for (let i = 0; i < 4; i++) order.push((await call("GET", "/api/jobs/next?host=pc-a", { as: 1 })).data.id);
+  assert.deepEqual(order, [swap1, swap2, video, revise]);
+  assert.equal((await call("GET", "/api/jobs/next?host=pc-a", { as: 1 })).status, 204);
+  await env.DB.prepare("DELETE FROM jobs WHERE id IN (?, ?, ?, ?)").bind(video, swap1, revise, swap2).run();
+});
+
 test("a PC registers its own render running and holds it; no PC is ever handed it", async () => {
   assert.equal((await call("POST", "/api/jobs", { as: 1, body: { kind: "pc", client: "rosa", host: "pc-a" } })).status, 400);   // needs a slot
   assert.equal((await call("POST", "/api/jobs", { as: 2, body: { kind: "pc", client: "rosa", slot_id: "w45-1", host: "pc-a" } })).status, 403);

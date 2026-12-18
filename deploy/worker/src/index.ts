@@ -19,7 +19,8 @@
 //                                                     token to paste into `spine.worker login`
 //   GET  /manifest.webmanifest, /icon.svg          -> the web-app manifest, public
 //   GET  /api/jobs/next?host=<id>                  -> job | 204  claim the oldest open job for
-//                                                     the host's clients (5 min lease)
+//                                                     the host's clients (5 min lease); a song
+//                                                     swap (track) goes before the rest
 //   GET  /api/jobs?client=<c>[&slot=<s>]           -> the client's last 50 jobs, newest first
 //   POST /api/jobs     {kind, client, slot_id, payload} -> {id}
 //   POST /api/jobs/<id>/heartbeat | done | fail  {host, result}   a heartbeat's result is the job's progress; done with result.media
@@ -336,7 +337,7 @@ async function nextJob(url: URL, env: Env, user: UserRow, now: number): Promise<
   const marks = (list: string[]) => list.map(() => "?").join(",") || "NULL";
   const open = `kind != 'pc' AND (state = 'queued' OR (state = 'running' AND until < ?))`;   // a pc job is its own PC's
   const job = await env.DB.prepare(
-    `SELECT * FROM jobs WHERE (client IN (${marks(clients)}) OR (kind = 'learn' AND client IN (${marks(learn)}))) AND ${open} ORDER BY created_at, id LIMIT 1`,
+    `SELECT * FROM jobs WHERE (client IN (${marks(clients)}) OR (kind = 'learn' AND client IN (${marks(learn)}))) AND ${open} ORDER BY (kind = 'track') DESC, created_at, id LIMIT 1`,   // a song swap takes seconds: it goes before the plans and videos queued ahead of it
   )
     .bind(...clients, ...learn, now)
     .first<JobRow>();
