@@ -488,7 +488,7 @@ def film_prompt(client: str, slot: str) -> str:
     theme = meta.get("theme", "dark")
     app = B.app(client)
     cdir = (Path(app.get("captures_light") or app["captures"]) if theme == "light" else Path(app["captures"])).relative_to("engines/remotion/public").as_posix() if app else ""
-    card = B.closing_card(client)   # none: produce() makes no film, and this names no end card
+    card = B.closing_card(client, meta)   # the video's own words over the account's; none: produce() makes no film, and this names no end card
     logo = B.remotion_logo(client, card) if card else None
     refs = ", ".join(Path(f).name for f in app.get("reference_films") or []) if app else ""
     screens = f'\nApp theme: {theme}. Use staticFile("{cdir}/<name>.png") for every app screen.' if app else ""
@@ -597,7 +597,7 @@ def produce(client: str, slot: str) -> None:
         if db.post(slot)["state"] == "BRIEFED":
             db.set_state(slot, "SCRIPTED")
         meta = json.loads((sd / "meta.json").read_text())
-        late = {k: v for k, v in B.meta(client, slot).items() if meta.get(k) is None and v is not None}
+        late = {k: v for k, v in B.meta(client, slot, meta).items() if meta.get(k) is None and v is not None}
         if late:   # planned before the account had its card: the video takes the card's CTA and links now
             meta.update(late)
             (sd / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
@@ -691,7 +691,7 @@ def html_prompt(client: str, slot: str) -> str:
     cdir = (app.get("captures_light") or app["captures"]) if app and meta.get("theme") == "light" else app["captures"] if app else ""
     screens = f"Real {app.get('name') or 'app'} app\nscreens only, from {cdir}/; " if app else ""
     look = "app-launch motion design" if app else "brand motion design"
-    card = B.closing_card(client)   # none: produce() makes no film, and this names no end card
+    card = B.closing_card(client, meta)   # the video's own words over the account's; none: produce() makes no film, and this names no end card
     logo = B.logo(client, card) if card else None
     vo = (f"\nA voice-over plays from 0.5 s: \"{meta['voiceover_script']}\". Pace the beats to it and keep "
           f"on-screen text short so it does not repeat the voice word for word." if meta.get("voiceover_script") else "")

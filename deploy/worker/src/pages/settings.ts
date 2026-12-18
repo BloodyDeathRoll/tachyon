@@ -12,6 +12,7 @@
 //   POST /<client>/sync
 //   POST /<client>/muse-key   a new key for the client's Muse agent; this page then shows it once, with the address (src/muse.ts)
 
+import { brandCard } from "./brand.ts";
 import { Budget, countedDB, countedFetch, countedR2 } from "../budget.ts";
 import { PUBLISH_LEASE_MS, releaseLease, takeLease } from "../cron.ts";
 import { open } from "../crypto.ts";
@@ -85,7 +86,7 @@ export async function renderSettings(p: Page, origin: string, museKey?: string):
   rows.push(switchRow(act, "emergency_stop", stop, "Emergency stop", "Stops every publish and reply for this project. Any video can override the two reply switches on its own page (Replies, Custom for this video).", stop ? "Resume" : "Stop everything", stop ? "sec" : "pri"));
   // the research done for the business: the industry file, shown by the setup page (src/pages/setup.ts)
   const research = `<section class=card style='margin-top:20px'><div class=switch><div><b>Business research</b><div class=muted style='font-size:14px'>What Tachyon learned about ${esc(p.client.name)}'s industry. Every plan reads it. Change, add or remove anything.</div></div><a class='btn sec' href='${path(p.client.id)}/setup'>View</a></div></section>`;
-  return shell(p, "settings", `${header(p)}<section class=card>${rows.join("")}</section>${research}${await museCard(p, origin, museKey)}`, "Settings");
+  return shell(p, "settings", `${header(p)}<section class=card>${rows.join("")}</section>${brandCard(p)}${research}${await museCard(p, origin, museKey)}`, "Settings");
 }
 
 /** POST /<client>/flag: one reply switch or the emergency stop, into the grants (clients.set_flag). */

@@ -33,6 +33,8 @@ const lines = (videos) => ({
 
 before(async () => {
   ({ mf, env } = await start());
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id IN ('rosa', 'acme')")   // a whole card: its own task is not what these tests are about
+    .bind(JSON.stringify({ brand: "Rosa", cta: "Link in bio", destination: { kind: "link_in_bio" } })).run();
   await planned("rosa", SLOTS[0], "First", "2031-01-27T06:30:00+00:00");
   await planned("rosa", SLOTS[1], "Second", "2031-01-27T18:30:00+00:00");
   await planned("rosa", SLOTS[2], "Third", "2031-01-28T06:30:00+00:00");

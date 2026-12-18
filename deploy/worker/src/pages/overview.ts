@@ -13,6 +13,7 @@ import { OPS, posts, type Ctx } from "../db.ts";
 import { insertJob, latestJobs, limitOf, pausedUntil, type JobRow } from "../jobs.ts";
 import { metas, recsLine } from "./insights.ts";
 import { needsSection } from "./needs.ts";
+import { ensureCardTask } from "../card.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
 import { waitingSlots } from "../blockers.ts";
@@ -329,6 +330,7 @@ export async function renderOverview(p: Page, q: URLSearchParams): Promise<Respo
     + "document.querySelectorAll('.filt button').forEach(b=>b.addEventListener('click',()=>set(b.dataset.f)));"
     + "let f='all';try{f=localStorage.getItem(K)||'all'}catch(_){}if(!document.querySelector(`.filt [data-f='${f}']`))f='all';set(f);})();</script>";
   const side = `${scheduleCard(p)}${await weekCard(p, jobs, all, waiting)}${await droppedCard(p, q.get("up"))}${syncCard(p, q.get("synced"))}`;
+  await ensureCardTask(p.c, p.client.grants);   // no whole closing card: its task is there before the first video is planned
   const needs = await needsSection(p, all, meta);   // above the videos, only while the member has something to do
   const body = `${header(p)}${needs ? `<div style='margin-bottom:28px'>${needs}</div>` : ""}<div class=ovgrid><div class=maincol>${perf}${vids}</div><div class=side>${side}</div></div>${PAGE_JS}`;
   const planning = jobs.get("")?.plan?.state === "running";

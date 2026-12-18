@@ -46,6 +46,7 @@
 // cookie (the browser). session.ts and google.ts are Rosa's (deploy/user-api), session.ts with a PC token's `k` added;
 // the session's `sub` carries users.id here. An error is {error: <code>, detail?: <sentence>}.
 
+import { logoFile } from "./card.ts";
 import { admin } from "./admin.ts";
 import { igAudio } from "./audio.ts";
 import { callback, pick, startUrl } from "./connect.ts";
@@ -657,6 +658,13 @@ async function avatarImage(env: Env, user: UserRow, client: string): Promise<Res
   return new Response(svg, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=300" } });
 }
 
+/** GET /api/brand/<client>/logo: the account's closing-card logo, for its own members and PCs only. */
+async function brandLogoApi(env: Env, user: UserRow, client: string): Promise<Response> {
+  await member(env, user, client);
+  const row = await env.DB.prepare("SELECT grants FROM clients WHERE id = ?").bind(client).first<{ grants: string | null }>();
+  return logoFile(env, client, JSON.parse(row?.grants || "{}") as Record<string, unknown>);
+}
+
 async function avatarUpload(req: Request, env: Env, user: UserRow, client: string): Promise<Response> {
   await member(env, user, client);
   const len = Number(req.headers.get("Content-Length"));
@@ -764,6 +772,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (p[0] === "static" && p[1] === "avatar" && p.length === 3 && req.method === "GET") return avatarImage(env, user, p[2]!.replace(/\.png$/, ""));
   if (p[0] === "api" && p[1] === "avatar" && p.length === 3 && req.method === "PUT") return avatarUpload(req, env, user, p[2]!);
   if (p[0] === "api" && p[1] === "music" && p.length === 4 && req.method === "PUT") return musicUpload(req, env, user, p[2]!, p[3]!);
+  if (p[0] === "api" && p[1] === "brand" && p.length === 4 && p[3] === "logo" && req.method === "GET") return brandLogoApi(env, user, p[2]!);   // a PC's copy of the account's logo (spine/clients.py pull)
   if (path === "/api/jobs/next" && req.method === "GET") return nextJob(url, env, user, now);
   if (path === "/api/jobs" && req.method === "GET") return listJobs(url, env, user);
   if (path === "/api/jobs" && req.method === "POST") return enqueue(req, env, user, now);
