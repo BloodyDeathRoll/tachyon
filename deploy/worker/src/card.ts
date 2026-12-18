@@ -5,7 +5,7 @@
 // (meta.json `closing_card`); the logo stays the account's.
 
 import { blockers, move, type Blocker } from "./blockers.ts";
-import { OPS, type Ctx } from "./db.ts";
+import type { Ctx } from "./db.ts";
 import { HttpError } from "./http.ts";
 
 export type Json = Record<string, unknown>;
@@ -75,6 +75,7 @@ export function parseCard(form: FormData, before: Json | null, words = false): P
   const handle = f("handle").replace(/^@/, "");
   if (handle && !/^[A-Za-z0-9._]{1,30}$/.test(handle)) errors.handle = "An Instagram handle: letters, digits, dots and underscores.";
   if (handle) card.handle = `@${handle}`;
+  else if (words) card.handle = "";   // a video's own card with no handle: none on it, not the account's
   else delete card.handle;
   if (!words) {
     const colors = f("colors_pref") === "none" ? "none" : f("colors").split(/[\s,]+/).filter(Boolean);
@@ -102,21 +103,25 @@ async function sha256(b: Uint8Array): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** Save the account's card (and its logo into R2), then resolve the member's account tasks it now answers. */
-export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, grants: Json, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null): Promise<number[]> {
+/** Save the account's card (and its logo into R2), then resolve the member's account tasks it now
+    answers. Only the card's key is written: the rest of the grants stay as they are now. A new logo
+    goes under a key of its own, the old one is deleted only once the card names the new one. */
+export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, before: Json | null, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null): Promise<number[]> {
+  const old = text(before?.logo_key);
   if (logo) {
-    const key = `${c.client}/brand/logo.${logo.ext}`;
-    const old = text(card.logo_key);
+    const sha = await sha256(logo.bytes);
+    const key = `${c.client}/brand/logo-${sha.slice(0, 16)}.${logo.ext}`;
     await c.env.MEDIA.put(key, logo.bytes, { httpMetadata: { contentType: logo.type } });
-    if (old && old !== key && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);
-    Object.assign(card, { logo: `clients/${c.client}/assets/logo.${logo.ext}`, logo_key: key, logo_sha: await sha256(logo.bytes), logo_type: logo.type });
+    Object.assign(card, { logo: `clients/${c.client}/assets/logo.${logo.ext}`, logo_key: key, logo_sha: sha, logo_type: logo.type });
   }   // no new file: the logo the card already names stays, uploaded or in the repo
-  await OPS.set_grants!(c, { grants: { ...grants, closing_card: card } });
+  await c.env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = ?").bind(JSON.stringify(card), c.client).run();
+  if (old && old !== text(card.logo_key) && old.startsWith(`${c.client}/brand/`)) await c.env.MEDIA.delete(old);   // replaced or removed
   const done: number[] = [];
-  const left = lacks(card);
+  if (lacks(card).length) return done;
   for (const b of (await blockers(c)).filter((x) => x.assignee === "member" && CARD_TASKS.has(x.type))) {
-    const answered = b.type === "missing_closing_card" ? !left.some((k) => k !== "destination") : b.type === "missing_link_or_destination" ? !left.includes("destination") : Boolean(card.logo_key);
-    if (answered && !left.length) done.push((await resolveAll(c, b, card)).id);
+    // a missing logo is answered by an upload, or by a card that names no logo any more
+    if (b.type === "missing_brand_asset" && !logo && card.logo) continue;
+    done.push((await resolveAll(c, b, card)).id);
   }
   return done;
 }
@@ -135,6 +140,8 @@ async function resolveAll(c: Ctx, b: Blocker, card: Json): Promise<Blocker> {
 export async function ensureCardTask(c: Ctx, grants: Json): Promise<void> {
   const left = lacks(cardOf(grants));
   if (!left.length) return;
+  const live = await c.env.DB.prepare("SELECT 1 FROM blockers WHERE client = ? AND type IN ('missing_closing_card', 'missing_link_or_destination') AND status IN ('open', 'submitted', 'validating', 'escalated') LIMIT 1").bind(c.client).first();
+  if (live) return;   // already asked: a plain read of the Overview writes nothing
   const { raise } = await import("./blockers.ts");
   await raise(c, left.some((k) => k !== "destination")
     ? { type: "missing_closing_card", scope: "account", title: "Define your closing card", explanation: "Your videos end on a closing card: your name, your call to action and where it leads. This account has not defined one yet, so its videos wait for it." }

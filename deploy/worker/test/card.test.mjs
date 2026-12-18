@@ -88,11 +88,13 @@ test("the card defined once: saved with its logo, the task and every video it he
   const r = await post("/rosa/settings/brand", { ...CARD, back: "needs" }, { bytes: PNG });
   assert.deepEqual([r.status, r.headers.get("Location")], [303, "/rosa#needs"]);
   const card = (await grants()).closing_card;
-  assert.deepEqual({ ...card, logo_sha: card.logo_sha.length }, {
+  const KEY = card.logo_key;
+  assert.match(KEY, /^rosa\/brand\/logo-[0-9a-f]{16}\.png$/);   // a key of its own: a new logo never overwrites the one a card still names
+  assert.deepEqual({ ...card, logo_sha: card.logo_sha.length, logo_key: "k" }, {
     brand: "COACH & CO", cta: "Book a strategy call", destination: { kind: "link_in_bio" }, handle: "@coach.co", colors: "none", font: "none",
-    logo: "clients/rosa/assets/logo.png", logo_key: "rosa/brand/logo.png", logo_sha: 64, logo_type: "image/png",
+    logo: "clients/rosa/assets/logo.png", logo_key: "k", logo_sha: 64, logo_type: "image/png",
   });
-  assert.deepEqual(new Uint8Array(await (await env.MEDIA.get("rosa/brand/logo.png")).arrayBuffer()), PNG);
+  assert.deepEqual(new Uint8Array(await (await env.MEDIA.get(KEY)).arrayBuffer()), PNG);
   assert.equal((await grants()).ig_user_id, undefined);   // the other grants as they were (columns are not grants)
   const all = await blockers(ctx(), "all");
   const task = all.find((b) => b.type === "missing_closing_card");
@@ -106,7 +108,11 @@ test("the card defined once: saved with its logo, the task and every video it he
   assert.equal(pc.status, 200);
   // saved again without a file: the logo stays
   await post("/rosa/settings/brand", { ...CARD, cta: "Book a call" });
-  assert.deepEqual([(await grants()).closing_card.cta, (await grants()).closing_card.logo_key], ["Book a call", "rosa/brand/logo.png"]);
+  assert.deepEqual([(await grants()).closing_card.cta, (await grants()).closing_card.logo_key], ["Book a call", KEY]);
+  // a plain look at the Overview writes nothing
+  const before = (await env.DB.prepare("SELECT count(*) AS n FROM blocker_events").first()).n;
+  await get("/rosa");
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM blocker_events").first()).n, before);
 });
 
 test("another account's logo is never served, whatever its card says", async () => {
@@ -124,7 +130,7 @@ test("a video can have its own words on the card, marked as an override, and go 
   const r = await post(`/rosa/v/${slot}/card`, { brand: "COACH & CO", cta: "Join the workshop", kind: "website_url", value: "https://coach.example/workshop", handle: "" });
   assert.equal(r.status, 303);
   const meta = JSON.parse((await OPS.files(ctx(), { slot_id: slot }))["meta.json"]);
-  assert.deepEqual(meta.closing_card, { brand: "COACH & CO", cta: "Join the workshop", destination: { kind: "website_url", value: "https://coach.example/workshop" } });
+  assert.deepEqual(meta.closing_card, { brand: "COACH & CO", cta: "Join the workshop", destination: { kind: "website_url", value: "https://coach.example/workshop" }, handle: "" });   // an emptied handle: none on this video
   assert.equal(meta.title, slot);
   assert.match((await get(`/rosa/v/${slot}`)).text, /Closing card <span class='tag need wait'>Override<\/span>[\s\S]*Join the workshop/);
   await post(`/rosa/v/${slot}/card`, { reset: "1" });
@@ -137,4 +143,16 @@ test("a card whose logo lives in the repo keeps it when its words are saved", as
   assert.equal((await post("/acme/settings/brand", { ...CARD, brand: "A2" }, null, 3)).status, 303);
   const c = (await grants("acme")).closing_card;
   assert.deepEqual([c.brand, c.logo, c.name_with_logo, c.caption_ctas], ["A2", "engines/remotion/public/fonts/a.svg", false, ["x"]]);
+});
+
+test("a video's own card without a handle shows none; a removed logo is gone from storage", async () => {
+  const slot = SLOTS[1];
+  await post(`/rosa/v/${slot}/card`, { brand: "COACH & CO", cta: "Join", kind: "link_in_bio", handle: "" });
+  assert.equal(JSON.parse((await OPS.files(ctx(), { slot_id: slot }))["meta.json"]).closing_card.handle, "");
+  const key = (await grants()).closing_card.logo_key;
+  assert.ok(await env.MEDIA.get(key));
+  await post("/rosa/settings/brand", { ...CARD, logo_remove: "1" });
+  const c = (await grants()).closing_card;
+  assert.deepEqual([c.logo, c.logo_key], [undefined, undefined]);
+  assert.equal(await env.MEDIA.get(key), null);
 });

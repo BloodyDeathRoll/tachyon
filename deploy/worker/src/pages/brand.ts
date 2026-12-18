@@ -74,7 +74,7 @@ export async function saveBrand(p: Page, form: FormData): Promise<Response> {
   const logo = await logoOf(form);
   if (logo && "error" in logo) errors.logo = logo.error;
   if (Object.keys(errors).length) return renderBrand(p, new URLSearchParams({ back: String(form.get("back") ?? "") }), card, errors, 422);
-  await saveCard({ ...p.c, env: p.env }, p.client.grants, card, logo && !("error" in logo) ? logo : null);
+  await saveCard({ ...p.c, env: p.env }, before, card, logo && !("error" in logo) ? logo : null);
   return redirect(form.get("back") === "needs" ? `${path(p.client.id)}#needs` : `${path(p.client.id)}/settings`, "saved");
 }
 
