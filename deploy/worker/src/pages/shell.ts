@@ -53,7 +53,7 @@ export const TAG: Record<string, [string, string]> = {
   PUBLISHED: ["Live", "live"], MEASURING: ["Live", "live"], ANALYZED: ["Live", "live"],
   REMOVED: ["Removed", "live"],
   MANUAL_HANDOFF: ["Post by hand", "need"], // publishing failed twice: post it in the app, then link it
-  FAILED: ["Publish failed", "need"], // the first publish failed: Try again puts it back in the queue
+  FAILED: ["Publish failed", "need"], // the first publish failed: Schedule it puts it on the next free slot
   BRIEFED: ["In production", "busy"], SCRIPTED: ["In production", "busy"],
   RENDERED: ["In production", "busy"], QA: ["In production", "busy"],
 };

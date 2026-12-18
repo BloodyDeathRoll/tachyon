@@ -279,20 +279,31 @@ test("QA failed twice reads QA failed, not Needs approval, and can still be appr
   assert.match((await call("GET", "/rosa")).text, /href='\/rosa\/v\/qf1'>(?:(?!<\/a>).)*QA failed/s);
 });
 
-test("a failed publish reads Publish failed with its reason, and Try again queues it", async () => {
+test("a failed publish says it was not published, and goes back on the schedule: the next free slot, never now", async () => {
   await waiting("pf1", { file: true, scheduled_at: "2020-01-01T06:30:00+00:00" });
   for (const st of ["APPROVED", "QUEUED", "PUBLISHING"]) await setState(ctx(), "pf1", st, null, {});
   await setState(ctx(), "pf1", "FAILED", "Graph 500: try later", {});
   const page = (await call("GET", "/rosa/v/pf1")).text;
   assert.match(page, /<span class='tag need fail'>Publish failed<\/span>/);
+  assert.match(page, /<h2>This video was not published<\/h2>/);
+  assert.match(page, /It was due <time datetime="2020-01-01T06:30:00\.000Z">/);
   assert.match(page, /Graph 500: try later/);
-  assert.match(page, /value=retry_publish/);
+  assert.match(page, /name=action value=retry_publish>(?:(?!<\/button>).)*<span>Schedule it for <time datetime="([^"]+)">/s);
+  assert.match(page, /Nothing goes out now/);
+  assert.doesNotMatch(page, /Try again|goes out now\./);
   assert.doesNotMatch(page, /value=approve/);
+  const shown = Date.parse(page.match(/Schedule it for <time datetime="([^"]+)">/)[1]);
   assert.equal((await call("POST", "/rosa/v/a2/decide", { form: { action: "retry_publish" } })).status, 409); // not failed
+  const before = Date.now();
   assert.equal((await call("POST", "/rosa/v/pf1/decide", { form: { action: "retry_publish" } })).status, 303);
   const row = await post("pf1");
   assert.equal(row.state, "QUEUED");
-  assert.ok(Date.parse(row.scheduled_at) > Date.parse("2021-01-01T00:00:00Z")); // its time had passed: out now
+  // its time had passed: a publishing slot still ahead, the one the button named; not now
+  assert.ok(Date.parse(row.scheduled_at) > before);
+  assert.ok(DEFAULT_SLOTS.includes(row.scheduled_at.slice(11, 16)));
+  assert.equal(Date.parse(row.scheduled_at), shown);
+  const taken = (await env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client = 'rosa' AND scheduled_at = ?").bind(row.scheduled_at).first()).n;
+  assert.equal(taken, 1); // no other video holds that time
 });
 
 test("posted by hand reads Post by hand, with Link and no Approve", async () => {

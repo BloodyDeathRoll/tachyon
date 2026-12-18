@@ -718,7 +718,7 @@ tool("regenerate_video", "Generate a new video", "Replace a video waiting for re
   return videoAction(t, a, "decide", { action: "generate", prompt: str(a, "prompt", { max: 2000 }), engine: str(a, "engine", { required: false, max: 20 }) || "html" });
 });
 tool("retry_job", "Re-run", "Run a video's failed make or edit job again (the web app's Re-run). Does nothing while Claude's limit pauses the project.", PV, ["project", "id"], W({ idempotentHint: true }), decide("retry"));
-tool("retry_publish", "Try publishing again", "A video whose publish failed once: put it back in the queue (the web app's Try again). If its time has passed it goes out now.", { ...PV, confirm: CONFIRM }, ["project", "id", "confirm"], W({ destructiveHint: true, openWorldHint: true }), (t, a) => {
+tool("retry_publish", "Reschedule a failed publish", "A video whose publish failed once: put it back on the schedule, at the next free publishing time (the web app's Schedule it for ...). It never goes out now.", { ...PV, confirm: CONFIRM }, ["project", "id", "confirm"], W({ destructiveHint: true, openWorldHint: true }), (t, a) => {
   confirmed(a);
   return videoAction(t, a, "decide", { action: "retry_publish" });
 });
