@@ -16,7 +16,8 @@ import { latestJobs } from "../jobs.ts";
 import { ADD_JS, CAL_JS } from "./calendar-js.ts";
 import { nextWeek, prepareForm } from "./overview.ts";
 import { ACTIVE, previewSlots, slots, takenSlots } from "./schedule.ts";
-import { ENGINES, esc, header, icon, MOVABLE, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, FAIL_TAGS, fileSlots, type Json, type Page } from "./shell.ts";
+import { ENGINES, esc, header, icon, MOVABLE, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, FAIL_TAGS, fileSlots, WAITING, type Json, type Page } from "./shell.ts";
+import { waitingSlots } from "../blockers.ts";
 import { field } from "./video.ts";
 import { wall, zoneOf } from "./insights.ts";
 
@@ -93,7 +94,8 @@ async function placed(p: Page): Promise<{ items: Item[]; metas: Map<string, Json
   const metas = new Map((await p.env.DB.prepare("SELECT slot_id, text FROM post_files WHERE client = ? AND name = 'meta.json'").bind(p.client.id).all<{ slot_id: string; text: string }>()).results.map((r) => [r.slot_id, parseJson(r.text)]));
   const taken = new Set(all.filter((r) => ACTIVE.includes(r.state) && r.scheduled_at).map((r) => r.scheduled_at!));
   const files = await fileSlots(p.env.DB, p.client.id);
-  const tagged = all.map((r): [PostRow, [string, string] | null] => [r, tagFor(r, jobs.get(r.slot_id), files)]).filter((x): x is [PostRow, [string, string]] => x[1] !== null);
+  const waiting = await waitingSlots(p.c);
+  const tagged = all.map((r): [PostRow, [string, string] | null] => [r, tagFor(r, jobs.get(r.slot_id), files, waiting)]).filter((x): x is [PostRow, [string, string]] => x[1] !== null);
   const unslotted = tagged.filter(([r, t]) => !r.scheduled_at && !r.published_at && t[1] === "need").map(([r]) => r.slot_id);
   const preview = previewSlots(taken, unslotted, p.client.grants, p.now);
   const items = tagged.map(([row, tag]) => ({ row, tag, at: parse(row.published_at || row.scheduled_at || preview[row.slot_id]) })).filter((i): i is Item => i.at !== null);
@@ -122,7 +124,7 @@ function cell(p: Page, it: Item, meta: Json, past: boolean, hl: string | null, m
   const href = path(p.client.id, slot);
   const badge = cls === "sched"
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 12)}</span>`
-    : `<span class='tag ${cls}${label === "Removed" ? " gone" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
+    : `<span class='tag ${cls}${label === "Removed" ? " gone" : label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
   if (mini) {
     return `<a class='cell mini${slot === hl ? " hl" : ""}' data-cls='${cls}' href='${href}' title='${t}'${dnd}>${img}<span class=chips><span class=no>#${no}</span></span><span class='mdot ${cls}'></span><span class=mt>${time(it.at)}</span>${pvButton(p, it.row)}</a>`;
   }
