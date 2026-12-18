@@ -12,6 +12,7 @@
 // Times in the Python tables stay ISO-8601 seconds with +00:00, as spine/db.py writes
 // them: callers compare them as strings.
 
+import { blocker, blockers, blockersOf, detach, events as blockerEvents, raise, type Raise } from "./blockers.ts";
 import { HttpError } from "./http.ts";
 import { check, IllegalTransition } from "./state.ts";
 
@@ -522,4 +523,23 @@ export const OPS: Record<string, (c: Ctx, a: Args) => Promise<unknown>> = {
   },
   import_followers: importFollowers,
   follower_dropped: followerDropped,
+  // The Member Action Center (src/blockers.ts). A PC's plan validation raises and detaches as the system.
+  /** A blocker for the videos, or those videos added to the live one of the same cause: {id, created, blocker}. */
+  async blocker_raise(c, a) {
+    return raise(c, a as unknown as Raise, "system");
+  },
+  /** The client's blockers: live ones, or `status` = "all" or one status; `slot_id`: those blocking that video now. */
+  async blockers(c, a) {
+    return a.slot_id == null ? blockers(c, optStr(a.status, "status")) : blockersOf(c, slotId(a.slot_id));
+  },
+  async blocker(c, a) {
+    return blocker(c, num(a.id, "id"));
+  },
+  async blocker_events(c, a) {
+    return blockerEvents(c, num(a.id, "id"));
+  },
+  /** The video was cancelled or expired: it leaves its blockers. The blockers it left. */
+  async blocker_detach(c, a) {
+    return detach(c, slotId(a.slot_id), "system", optStr(a.why, "why"));
+  },
 };

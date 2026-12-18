@@ -296,3 +296,54 @@ CREATE TABLE IF NOT EXISTS oauth_kv (     -- the MCP endpoint's OAuth clients, g
   value   TEXT NOT NULL,
   expires INTEGER                         -- unix ms, null: until deleted
 );
+
+-- The Member Action Center (src/blockers.ts).
+
+CREATE TABLE IF NOT EXISTS blockers (          -- something videos wait for: a member's input, or a fix of ours. No deadline: it waits
+  id          INTEGER PRIMARY KEY,
+  client      TEXT NOT NULL,                   -- the tenant: every read and write is scoped to it
+  type        TEXT NOT NULL,                   -- missing_spoken_lines | missing_closing_card | missing_brand_asset | approval_needed | missing_link_or_destination | system_fix
+  scope       TEXT NOT NULL,                   -- account | batch | video | segment
+  scope_key   TEXT NOT NULL,                   -- account: 'account'. batch: the week. video: the slot. segment: slot:start-end
+  fingerprint TEXT NOT NULL,                   -- client:type:scope_key, the root cause
+  title       TEXT NOT NULL,                   -- member-facing, in the member's language
+  explanation TEXT NOT NULL DEFAULT '',
+  fields      TEXT NOT NULL DEFAULT '[]',      -- json: the typed fields its form collects
+  rules       TEXT NOT NULL DEFAULT '{}',      -- json: what a submission must pass (word range, required words, file types)
+  status      TEXT NOT NULL DEFAULT 'open',    -- open | submitted | validating | resolved | expired | escalated
+  assignee    TEXT NOT NULL DEFAULT 'member',  -- member | system | operator
+  resolution  TEXT,                            -- json: the values last submitted
+  revision    INTEGER NOT NULL DEFAULT 0,      -- submissions so far
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  resolved_at INTEGER                          -- when it went to resolved or expired
+);
+-- one live blocker per root cause: the same cause on another video joins it (raise)
+CREATE UNIQUE INDEX IF NOT EXISTS blockers_live ON blockers(fingerprint) WHERE status IN ('open', 'submitted', 'validating', 'escalated');
+CREATE INDEX IF NOT EXISTS blockers_client ON blockers(client, status);
+CREATE TABLE IF NOT EXISTS blocker_videos (    -- the videos a blocker blocks
+  blocker_id  INTEGER NOT NULL REFERENCES blockers(id) ON DELETE CASCADE,
+  client      TEXT NOT NULL,
+  slot_id     TEXT NOT NULL,
+  start_sec   REAL,                            -- the plan segment it belongs to, for a segment's blocker
+  end_sec     REAL,
+  need        TEXT NOT NULL DEFAULT '{}',      -- json: this video's own context and rules (the hook on screen, the words it must say)
+  value       TEXT,                            -- json: what was supplied for this video
+  resolved_at INTEGER,                         -- set: the blocker no longer blocks this video
+  added_at    INTEGER NOT NULL,
+  PRIMARY KEY (blocker_id, slot_id)
+);
+CREATE INDEX IF NOT EXISTS blocker_videos_slot ON blocker_videos(client, slot_id);
+CREATE TABLE IF NOT EXISTS blocker_events (    -- the audit trail of a blocker: who, what, when, old, new
+  id         INTEGER PRIMARY KEY,
+  blocker_id INTEGER NOT NULL,
+  client     TEXT NOT NULL,
+  at         INTEGER NOT NULL,
+  by         INTEGER,                          -- users.id, null for the cron
+  actor      TEXT NOT NULL,                    -- member | operator | system
+  what       TEXT NOT NULL,                    -- created | video_added | video_detached | status
+  old        TEXT,
+  new        TEXT,
+  detail     TEXT                              -- json
+);
+CREATE INDEX IF NOT EXISTS blocker_events_of ON blocker_events(blocker_id, id);

@@ -43,6 +43,19 @@ key, made on the Settings page (**Muse > New key**) and shown there once with th
 Before the deploy that brings this in: `npm run db:remote` (the `muse_keys`, `muse_briefs` and
 `muse_jobs` tables).
 
+## The Member Action Center: blockers
+
+A blocker (`src/blockers.ts`; the `blockers`, `blocker_videos` and `blocker_events` tables) is
+something videos wait for: a member's input (spoken lines, a closing card) or a fix of ours. One
+live blocker per root cause, its fingerprint `client:type:scope_key`: the same cause found on
+another video adds that video to the task. There is no deadline: a blocker waits until what is
+missing arrives, and its videos wait with it. A video that is cancelled leaves its blockers, and one
+below the account with no video left closes (`expired`). Every status change is a row of the audit
+trail: who, what, when, old, new. A blocker is its client's: another client's id is a 404.
+A PC's plan validation reaches it through the DB ops `blocker_raise`, `blockers`, `blocker`,
+`blocker_events` and `blocker_detach`.
+Before the deploy that brings this in: `npm run db:remote` (the three tables).
+
 ## A member's Windows PC, with one file
 
 What a member does, and nothing else (no terminal, no GitHub account, nothing typed or pasted):
