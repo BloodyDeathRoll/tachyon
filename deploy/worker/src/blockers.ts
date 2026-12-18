@@ -181,6 +181,14 @@ export async function blockers(c: Ctx, status: string | null = "live"): Promise<
   return withVideos(c, (await (which === "all" || which === "live" ? q.bind(c.client) : q.bind(c.client, which)).all<Row>()).results);
 }
 
+/** The client's videos a member's open task holds now: they wait on the member (src/pages/shell.ts tagFor). */
+export async function waitingSlots(c: Ctx): Promise<Set<string>> {
+  const rows = (await c.env.DB.prepare(
+    `SELECT DISTINCT v.slot_id FROM blocker_videos v JOIN blockers b ON b.id = v.blocker_id WHERE v.client = ?1 AND b.client = ?1 AND b.assignee = 'member' AND b.status IN (${LIVE_SQL}) AND v.resolved_at IS NULL`,
+  ).bind(c.client).all<{ slot_id: string }>()).results;
+  return new Set(rows.map((r) => r.slot_id));
+}
+
 /** The live blockers that block this video now. */
 export async function blockersOf(c: Ctx, slot: string): Promise<Blocker[]> {
   return (await blockers(c)).filter((b) => b.videos.some((v) => v.slot_id === slot && v.resolved_at == null));

@@ -61,10 +61,12 @@ export const ORDER: Record<string, number> = { need: 0, busy: 1, sched: 2, live:
 
 /** The tag for a row given the slot's newest job per kind (app.py read revise.json for this).
     A queued job counts as running: app.py wrote "running" the moment it forked. */
-export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined, files?: Set<string>): [string, string] | null {
+export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined, files?: Set<string>, waiting?: Set<string>): [string, string] | null {
   const all = [jobs?.produce, jobs?.revise, jobs?.pc].filter((j): j is JobRow => Boolean(j)).sort((a, b) => b.id - a.id);
   const busy = all.find((j) => working(j));   // a job still making the video wins over a newer one that failed or was cancelled
   if (busy) return busy.kind === "produce" ? ["In production", "busy"] : ["Re-rendering", "busy"];
+  // not made yet, held by a task of the member's (src/blockers.ts waitingSlots): theirs to supply, never a raw failure
+  if (waiting?.has(row.slot_id) && PLANNED.has(row.state)) return [WAITING, "need"];
   const st = all[0];
   if (["REJECTED", "BRIEFED", "SCRIPTED", "NEEDS_APPROVAL"].includes(row.state) && st?.state === "failed") return ["Failed", "need"]; // red, with Re-run on its page; "need" keeps it in Needs approval
   // made, but its file is neither in R2 nor on a PC: nothing to look at or approve yet
@@ -73,6 +75,8 @@ export function tagFor(row: PostRow, jobs: Record<string, JobRow> | undefined, f
 }
 
 export const NO_FILE = "Waiting for the file";
+export const WAITING = "Waiting on you";
+const PLANNED = new Set(["IDEA", "BRIEFED", "SCRIPTED", "REJECTED"]);
 /** Labels drawn red: something stopped and needs a look. */
 export const FAIL_TAGS = new Set(["Failed", "QA failed", "Publish failed"]);
 
@@ -231,6 +235,7 @@ export const CSS = LOCAL_CSS + `
 .nact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nact .btn,.nsug .btn{padding:8px 14px;font-size:13.5px;background:#fff;border:1px solid var(--rule)}
 .nsug{margin-top:12px;padding:14px;border:1px dashed #C9B26A;border-radius:12px;background:#fff}.nsugh{margin:0;font-size:12px;font-weight:600;color:#8A6D1A;text-transform:uppercase;letter-spacing:.04em}.nsugt{margin:6px 0 10px;font-size:15px;line-height:24px}
 .nsubmit{display:flex;justify-content:flex-end;margin-top:20px}
+.tag.need.wait{background:#FEF3C7;color:#92400E}.tag.need.wait:before{display:block;background:#D97706}
 .tag.need.fail{background:#FDECEC;color:#B42318}.tag.need.fail:before{display:block;background:#E5484D}   /* not "Needs approval" */
 .banner.ok{background:var(--lime-bg);color:var(--lime-ink);margin-bottom:20px}.banner.ok span,.acctpage .banner span{flex:1;font-weight:400}.banner.ok b,.acctpage .banner b{display:block;font-weight:600}
 .setup h1+.sub{margin-bottom:20px}.setup .card+.card,.setup .card+.btns,.setup .card+form{margin-top:20px}.setup .card>h2+*{margin-top:16px}

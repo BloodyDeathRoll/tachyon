@@ -15,7 +15,8 @@ import { metas, recsLine } from "./insights.ts";
 import { needsSection } from "./needs.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
-import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, FAIL_TAGS, fileSlots, NO_FILE, type Page, type Json } from "./shell.ts";
+import { waitingSlots } from "../blockers.ts";
+import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, FAIL_TAGS, fileSlots, NO_FILE, WAITING, type Page, type Json } from "./shell.ts";
 import type { PostRow } from "../db.ts";
 
 const DAY_MS = 86400_000;
@@ -163,6 +164,7 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
   } else if (label === "Paused") line = row.scheduled_at ? `Paused · was ${whenText(row.scheduled_at)}` : "Paused";
   else if (cls === "sched") line = row.scheduled_at ? `Posts ${whenText(row.scheduled_at)}` : "Waiting for a slot";
   else if (label === NO_FILE) line = "Made; the PC has not sent the file up yet";
+  else if (label === WAITING) line = "Made once you send what it needs";
   else if (cls === "busy") line = row.scheduled_at && label === "In production" ? `For ${whenText(row.scheduled_at)}` : "New version on the way";
   else line = "Review and approve";
   const [wk, no] = slotNo(slot);
@@ -172,7 +174,7 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
     : "";
   const badge = cls === "sched"
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 14)}</span>`
-    : `<span class='tag ${cls}${label === "Removed" ? " gone" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
+    : `<span class='tag ${cls}${label === "Removed" ? " gone" : label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
   return `<a class=vid data-cls='${cls}' href='${href}'><div class=thumb>${img}<span class=chips><span class=no title='${esc(wk)} video ${esc(no)}'>${esc(wk ? `${wk} · ` : "")}#${esc(no)}</span>${vo}</span>${pv}${badge}</div>`
     + `<h3>${esc(titleOf(row, meta))}</h3>${cls === "need" ? "" : `<p>${line}</p>`}</a>`;
 }
@@ -192,7 +194,7 @@ export function prepareForm(base: string, wk: string, label: string, last = ""):
 }
 
 /** Next week (app.py week_card): the plan job while it runs, then the week's videos, else Prepare. */
-async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all: PostRow[]): Promise<string> {
+async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all: PostRow[], waiting: Set<string>): Promise<string> {
   const wk = nextWeek(p.now);
   const { monday, stamps } = weekSlots(wk, p.client.grants);
   const taken = await takenSlots(p.c);
@@ -215,12 +217,13 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
   } else if (mine?.state !== "failed" && planned.length) {
     const tot = planned.length;
     const files = await fileSlots(p.c.env.DB, p.client.id);
-    const tags = planned.map((r) => tagFor(r, jobs.get(r.slot_id), files));
+    const tags = planned.map((r) => tagFor(r, jobs.get(r.slot_id), files, waiting));
     const bad = tags.filter((t) => t?.[1] === "busy").length;
+    const held = tags.filter((t) => t?.[0] === WAITING).length;
     const nofile = tags.filter((t) => t?.[0] === NO_FILE).length;
     const failed = tags.filter((t) => t?.[0] === "Failed").length;
-    const left = [bad - nofile ? `${bad - nofile} still in production` : "", nofile ? `${nofile} waiting for the file` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
-    body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`
+    const left = [bad - nofile ? `${bad - nofile} still in production` : "", nofile ? `${nofile} waiting for the file` : "", held ? `${held} waiting on you` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
+    body = `<div class=crow><p><b>${tot - bad - failed - held} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`
       + (!failed || bad || !mine ? "" : paused ? `${wait(paused)}<p class=hint>Re-run the ${failed} failed comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
         : again(`Re-run the ${failed} failed`, "Makes each failed video again from its brief."));
   } else if (limit && limit.until > p.now) {   // no button: anything started now would hit the same limit
@@ -301,7 +304,8 @@ export async function renderOverview(p: Page, q: URLSearchParams): Promise<Respo
   const all = await posts(p.c, null);
   const meta = await metas(p.c);
   const files = await fileSlots(p.c.env.DB, p.client.id);
-  let rows = all.map((r): [PostRow, [string, string] | null] => [r, tagFor(r, jobs.get(r.slot_id), files)]).filter((x): x is [PostRow, [string, string]] => x[1] !== null);
+  const waiting = await waitingSlots(p.c);   // held by a task of the member's: "Waiting on you"
+  let rows = all.map((r): [PostRow, [string, string] | null] => [r, tagFor(r, jobs.get(r.slot_id), files, waiting)]).filter((x): x is [PostRow, [string, string]] => x[1] !== null);
   const key = (r: PostRow) => parse(r.published_at || r.scheduled_at || String(r.updated_at)) ?? 0;
   rows.sort((a, b) => ORDER[a[1][1]]! - ORDER[b[1][1]]! || (["sched", "busy"].includes(a[1][1]) ? key(a[0]) - key(b[0]) : key(b[0]) - key(a[0])));
   const busy = rows.filter((x) => x[1][1] === "busy").length;
@@ -324,7 +328,7 @@ export async function renderOverview(p: Page, q: URLSearchParams): Promise<Respo
     + "try{localStorage.setItem(K,f)}catch(_){}};"
     + "document.querySelectorAll('.filt button').forEach(b=>b.addEventListener('click',()=>set(b.dataset.f)));"
     + "let f='all';try{f=localStorage.getItem(K)||'all'}catch(_){}if(!document.querySelector(`.filt [data-f='${f}']`))f='all';set(f);})();</script>";
-  const side = `${scheduleCard(p)}${await weekCard(p, jobs, all)}${await droppedCard(p, q.get("up"))}${syncCard(p, q.get("synced"))}`;
+  const side = `${scheduleCard(p)}${await weekCard(p, jobs, all, waiting)}${await droppedCard(p, q.get("up"))}${syncCard(p, q.get("synced"))}`;
   const needs = await needsSection(p, all, meta);   // above the videos, only while the member has something to do
   const body = `${header(p)}${needs ? `<div style='margin-bottom:28px'>${needs}</div>` : ""}<div class=ovgrid><div class=maincol>${perf}${vids}</div><div class=side>${side}</div></div>${PAGE_JS}`;
   const planning = jobs.get("")?.plan?.state === "running";

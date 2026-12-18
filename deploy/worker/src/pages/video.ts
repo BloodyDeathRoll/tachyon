@@ -19,8 +19,9 @@ import { viewsBlock } from "./overview.ts";
 import { nextFree, previewSlots, slots, slotForApproval, takenSlots } from "./schedule.ts";
 import {
   ago, CAPTION_LOCKED, display, ENGINES, esc, icon, jobLine, jobResult, LIVE, mediaLatest, MOVABLE, NO_DELETE, num, overdue, page, parse, parseJson, path,
-  publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page, FAIL_TAGS, NO_FILE,
-} from "./shell.ts";
+  publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page, FAIL_TAGS, NO_FILE, WAITING } from "./shell.ts";
+import { waitingSlots } from "../blockers.ts";
+import { videoNeeds } from "./needs.ts";
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
 
 const RATIOS: Record<string, string> = { "1x1": "1:1", "4x5": "4:5", "2x3": "2:3", "16x9": "16:9" }; // spine/formats.py LABEL
@@ -367,7 +368,7 @@ function removeCard(s: Slot, title: string): string {
 export async function renderVideo(p: Page, slot: string, q: URLSearchParams = new URLSearchParams(), fetcher: Fetcher | null = null): Promise<Response> {
   const s = await load(p, slot);
   const { row, meta, jobs } = s;
-  const [label, cls] = tagFor(row, jobs, new Set(s.host !== null ? [slot] : [])) ?? ["Not on the plan", "busy"];
+  const [label, cls] = tagFor(row, jobs, new Set(s.host !== null ? [slot] : []), await waitingSlots(p.c)) ?? ["Not on the plan", "busy"];
   const music = q.get("music") ?? "file";
   const mq = (q.get("q") ?? "").trim().slice(0, 100);
   if (q.get("rows") === "1") return page(await musicCard(s, cls, music, mq, false, fetcher), 200); // the Instagram rows, fetched after the page (AUDIO_JS)
@@ -376,14 +377,17 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
 
   const whenLine = cls === "live" ? `<span class='tag live'>Live</span> &nbsp;since ${when(row.published_at)}`
     : cls === "sched" ? `<span class='tag sched'>${esc(label)}</span> &nbsp;${when(row.scheduled_at)}`
-    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : `<span class='tag need${FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
+    : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : `<span class='tag need${label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
 
   const blocks: string[] = [];
-  if (cls === "need" && st?.state === "failed") blocks.push(errorCard(s, st));
+  const needs = await videoNeeds(p, slot);   // the tasks that hold this video: the same records as the Overview's
+  if (needs) blocks.push(needs);
+  if (cls === "need" && st?.state === "failed" && label !== WAITING) blocks.push(errorCard(s, st));   // theirs to supply: never a raw failure
   const nothingYet = st?.kind === "produce" && st.state !== "done" && !row.r2_key && !s.host;
   if (row.state === "MANUAL_HANDOFF") blocks.push(handoffCard(s));
   else if (row.state === "FAILED") blocks.push(publishFailedCard(s, await retrySlot(p, row)));
   else if (label === NO_FILE) blocks.push(`<section class=card><h2>Waiting for the file</h2><p>The video is made, but the PC that made it has not sent the file up yet. It comes here for approval when it does. This page refreshes itself.</p></section>`);
+  else if (label === WAITING) { /* the Needs card above is the whole story */ }
   else if (cls === "need" && !nothingYet) blocks.push(reviewCard(s));
   else if (["APPROVED", "QUEUED", "PAUSED"].includes(row.state)) {
     blocks.push(`<section class=card><div class=row><h2>Review</h2>${motionPill(s)}</div><form method=post action='${path(p.client.id, slot)}/decide' class=crow><p>Approved. Something came up? Take the approval back and keep editing; it stays off Instagram until you approve again.</p><button class='btn sec' name=action value=revoke>${icon("edit", 16)}Edit</button></form></section>`);

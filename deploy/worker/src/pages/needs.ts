@@ -5,9 +5,9 @@
 // Text from the plan (titles, hooks, the words a video must say) may be Hebrew: it is set with
 // dir=auto, so a right-to-left line reads right to left in a left-to-right page.
 
-import { blocker as blockerOf, blockers, type Blocker } from "../blockers.ts";
+import { blocker as blockerOf, blockers, blockersOf, type Blocker, type BlockerVideo } from "../blockers.ts";
 import { files, type PostRow } from "../db.ts";
-import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome } from "../lines.ts";
+import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
 import { esc, icon, path, redirect, shell, slotNo, titleOf, when, type Json, type Page } from "./shell.ts";
@@ -65,6 +65,63 @@ export async function needsSection(p: Page, all: PostRow[], meta: Map<string, Js
   return `<section class='card needs' id=needs><h2>${icon("alert", 20)}Needs you</h2><p class=nhead>${esc(headline(videos.size, tasks.length))}</p><ul class=ntasks>${cards}</ul>${history}</section>`;
 }
 
+/** What a video of a task asks for: the line on screen, when they speak, how long, which words. */
+function facts(v: BlockerVideo): string {
+  const need = v.need as { hook?: unknown; must_say?: unknown; words?: unknown };
+  const out = [
+    typeof need.hook === "string" && need.hook ? `<p><small>On screen</small><span dir=auto>${esc(need.hook)}</span></p>` : "",
+    v.segment ? `<p><small>When you speak</small><span>${v.segment.start_sec}–${v.segment.end_sec} s</span></p>` : "",
+    Array.isArray(need.words) && need.words.length === 2 ? `<p><small>Length</small><span>${esc(need.words[0])}–${esc(need.words[1])} words</span></p>` : "",
+    Array.isArray(need.must_say) && need.must_say.length ? `<p><small>Must include</small><span dir=auto>${need.must_say.map((w) => `<mark>${esc(w)}</mark>`).join(" ")}</span></p>` : "",
+  ].join("");
+  return out ? `<div class=nfacts>${out}</div>` : "";
+}
+
+/** One video's box for its lines: the caption, what is asked before they write, the box with its
+    count, seconds and required words, what to change when a try did not fit, and a suggestion.
+    `one`: a button to submit this video alone. */
+async function lineBox(p: Page, v: BlockerVideo, bad: Problem[], text: string, one: boolean): Promise<string> {
+  const r = rulesOf(v);
+  const caption = (await files(p.c, v.slot_id))["caption.txt"]?.trim();
+  const he = r.lang === "he" ? " dir=rtl lang=he" : " dir=auto";   // the member's language: Hebrew is set right to left outright
+  const ticks = r.must.map((w) => `<li data-w='${esc(w)}'>${icon("check", 13)}<span dir=auto>${esc(w)}</span></li>`).join("");
+  return (caption ? `<details class=ncap><summary>Caption</summary><p dir=auto>${esc(caption)}</p></details>` : "")
+    + `<div class=nbox data-slot='${esc(v.slot_id)}' data-min='${r.min ?? ""}' data-max='${r.max ?? ""}'>`
+    + `<p class=nreq${he}>${esc(asked(r))}</p>`
+    + `<textarea name='l:${esc(v.slot_id)}'${he} rows=4 maxlength=${MAX_CHARS} aria-label='Your lines'${bad.length ? " aria-invalid=true" : ""}>${esc(text)}</textarea>`
+    + `<div class=nmeter><span class=wc></span><span class=dur></span>${ticks ? `<ul class=nticks>${ticks}</ul>` : ""}</div>`
+    + (bad.length ? `<ul class=nerr role=alert${he}>${bad.map((x) => `<li>${esc(x.message)}</li>`).join("")}</ul>`
+      + `<p class=hint>Write it again, or ask for a version that already fits. Nothing is used until you submit it.</p>` : "")
+    + `<div class=nact>${one ? `<button class='btn sec' name=only value='${esc(v.slot_id)}'>Submit this one</button>` : ""}`
+    + `<button type=button class='btn sec' data-suggest>${icon("redo", 15)}Suggest a version</button></div>`
+    + `<div class=nsug hidden><p class=nsugh>Suggested by Tachyon</p><p class=nsugt${he}></p><button type=button class='btn sec' data-use>Use this</button></div>`
+    + "</div>";
+}
+
+/** The video page's own "Needs you": the tasks that hold this video, the same records as the
+    Overview's. Its lines are written right here; anything else opens its task. A fix of ours says
+    so and asks for nothing. Empty when nothing holds the video. */
+export async function videoNeeds(p: Page, slot: string): Promise<string> {
+  const mine = (await blockersOf(p.c, slot));
+  if (!mine.length) return "";
+  const base = path(p.client.id);
+  const kept = new Map<number, Map<string, string>>();
+  const parts = await Promise.all(mine.map(async (b) => {
+    const v = b.videos.find((x) => x.slot_id === slot)!;
+    if (b.assignee !== "member") return `<li class=ntask><h3 dir=auto>${esc(b.title)}</h3><p>We are fixing this. Nothing is needed from you.</p></li>`;
+    if (b.type === "missing_spoken_lines") {
+      if (!kept.has(b.id)) kept.set(b.id, await drafts(p.c, b.id));
+      return `<li class=ntask><h3 dir=auto>${esc(b.title)}</h3>${facts(v)}<form method=post action='${base}/needs/${b.id}' class=nform>`
+        + `<input type=hidden name=only value='${esc(slot)}'><input type=hidden name=back value=video>${await lineBox(p, v, [], kept.get(b.id)!.get(slot) ?? "", false)}`
+        + `<div class=nsubmit><button class='btn pri'>Submit</button></div></form></li>`;
+    }
+    return `<li class=ntask><div class=row><h3 dir=auto>${esc(b.title)}</h3><a class='btn pri' href='${base}/needs/${b.id}'>${esc(ACTION[b.type] ?? "Open")}</a></div>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}</li>`;
+  }));
+  const asks = mine.some((b) => b.assignee === "member");
+  return `<section class='card needs' id=needs><h2>${icon("alert", 20)}${asks ? "Waiting on you" : "We are fixing something"}</h2><ul class=ntasks>${parts.join("")}</ul>`
+    + (mine.some((b) => b.type === "missing_spoken_lines" && b.assignee === "member") ? `<script>${LINES_JS}</script>` : "") + "</section>";
+}
+
 /** GET /<client>/needs/<id>: one task, what it asks for and the videos it holds; a spoken-lines
     task is answered here, a box per video. Another client's task, one of ours, or none: 404.
     `sent`: a submission that was not all taken, shown again with what to change. */
@@ -77,37 +134,12 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
   const open = b.videos.filter((v) => v.resolved_at == null).length;
   const vids = (await Promise.all(b.videos.map(async (v) => {
     const row = rows.get(v.slot_id);
-    const m = meta.get(v.slot_id) ?? {};
-    const need = v.need as { hook?: unknown; must_say?: unknown; words?: unknown };
-    const facts = [
-      typeof need.hook === "string" && need.hook ? `<p><small>On screen</small><span dir=auto>${esc(need.hook)}</span></p>` : "",
-      v.segment ? `<p><small>When you speak</small><span>${v.segment.start_sec}–${v.segment.end_sec} s</span></p>` : "",
-      Array.isArray(need.words) && need.words.length === 2 ? `<p><small>Length</small><span>${esc(need.words[0])}–${esc(need.words[1])} words</span></p>` : "",
-      Array.isArray(need.must_say) && need.must_say.length ? `<p><small>Must include</small><span dir=auto>${need.must_say.map((w) => `<mark>${esc(w)}</mark>`).join(" ")}</span></p>` : "",
-    ].join("");
     const done = v.resolved_at != null;
     const given = done && typeof (v.value as { text?: unknown } | null)?.text === "string" ? `<p class=ngiven dir=auto>${esc((v.value as { text: string }).text)}</p>` : "";
-    const head = `<li class=nvideo id='v-${esc(v.slot_id)}'><div class=row><a href='${path(p.client.id, v.slot_id)}'><b dir=auto>${esc(row ? titleOf(row, m) : v.slot_id)}</b></a>${done ? `<span class=ndone>${icon("check", 15)}Done</span>` : ""}</div>`
-      + `<p class=hint>${row?.scheduled_at ? when(row.scheduled_at) : "No time yet"}</p>${facts ? `<div class=nfacts>${facts}</div>` : ""}`;
+    const head = `<li class=nvideo id='v-${esc(v.slot_id)}'><div class=row><a href='${path(p.client.id, v.slot_id)}'><b dir=auto>${esc(row ? titleOf(row, meta.get(v.slot_id) ?? {}) : v.slot_id)}</b></a>${done ? `<span class=ndone>${icon("check", 15)}Done</span>` : ""}</div>`
+      + `<p class=hint>${row?.scheduled_at ? when(row.scheduled_at) : "No time yet"}</p>${facts(v)}`;
     if (!form || done) return `${head}${given}</li>`;
-    const r = rulesOf(v);
-    const caption = (await files(p.c, v.slot_id))["caption.txt"]?.trim();
-    const bad = sent?.problems[v.slot_id] ?? [];
-    const text = sent?.texts[v.slot_id] ?? kept.get(v.slot_id) ?? "";
-    const he = r.lang === "he" ? " dir=rtl lang=he" : " dir=auto";   // the member's language: Hebrew is set right to left outright
-    const ticks = r.must.map((w) => `<li data-w='${esc(w)}'>${icon("check", 13)}<span dir=auto>${esc(w)}</span></li>`).join("");
-    return `${head}`
-      + (caption ? `<details class=ncap><summary>Caption</summary><p dir=auto>${esc(caption)}</p></details>` : "")
-      + `<div class=nbox data-slot='${esc(v.slot_id)}' data-min='${r.min ?? ""}' data-max='${r.max ?? ""}'>`
-      + `<p class=nreq${he}>${esc(asked(r))}</p>`
-      + `<textarea name='l:${esc(v.slot_id)}'${he} rows=4 maxlength=${MAX_CHARS} aria-label='Your lines'${bad.length ? " aria-invalid=true" : ""}>${esc(text)}</textarea>`
-      + `<div class=nmeter><span class=wc></span><span class=dur></span>${ticks ? `<ul class=nticks>${ticks}</ul>` : ""}</div>`
-      + (bad.length ? `<ul class=nerr role=alert${he}>${bad.map((x) => `<li>${esc(x.message)}</li>`).join("")}</ul>`
-        + `<p class=hint>Write it again, or ask for a version that already fits. Nothing is used until you submit it.</p>` : "")
-      + `<div class=nact>${open > 1 ? `<button class='btn sec' name=only value='${esc(v.slot_id)}'>Submit this one</button>` : ""}`
-      + `<button type=button class='btn sec' data-suggest>${icon("redo", 15)}Suggest a version</button></div>`
-      + `<div class=nsug hidden><p class=nsugh>Suggested by Tachyon</p><p class=nsugt${he}></p><button type=button class='btn sec' data-use>Use this</button></div>`
-      + "</div></li>";
+    return `${head}${await lineBox(p, v, sent?.problems[v.slot_id] ?? [], sent?.texts[v.slot_id] ?? kept.get(v.slot_id) ?? "", open > 1)}</li>`;
   }))).join("");
   const status = live ? "" : `<div class=note>${b.status === "resolved" ? "Done: nothing more is needed here." : b.status === "expired" ? "No longer needed: the videos it held were cancelled." : "Closed."}</div>`;
   const list = vids ? `<h2>${plural(b.videos.length, "video", "videos")}</h2><ul class=nvlist>${vids}</ul>` : "";
@@ -141,6 +173,7 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
   }
   const out = await submit(p.c, b.id, given);
   if (Object.keys(out.problems).length) return renderTask(p, id, all, meta, out);
+  if (form.get("back") === "video" && typeof only === "string" && out.taken.includes(only)) return redirect(path(p.client.id, only), "lines");   // from the video page: back to it
   const left = out.blocker.videos.some((v) => v.resolved_at == null);
   return redirect(left ? `${path(p.client.id)}/needs/${b.id}` : `${path(p.client.id)}#needs`, "lines");
 }
@@ -162,7 +195,7 @@ export async function suggestTask(p: Page, id: string, body: Record<string, unkn
 
 // the boxes in the browser: the word count, the duration, the required words ticking off, the
 // draft kept as they type, a suggestion fetched and put in the box only when they choose it
-const LINES_JS = `(()=>{const RATE=${WORDS_PER_SEC},f=document.querySelector('.nform');if(!f)return;const url=f.action;
+const LINES_JS = `(()=>{const RATE=${WORDS_PER_SEC};for(const f of document.querySelectorAll('.nform')){const url=f.action;
 const n=t=>t.trim().split(/\\s+/).filter(w=>/[\\p{L}\\p{N}]/u.test(w)).length;
 for(const box of f.querySelectorAll('.nbox')){const ta=box.querySelector('textarea'),wc=box.querySelector('.wc'),du=box.querySelector('.dur'),min=+box.dataset.min||0,max=+box.dataset.max||0,slot=box.dataset.slot;let tm;
  const draw=()=>{const k=n(ta.value);wc.textContent=k+(max?' / '+min+'–'+max:'')+' words';wc.className='wc'+(max&&(k<min||k>max)?' off':k?' ok':'');du.textContent='≈ '+Math.round(k/RATE)+' s';
@@ -174,4 +207,4 @@ for(const box of f.querySelectorAll('.nbox')){const ta=box.querySelector('textar
   try{const r=await fetch(url+'/suggest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})});const j=r.ok?await r.json():{};
    sug.querySelector('.nsugt').textContent=j.text||'No version fitted this time. Try again, or write it yourself.';sug.querySelector('[data-use]').hidden=!j.text;}
   catch(_){sug.querySelector('.nsugt').textContent='Could not reach the writer. Try again.';}btn.disabled=false;});
- sug.querySelector('[data-use]').addEventListener('click',()=>{ta.value=sug.querySelector('.nsugt').textContent;sug.hidden=true;ta.dispatchEvent(new Event('input'));ta.focus();});}})();`;
+ sug.querySelector('[data-use]').addEventListener('click',()=>{ta.value=sug.querySelector('.nsugt').textContent;sug.hidden=true;ta.dispatchEvent(new Event('input'));ta.focus();});}}})();`;
