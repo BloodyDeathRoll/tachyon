@@ -8,6 +8,19 @@ bio_link:
   public_url: https://rosa.surf/ig
   team_id: team_jeHaUEFEe9q9CoUA71Vij1Kr
 blob_bucket: null
+closing_card:
+  brand: Rosa
+  cta: rosa.surf →
+  destination:
+    kind: website_url
+    value: https://rosa.surf/
+  logo: engines/remotion/public/fonts/rosa-icon.svg
+  name_with_logo: false
+  caption_ctas:
+  - rosa.surf, link in bio.
+  - Free at rosa.surf, link in bio.
+  - rosa.surf/charts, link in bio.
+  - Link in bio.
 display_name: Rosa
 ga4_property: null
 slots:

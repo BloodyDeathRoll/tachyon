@@ -22,6 +22,8 @@ from pathlib import Path
 
 import yaml
 
+from . import brand as B
+from . import validate as VAL
 from . import caption as CAP
 from . import clients as C
 from . import jobs as J
@@ -146,8 +148,7 @@ def add_upload(client: str, at: str, src: Path, name: str) -> str:
                 "film": {"engine": "remotion", "reel": fid, "story": f"{fid}-story",
                          "source": f"engines/remotion/src/films/{fid}.tsx", "music": None},
                 "track": None, "trial": False, "share_to_feed": True, "story": True,
-                "landing": "https://rosa.surf/",
-                "bio_link_while_live": f"https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign={slot}",
+                **{k: v for k, v in B.meta(client, slot).items() if k != "cta"},   # the client's own links (its closing card), or none
                 "plan": "manual"}
         (sd / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
         (sd / "caption.txt").write_text("")
@@ -313,6 +314,7 @@ def produce(client: str, slot: str) -> int:
             finally:
                 db.close()
             out.unlink(missing_ok=True)   # the item lives in the slot now
+        VAL.check(client, "", [slot])   # what it lacks is a task for the account; produce then refuses it
         R._write_status(client, slot, step="making")
         W.produce(client, slot)
         R._write_status(client, slot, state="done", step="done")

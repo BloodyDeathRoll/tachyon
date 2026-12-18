@@ -26,6 +26,7 @@ from pathlib import Path
 
 import yaml
 
+from . import brand as B
 from . import caption as CAP
 from . import jobs as J
 from . import lessons as L
@@ -34,6 +35,7 @@ from . import plat
 from . import clients as C
 from . import revise as R
 from . import schedule as SCH
+from . import validate as VAL
 from .db import DB
 from .remote import RemoteError
 
@@ -195,6 +197,8 @@ LimitReached, LIMIT_LINE, RESUME_LINE, PROBE, resume_at = LIM.LimitReached, LIM.
 # ── 1. plan ───────────────────────────────────────────────────────────────────
 def plan_prompt(client: str, week: str, times: list[str], out: Path) -> str:
     c = f"clients/{client}"
+    card = B.closing_card(client)
+    on_screen = "" if B.missing(card) else f"{B.shown(card)} on screen, "   # the client's own site or line, never another account's
     return f"""You are the marketing lead for the client "{client}". Plan next week's Instagram Reels.
 
 Read first: {c}/strategy.md, {c}/brand.md, {c}/product.md, {c}/audience.md, {c}/funnel.md,
@@ -225,6 +229,12 @@ items:
       telling you about one feature: easygoing, likeable, a smile in it, laid back or stoked,
       never a newsreader. Talk like speech: "okay so", "honestly", "dude" at most once; short
       bits, contractions, plain words, no em dashes. Omit the key on the others.>
+    spoken: <only when a person speaks to camera in the video: the member, or their avatar (the
+      strategy says who is on camera). A mapping: {{start_sec: <the second they start>, end_sec: <the
+      second they stop>, must_say: [<the words the brief shows highlighted while they speak, word for
+      word>], ai_person: <true when the person on screen is AI-made (an avatar, a twin), else false>}}.
+      Their words are theirs: do not write them, leave `voiceover` out on this item, and the member is
+      asked for the lines before the video is made. Omit the key on the others.>
     caption: |
       <the full post text in the brand voice, in the caption structure below>
 
@@ -235,7 +245,7 @@ Operator rule (2026-12-11), every video: no footage credit on the video ("Footag
 Pexels" or any line that names where a clip came from), not on the end card either. The footage credit
 goes in the post text, and it is added there by itself after the render (spine/caption.py): do not write it.
 Rules: vary pillars and hooks across the week, no two items alike; numbers only from
-product.md; never "comment for the link" (link in bio, rosa.surf on screen, or a first comment
+product.md; never "comment for the link" (link in bio, {on_screen}or a first comment
 without a URL); no competitor names.
 Spots (operator, 2026-12-11: "choose spots you haven't used before that are pumping right now for
 intermediates and experts"). A video about a spot takes its spot from
@@ -250,7 +260,7 @@ a video names (a story's setting) must have a page and be new: check it with
 `{plat.VENV} tools/spots.py {client} find <name, town or country>`, which ends each line with `new` or
 `used in <post>`. Never a spot marked used, never one with no line (W51 planned Lahinch and Bundoran,
 Ireland: the app lists no Irish spot). A town is not a spot: name the break as the app names it, with its country.
-{CAP.RULES}
+{CAP.rules(client)}
 The videos can only use these assets: app captures
 engines/remotion/public/captures/*.png (dark theme) and engines/remotion/public/captures-light/*.png
 (light theme, same file names), new Pixabay footage (tools/footage.py; never a clip any post used),
@@ -373,8 +383,9 @@ def write_item(client: str, db: DB, slot: str, it: dict, i: int, plan: str, n_vo
     (sd / "brief.md").write_text(brief_md(it["title"], it["hook"], it["brief"]))
     fid = film_id(slot)
     tr = lib[(start + i) % len(lib)] if lib else None   # neighbours never share a track
+    links = B.meta(client, slot)   # the CTA and the links of the client's own closing card; none while it has no card
     meta = {"slot_id": slot, "title": it["title"], "pillar": it.get("pillar"), "angle": it["brief"].strip(),
-            "hook_formula": it["hook"], "cta": "link in bio (rosa.surf on the end card)",
+            "hook_formula": it["hook"], "cta": links["cta"],
             "audio_type": f"{tr['title']} ({tr['artist']}), baked in" if tr else "Pixabay 'Old Steel', baked in", "engine": "remotion 4 (engines/remotion)",
             "film": ({"engine": "html", "dir": f"clients/{client}/posts/{slot}/film",
                       "source": f"clients/{client}/posts/{slot}/film/index.html"} if eng == "html" else
@@ -382,9 +393,11 @@ def write_item(client: str, db: DB, slot: str, it: dict, i: int, plan: str, n_vo
                       "source": f"engines/remotion/src/films/{fid}.tsx"}) | {"music": tr["path"] if tr else MUSIC.format(c=client)},
             "track": tr["id"] if tr else None,
             "trial": False, "share_to_feed": True, "thumb_offset": 1200, "story": True,
-            "landing": "https://rosa.surf/",
-            "bio_link_while_live": f"https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign={slot}",
+            "landing": links["landing"], "bio_link_while_live": links["bio_link_while_live"],
             "plan": plan, "motion": it.get("motion") if eng == "templates" else None, "theme": it.get("theme") if it.get("theme") in ("light", "dark") else ("light" if i % 2 == 0 else "dark")}
+    sp = VAL.spoken_of(it)
+    if sp:   # a person speaks to camera: their lines are the voice-over, and theirs to supply (spine/validate.py)
+        meta["spoken"] = sp
     if str(it.get("voiceover") or "").strip():
         from . import voice as V
         meta["voiceover_script"] = " ".join(str(it["voiceover"]).split())
@@ -470,6 +483,8 @@ def film_prompt(client: str, slot: str) -> str:
     meta = json.loads((sd / "meta.json").read_text())
     theme = meta.get("theme", "dark")
     cdir = "captures-light" if theme == "light" else "captures"
+    card = B.closing_card(client)   # none: produce() makes no film, and this names no end card
+    logo = B.remotion_logo(client, card) if card else None
     vo = (f"\nA voice-over plays from 0.5 s: \"{meta['voiceover_script']}\". Pace the beats to it and keep "
           f"on-screen text short so it does not repeat the voice word for word." if meta.get("voiceover_script") else "")
     return f"""Make one Instagram Reel as a Remotion composition for the client "{client}".
@@ -480,10 +495,10 @@ App theme: {theme}. Use staticFile("{cdir}/<name>.png") for every app screen.{vo
 Create engines/remotion/src/films/{fid}.tsx that exports `export const SECONDS = <15..30>;` and
 `export default` a React component `({{ variant }}: {{ variant: Variant }}) => ...`.
 Study engines/remotion/src/Showreel.tsx, Favorites.tsx and lib.tsx first and use their parts:
-the 3D floating Phone with real app Screens, H1/Sub type, an end card with the logo and
-"rosa.surf →", fast and fun pacing.{motion_block(meta.get("motion"))} Assets you may
+the 3D floating Phone with real app Screens, H1/Sub type, {B.end_card(client, card)},
+fast and fun pacing. {B.OWN}{motion_block(meta.get("motion"))} Assets you may
 use: staticFile("{cdir}/<name>.png") for the files in engines/remotion/public/{cdir},
-staticFile("footage/<name>.mp4") for engines/remotion/public/footage, staticFile("fonts/rosa-icon.svg").
+staticFile("footage/<name>.mp4") for engines/remotion/public/footage{f', staticFile("{logo}") (the logo)' if logo else ""}.
 footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> engines/remotion/public/footage/<slot>-<name>.mp4` (it refuses a used clip).
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
@@ -512,8 +527,8 @@ Motion style for this reel: "{m.get('style') or m['title']}" ({', '.join(m['tags
 ---
 Take only its motion language from it: how things move, enter and transition, the rhythm, the type
 treatment. It never decides what is on screen or the layout: build the brief as written, with the
-real app large whenever it appears (the phone fills most of the frame height), only real Rosa
-screens from the captures, Rosa's colours and the house end card. Adapt it, never copy it: it is
+real app large whenever it appears (the phone fills most of the frame height), only real app
+screens from the captures, the brand's colours and the account's own end card. Adapt it, never copy it: it is
 someone else's piece ({m['url']}). It never overrides the brief, the brand, the operator's notes,
 the safe areas or the type rules below; drop any part of it that needs assets we do not have.
 """
@@ -571,11 +586,17 @@ sure it still builds. End with one line: CHANGED: <what you fixed>, or OK.""", a
 def produce(client: str, slot: str) -> None:
     d = C.client_dir(client)
     sd = d / "posts" / slot
+    B.require(client)   # an account with no closing card of its own gets no video: never another account's card
     db = DB.for_client(d)
     try:
         if db.post(slot)["state"] == "BRIEFED":
             db.set_state(slot, "SCRIPTED")
         meta = json.loads((sd / "meta.json").read_text())
+        late = {k: v for k, v in B.meta(client, slot).items() if meta.get(k) is None and v is not None}
+        if late:   # planned before the account had its card: the video takes the card's CTA and links now
+            meta.update(late)
+            (sd / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+        VAL.require(client, slot, meta)   # lines nobody wrote, a logo that is not there: it waits, whichever way it was asked for
         if (meta.get("film") or {}).get("engine") == "html":
             return _produce_html(client, slot, sd, db, meta)
         fid = film_id(slot)
@@ -662,6 +683,8 @@ def html_prompt(client: str, slot: str) -> str:
     meta = json.loads((sd / "meta.json").read_text())
     fdir = meta["film"]["dir"]
     cdir = "captures-light" if meta.get("theme") == "light" else "captures"
+    card = B.closing_card(client)   # none: produce() makes no film, and this names no end card
+    logo = B.logo(client, card) if card else None
     vo = (f"\nA voice-over plays from 0.5 s: \"{meta['voiceover_script']}\". Pace the beats to it and keep "
           f"on-screen text short so it does not repeat the voice word for word." if meta.get("voiceover_script") else "")
     return f"""Make one Instagram Reel for the client "{client}": a 15-30 s motion piece that looks like the best
@@ -675,8 +698,8 @@ Build it as one self-contained page: {fdir}/index.html plus {fdir}/film.json, wh
 {{"duration": <seconds>, "width": 1080, "height": 1920}}. Use any technique (CSS, SVG, canvas, WebGL,
 plain JS) but nothing from the network: copy every file you use into {fdir}/ with cp. Real Rosa app
 screens only, from engines/remotion/public/{cdir}/; footage: a clip no earlier post used, fetched with `{plat.VENV} tools/footage.py search "<query>"` then `{plat.VENV} tools/footage.py get <id> {fdir}/<name>.mp4` (it refuses a used clip); the
-font engines/remotion/public/fonts/inter-latin-wght-normal.woff2 and the logo
-engines/remotion/public/fonts/rosa-icon.svg.
+font engines/remotion/public/fonts/inter-latin-wght-normal.woff2{f" and the logo {plat.sh(logo.relative_to(ROOT) if logo.is_relative_to(ROOT) else logo)}" if logo else ""}.
+The ending: {B.end_card(client, card)}. {B.OWN}
 
 Operator rules (2026-12-04), every video: maps are real satellite imagery only (NASA Blue Marble for the
 country view, tools/spotfilm/sat.py for closer), never a drawn or graphical map; footage and music no
@@ -703,15 +726,18 @@ def prepare(client: str, week: str) -> int:
         _status(client, week, state="running", step="planning", error=None)
         items = plan(client, week)
         slots = make_slots(client, week, items)
-        _status(client, week, step="producing", total=len(slots), done=0, slots=slots, producing_at=now())
         failed = []
         db = DB.for_client(C.client_dir(client))
         try:
             made = {s for s in slots if _made(db, s)}
         finally:
             db.close()
+        # the plan is validated before anything is made: what a video lacks is a task for its account, and it waits
+        blocked = VAL.check(client, week, [s for s in slots if s not in made])
+        _status(client, week, step="producing", total=len(slots), done=0, slots=slots, producing_at=now(),
+                blocked=[{"slot": s, "needs": n} for s, n in blocked.items()])
         for i, slot in enumerate(slots):
-            if slot not in made:
+            if slot not in made and slot not in blocked:
                 _status(client, week, current=slot)
                 try:
                     produce(client, slot)

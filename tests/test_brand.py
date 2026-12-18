@@ -1,0 +1,171 @@
+"""A video's closing card, CTA, logo and links are its own account's (spine/brand.py): an account
+without a card gets no video and nothing of another account's, and one account's card is
+unreachable from another. The regression test for a video that ended on another account's card."""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from spine import brand as B
+from spine import caption as K
+from spine import clients as C
+from spine import manual as M
+from spine import week as W
+from spine.db import DB
+
+ROOT = Path(__file__).resolve().parent.parent
+SURF = {"brand": "Surf Co", "cta": "surf.example →", "destination": {"kind": "website_url", "value": "https://surf.example/"},
+        "caption_ctas": ["surf.example, link in bio.", "Free at surf.example, link in bio."]}
+COACH = {"brand": "DANA FROM COACH & CO", "cta": "Book a strategy call, link in bio", "destination": {"kind": "link_in_bio"}, "handle": "@coach.co"}
+ITEM = {"title": "t", "brief": "b", "hook": "h", "caption": "c", "at": "2026-01-05T06:30:00+00:00"}
+
+
+@pytest.fixture
+def clients(tmp_path, monkeypatch):
+    """Three accounts side by side: surf and coach each with their own card, bare with none."""
+    monkeypatch.setattr(C, "CLIENTS", tmp_path)
+    monkeypatch.setattr(B, "PUBLIC", tmp_path / "public")   # a logo copied for Remotion lands here, not in the repo
+    for name, card in (("surf", SURF), ("coach", COACH), ("bare", None)):
+        (tmp_path / name / "posts").mkdir(parents=True)
+        (tmp_path / name / "grants.yaml").write_text(yaml.safe_dump({"ig_user_id": "1", **({"closing_card": card} if card else {})}))
+    (tmp_path / "surf" / "assets").mkdir()
+    (tmp_path / "surf" / "assets" / "logo.svg").write_text("<svg/>")
+    g = yaml.safe_load((tmp_path / "surf" / "grants.yaml").read_text())
+    g["closing_card"]["logo"] = str((tmp_path / "surf" / "assets" / "logo.svg"))
+    (tmp_path / "surf" / "grants.yaml").write_text(yaml.safe_dump(g))
+    return tmp_path
+
+
+def written(client: str, slot: str = "w01-01") -> dict:
+    db = DB.for_client(C.client_dir(client))
+    try:
+        W.write_item(client, db, slot, dict(ITEM), 1, "2026-W01", engine="html")
+    finally:
+        db.close()
+    return json.loads((C.client_dir(client) / "posts" / slot / "meta.json").read_text())
+
+
+def everything(client: str, slot: str = "w01-01") -> str:
+    """Every text made for one video of the client that could carry a brand: its meta and every prompt."""
+    meta = written(client, slot)
+    sd = C.client_dir(client) / "posts" / slot
+    (sd / "meta.json").write_text(json.dumps({**meta, "film": {"engine": "remotion", "reel": "f", "story": "f-story", "source": "x.tsx", "music": None}}))
+    remotion = W.film_prompt(client, slot)
+    (sd / "meta.json").write_text(json.dumps(meta))
+    return "\n".join([json.dumps(meta, ensure_ascii=False), remotion, W.html_prompt(client, slot),
+                      W.plan_prompt(client, "2026-W01", [ITEM["at"]], sd / "plan.yaml"), K.rules(client)])
+
+
+def test_an_account_without_a_card_gets_nothing_of_anyone_and_no_video(clients, monkeypatch):
+    meta = written("bare")
+    assert (meta["cta"], meta["landing"], meta["bio_link_while_live"]) == (None, None, None)
+    called = []
+    monkeypatch.setattr(W, "_claude", lambda *a, **k: called.append(a))
+    with pytest.raises(B.MissingCard, match="no closing card is defined for bare"):
+        W.produce("bare", "w01-01")
+    assert called == []   # nothing was written, nothing rendered
+    for text in (W.html_prompt("bare", "w01-01"), everything("bare", "w01-02")):   # a prompt built anyway names no end card and nobody's brand
+        assert B.NO_CARD in text and "surf.example" not in text and "Book a strategy call" not in text and "rosa.surf" not in text and "rosa-icon" not in text
+    db = DB.for_client(C.client_dir("bare"))
+    assert db.post("w01-01")["state"] == "BRIEFED"   # it never entered production
+    db.close()
+    written("bare")
+    for text in (W.plan_prompt("bare", "2026-W01", [ITEM["at"]], clients / "p.yaml"), K.rules("bare")):
+        assert "surf.example" not in text and "Book a strategy call" not in text and "rosa" not in text.replace("clients/rosa", "").lower().replace("rosa screens", "")
+
+
+def test_one_accounts_card_is_unreachable_from_another(clients):
+    surf, coach = everything("surf"), everything("coach")
+    for mine in ("surf.example", "Surf Co", "logo.svg"):
+        assert mine in surf and mine not in coach, mine
+    for theirs in ("Book a strategy call, link in bio", "DANA FROM COACH & CO", "@coach.co"):
+        assert theirs in coach and theirs not in surf, theirs
+    for text in (surf, coach):   # and nothing of the account the shared code was first written for
+        assert "rosa.surf" not in text and "rosa-icon" not in text
+
+
+def test_the_card_decides_the_cta_the_links_and_the_end_card(clients):
+    meta = written("surf")
+    assert meta["cta"] == "link in bio (surf.example on the end card)"
+    assert meta["landing"] == "https://surf.example/"
+    assert meta["bio_link_while_live"] == "https://surf.example/?utm_source=instagram&utm_medium=social&utm_campaign=w01-01"
+    assert B.end_card("surf", B.require("surf")) == 'an end card with the logo, the name "Surf Co" and "surf.example →"'
+    meta = written("coach")
+    assert (meta["landing"], meta["bio_link_while_live"]) == (None, None)   # link in bio: no address of its own
+    assert meta["cta"] == 'link in bio ("Book a strategy call, link in bio" on the end card)'
+    assert B.end_card("coach", B.require("coach")) == 'an end card with the name "DANA FROM COACH & CO", "Book a strategy call, link in bio" and the handle "@coach.co"'
+    assert 'vary the ending: "surf.example, link in bio.", "Free at surf.example, link in bio."' in K.rules("surf") and "URLs other than surf.example" in K.rules("surf")
+    assert '"Book a strategy call, link in bio", "Link in bio."' in K.rules("coach") and "any URL" in K.rules("coach")
+
+
+def test_a_caption_s_call_to_action_is_the_accounts_own(clients):
+    tail = "\n\nb\n.\n.\n.\n#a #b #c\n"
+    assert K.lint("Hook. surf.example" + tail, "surf") == []
+    assert any("no CTA" in i for i in K.lint("Hook. surf.example" + tail, "coach"))   # another account's site is no CTA here
+    assert any("no CTA (surf.example or link in bio)" in i for i in K.lint("Hook. No call to action." + tail, "surf"))
+    assert K.lint("Hook. Book a strategy call, link in bio." + tail, "coach") == []
+    assert any("no CTA (link in bio)" in i for i in K.lint("Hook. surf.example" + tail, "bare"))
+    assert K.lint("Hook. Link in bio." + tail, "bare") == []
+
+
+def test_what_a_card_must_have(clients):
+    assert B.missing(None) == ["closing_card"]
+    assert B.missing({}) == ["brand", "cta", "destination"]
+    for d, ok in (({"kind": "link_in_bio"}, True), ({"kind": "website_url", "value": "surf.example"}, False), ({"kind": "website_url", "value": "https://surf.example"}, True),
+                  ({"kind": "whatsapp", "value": "+972 50-123-4567"}, True), ({"kind": "whatsapp", "value": "call me"}, False),
+                  ({"kind": "other", "value": ""}, False), ({"kind": "other", "value": "the shop on Main St"}, True), ({"kind": "pigeon"}, False)):
+        assert (B.missing({"brand": "x", "cta": "y", "destination": d}) == []) is ok, d
+    assert B.url({"destination": {"kind": "whatsapp", "value": "+972 50-123-4567"}}) == "https://wa.me/972501234567"
+    with pytest.raises(B.MissingCard, match="the closing card has no destination for bare"):
+        (clients / "bare" / "grants.yaml").write_text(yaml.safe_dump({"closing_card": {"brand": "x", "cta": "y"}}))
+        B.require("bare")
+
+
+def test_a_logo_is_the_accounts_own_file(clients):
+    card = B.require("surf")
+    assert B.logo("surf", card) == clients / "surf" / "assets" / "logo.svg"
+    assert B.logo("coach", {**COACH, "logo": card["logo"]}) is None   # a path into another account's folder is no logo of this one
+    assert B.logo("coach", {**COACH, "logo": "clients/coach/assets/none.png"}) is None
+
+
+def test_a_video_planned_before_the_card_takes_it_when_it_is_made(clients, monkeypatch):
+    written("bare")
+    (clients / "bare" / "grants.yaml").write_text(yaml.safe_dump({"closing_card": SURF | {"brand": "Bare"}}))
+    monkeypatch.setattr(W, "_produce_html", lambda *a: None)
+    W.produce("bare", "w01-01")
+    meta = json.loads((clients / "bare" / "posts" / "w01-01" / "meta.json").read_text())
+    assert meta["landing"] == "https://surf.example/" and meta["cta"] == "link in bio (surf.example on the end card)"
+
+
+def test_an_uploaded_video_carries_only_its_accounts_links(clients):
+    assert {k: v for k, v in B.meta("coach", "s").items() if k != "cta"} == {"landing": None, "bio_link_while_live": None}
+    assert "rosa" not in Path(M.__file__).read_text().lower().replace("clients/rosa", "")
+
+
+def test_the_first_accounts_card_is_its_own_data_and_reads_as_before():
+    """Rosa's card moved out of the shared code into Rosa's grants, word for word."""
+    card = yaml.safe_load((ROOT / "clients" / "rosa" / "grants.yaml").read_text())["closing_card"]
+    assert B.missing(card) == []
+    assert (B.url(card), B.domain(card), B.shown(card)) == ("https://rosa.surf/", "rosa.surf", "rosa.surf")
+    assert B.bio_link(card, "2026-w01-01") == "https://rosa.surf/?utm_source=instagram&utm_medium=social&utm_campaign=2026-w01-01"
+    assert card["logo"] == "engines/remotion/public/fonts/rosa-icon.svg" and (ROOT / card["logo"]).is_file()
+    for shared in ("week.py", "manual.py", "caption.py", "brand.py"):   # no default card left in the code every account runs
+        src = (ROOT / "spine" / shared).read_text()
+        assert "rosa.surf" not in src.replace("(rosa.surf)", "") and "rosa-icon" not in src, shared
+
+
+def test_a_map_film_is_made_only_for_the_account_whose_card_it_ends_on(clients, monkeypatch):
+    import importlib.util
+    here = ROOT / "tools" / "spotfilm"
+    monkeypatch.syspath_prepend(str(here))
+    spec = importlib.util.spec_from_file_location("spotfilm_produce_own", here / "produce.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for other in ("surf", "coach", "bare"):   # its end card is built in: another account never gets it
+        with pytest.raises((SystemExit, B.MissingCard)):
+            mod.own(other)
+    monkeypatch.setattr(C, "CLIENTS", ROOT / "clients")
+    monkeypatch.setattr(B, "PUBLIC", ROOT / "engines" / "remotion" / "public")
+    mod.own("rosa")

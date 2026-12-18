@@ -20,6 +20,7 @@ next step. Copy this file to `clients/<name>/PLAYBOOK.md` and tick as you go.
 - [ ] **Assets** with `provenance.yaml` each.
 - [ ] **CP1** (operator). Approve `industry.md`, `strategy.md`, `funnel.md`, `profile.md`. Apply the
       profile rewrite by hand.
+- [ ] **Closing card** in `grants.closing_card` (`spine/brand.py`): the name, the call to action, where it leads, the logo. No card, no video: the plan check (`spine/validate.py`) holds the account's videos and raises a task for it; no account ever ends on another's card.
 - [ ] **Link in bio** set once to the client's fixed redirect (Rosa: `rosa.surf/ig`); `grants.bio_link` filled so `publish.py` moves its target at each publish. Conversion events confirmed firing in GA4. No links in comments (not clickable).
 - [ ] **Swipe file** from Business Discovery (`swipe.md`).
 - [ ] **First publish test**: one existing clip through QA (metadata stripped) and
