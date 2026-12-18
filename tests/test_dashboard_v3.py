@@ -445,6 +445,29 @@ def test_a_failed_video_gets_a_second_try_and_a_stopped_week_says_why(client_dir
     assert W.status("demo", "2099-W03")["error"] == "Claude did not finish within 20 min"
 
 
+def test_each_video_goes_online_as_soon_as_it_is_made(client_dir, monkeypatch):  # noqa: F811
+    from spine import remote as RM
+    from spine import worker as WK
+    times = W.free_slot_times("demo", "2099-W02")[:2]
+    items = [{"at": t, "title": f"T{i}", "brief": "b", "hook": f"H{i}", "caption": f"c{i}"} for i, t in enumerate(times)]
+    monkeypatch.setattr(W, "plan", lambda c, w: [dict(it) for it in items])
+    log = []
+
+    def produce(c, slot):   # signed in from here on: the plan and the slots stay on the local DB
+        monkeypatch.setattr(RM, "config", lambda: {"api": "https://x", "token": "t", "host": "h"})
+        log.append(("made", slot))
+
+    monkeypatch.setattr(W, "produce", produce)
+    monkeypatch.setattr(WK, "sync_videos", lambda clients, cfg, only=None: log.append(("sent", only)) or [])
+    assert W.prepare("demo", "2099-W02") == 0
+    assert log == [("made", "2099-w02-01"), ("sent", "2099-w02-01"), ("made", "2099-w02-02"), ("sent", "2099-w02-02")]
+    tried = []
+    monkeypatch.setattr(RM, "config", lambda: None)
+    monkeypatch.setattr(WK, "sync_videos", lambda clients, cfg, only=None: tried.append(only) or (_ for _ in ()).throw(OSError("offline")))
+    assert W.prepare("demo", "2099-W03") == 0   # offline: the loop sends it later, the week goes on
+    assert tried == ["2099-w03-01", "2099-w03-02"]
+
+
 def test_an_edit_that_hits_claude_s_limit_says_so_with_its_reset(client_dir, monkeypatch):  # noqa: F811
     import subprocess
     from spine import revise as RV

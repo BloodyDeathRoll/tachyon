@@ -416,6 +416,21 @@ def _made(db: DB, slot: str) -> bool:
         return False
 
 
+def send_up(client: str, slot: str) -> None:
+    """The video just made goes online now, so its page plays it while the rest of the week is made:
+    the PC's loop only sends videos up between jobs, and the week is one job. No worker sign-in on
+    this PC (the local dashboard), or the network: the loop sends it later."""
+    from . import remote as RM
+    from . import worker as WK
+    cfg = RM.config()
+    if not cfg:
+        return
+    try:
+        WK.sync_videos([client], cfg, slot)
+    except Exception as e:  # noqa: BLE001
+        print(f"{slot}: not sent up yet ({e})", file=sys.stderr)
+
+
 def make_slots(client: str, week: str, items: list[dict]) -> list[str]:
     d = C.client_dir(client)
     db = DB.for_client(d)
@@ -700,6 +715,7 @@ def prepare(client: str, week: str) -> int:
                 _status(client, week, current=slot)
                 try:
                     produce(client, slot)
+                    send_up(client, slot)
                 except LimitReached:
                     raise
                 except Exception as e:   # one bad film must not stop the week
@@ -711,6 +727,7 @@ def prepare(client: str, week: str) -> int:
             try:
                 produce(client, f["slot"])
                 failed.remove(f)
+                send_up(client, f["slot"])
             except LimitReached:
                 raise
             except Exception as e:
