@@ -177,10 +177,12 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
 
   const c: Ctx = { env, client, by: null, now };
   const grants = { slots: museSlots(parseJson(info.grants)) };
-  const made = "SELECT opportunity_id, rank, slot_id, skip FROM muse_jobs WHERE client = ? AND brief_id = ?";
-  const done = new Map((await env.DB.prepare(made).bind(client, brief.id).all<JobRow>()).results.map((j) => [j.opportunity_id, j]));
+  const made = "SELECT m.opportunity_id, m.rank, m.slot_id, m.skip, p.scheduled_at FROM muse_jobs m LEFT JOIN posts p ON p.client = m.client AND p.slot_id = m.slot_id WHERE m.client = ? AND m.brief_id = ?";
+  type Made = JobRow & { scheduled_at: string | null };
+  const done = new Map((await env.DB.prepare(made).bind(client, brief.id).all<Made>()).results.map((j) => [j.opportunity_id, j]));
   const jobs: Json[] = [];
-  const same = (it: Opportunity, job: JobRow) => void jobs.push({ opportunity_id: it.id, job_id: job.slot_id, rank: it.rank, status: job.skip ? "skipped" : "queued", ...(job.skip ? { error: job.skip } : {}) });
+  // as the first answer: the time is the video's own (posts), so a replay names it too
+  const same = (it: Opportunity, job: Made) => void jobs.push({ opportunity_id: it.id, job_id: job.slot_id, rank: it.rank, status: job.skip ? "skipped" : "queued", ...(job.skip ? { error: job.skip } : { publish_at: job.scheduled_at }) });
   for (const it of brief.items) {
     const job = done.get(it.id);
     if (job) { // an earlier try of this brief made it
@@ -197,7 +199,7 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
       jobs.push({ opportunity_id: it.id, job_id: slot, rank: it.rank, status: skip ? "skipped" : "queued", ...(skip ? { error: skip } : { publish_at: at }) });
     } catch (e) {
       // the same brief, sent twice at once: the other send made this one first (muse_jobs' key refused ours)
-      const other = await env.DB.prepare(`${made} AND opportunity_id = ?`).bind(client, brief.id, it.id).first<JobRow>().catch(() => null);
+      const other = await env.DB.prepare(`${made} AND m.opportunity_id = ?`).bind(client, brief.id, it.id).first<Made>().catch(() => null);
       if (other) {
         same(it, other);
         continue;

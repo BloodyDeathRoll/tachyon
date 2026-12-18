@@ -109,7 +109,7 @@ test("a brief: 202, three videos on Muse's slots, each a produce job; sent again
 
   const again = await send(b);
   assert.equal(again.status, 202);
-  assert.deepEqual(again.body.jobs.map((x) => [x.job_id, x.status]), r.body.jobs.map((x) => [x.job_id, "queued"]));
+  assert.deepEqual(again.body, r.body); // as the first time, the publishing times included
   assert.equal(await count("SELECT count(*) AS n FROM posts"), 3);
   assert.equal(await count("SELECT count(*) AS n FROM jobs"), 3);
   const { schema, ...rest } = b; // the same brief from another serializer: its keys in another order, other whitespace
@@ -246,7 +246,7 @@ test("the same brief sent twice at once: one video per opportunity, and both ans
   assert.equal(x.status, 202);
   assert.equal(y.status, 202);
   assert.deepEqual(x.body.jobs.map((j) => j.status), ["queued", "queued", "queued"]);
-  assert.deepEqual(y.body.jobs.map((j) => [j.job_id, j.status]), x.body.jobs.map((j) => [j.job_id, j.status]));
+  assert.deepEqual(y.body, x.body);
   const rows = (await env.DB.prepare("SELECT m.slot_id, p.scheduled_at FROM muse_jobs m JOIN posts p ON p.client = m.client AND p.slot_id = m.slot_id WHERE m.brief_id = 'brief_2026-12-27' AND m.client = 'rosa'").all()).results;
   assert.equal(rows.length, 3);
   assert.equal(new Set(rows.map((r) => r.scheduled_at)).size, 3);
