@@ -13,6 +13,7 @@
 //   POST /<client>/move                 slot, swap | at
 //   POST /<client>/new | new/upload     a prompt | the file  src/pages/newvideo.ts
 //   GET  /<client>/settings             src/pages/settings.ts
+//   POST /<client>/muse-key             a new key for Muse, shown once on the Settings page (src/muse.ts)
 //   POST /<client>/flag | schedule | sync
 //   GET  /<client>/insights             src/pages/insights.ts
 //   POST /<client>/audience/upload      the followers export      src/pages/audience.ts
@@ -37,6 +38,7 @@ import { errorPage, path, type ClientInfo, type Page } from "./shell.ts";
 import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./video.ts";
 // slice b
 import { move, renderCalendar } from "./calendar.ts";
+import { newKey } from "../muse.ts";
 import { newPrompt, upload as newUpload } from "./newvideo.ts";
 import { flag, renderSettings, schedule, sync } from "./settings.ts";
 import { exportSetup, renderSetup, setupPost } from "./setup.ts";
@@ -148,14 +150,15 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
   // slice b: the calendar, a new video and settings (calendar.ts, newvideo.ts, settings.ts); a refusal goes back to its page
   const b = parts.length === 2 ? kind : parts.length === 3 && kind === "new" && slot === "upload" ? "upload" : undefined;
   const bGet = req.method === "GET" && (b === "calendar" || b === "settings");
-  const bPost = req.method === "POST" && ["move", "new", "upload", "schedule", "flag", "sync"].includes(b ?? "");
+  const bPost = req.method === "POST" && ["move", "new", "upload", "schedule", "flag", "sync", "muse-key"].includes(b ?? "");
   if (bGet || bPost) {
-    const back = `${path(client)}${b === "sync" ? "" : b === "settings" || b === "schedule" || b === "flag" ? "/settings" : "/calendar"}`;
+    const back = `${path(client)}${b === "sync" ? "" : b === "settings" || b === "schedule" || b === "flag" || b === "muse-key" ? "/settings" : "/calendar"}`;
     try {
       await member(env, user, client);
       const page = await pageOf(env, user, client, now, true);
       if (b === "calendar") return await renderCalendar(page, req, url);
-      if (b === "settings") return renderSettings(page);
+      if (b === "settings") return await renderSettings(page, url.origin);
+      if (b === "muse-key") return await renderSettings(page, url.origin, await newKey(page.c)); // the key is on this one page only: no redirect carries it
       if (b === "upload") return await newUpload(page, req, url.searchParams);
       if (b === "sync") return await sync(page, fetcher);
       const form = await formOf(req);

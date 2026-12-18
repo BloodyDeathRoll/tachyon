@@ -27,6 +27,17 @@ venvs, Remotion and the service (its header says what it needs first). Run it ag
    (`spine/worker.py` `ARGV`). The crontab's `spine.week auto` and publish lines stay
    until phase 4's cron takes them over.
 
+## Muse's daily scripts
+
+Muse (Meta's agent, connected to the client's Instagram) sends its daily brief here: up to three
+scripts, each a new video (`src/muse.ts`, `POST /api/muse/<client>/scripts`). A script is the
+prompt of a `produce` job, as Calendar > Add new makes one, on the next free Muse slot at least
+two hours ahead (`MUSE_SLOTS`, UTC, or the client's grants `muse_slots`); the video waits for
+approval like any other. Three a day; a script sent twice is one video. Muse is no user: it sends
+the client's key, made on the Settings page (**Muse > New key**) and shown there once together
+with the text to give Muse. Before the deploy that brings this in: `npm run db:remote` (the
+`muse_keys` and `muse_scripts` tables).
+
 ## A member's Windows PC, with one file
 
 What a member does, and nothing else (no terminal, no GitHub account, nothing typed or pasted):

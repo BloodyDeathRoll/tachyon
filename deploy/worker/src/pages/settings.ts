@@ -10,6 +10,7 @@
 //   POST /<client>/flag       flag, value
 //   POST /<client>/schedule   t (many) | t1..tN, tz, add | remove
 //   POST /<client>/sync
+//   POST /<client>/muse-key   a new key for Muse; this page then shows it once, with what to tell Muse (src/muse.ts)
 
 import { Budget, countedDB, countedFetch, countedR2 } from "../budget.ts";
 import { PUBLISH_LEASE_MS, releaseLease, takeLease } from "../cron.ts";
@@ -17,9 +18,10 @@ import { open } from "../crypto.ts";
 import { OPS } from "../db.ts";
 import { GraphError, type Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
+import { keyInfo, MUSE_PER_DAY, museSlots } from "../muse.ts";
 import { pickup } from "../pickup.ts";
 import { slots } from "./schedule.ts";
-import { esc, header, icon, path, redirect, shell, type Json, type Page } from "./shell.ts";
+import { esc, header, icon, path, redirect, shell, whenTime, type Json, type Page } from "./shell.ts";
 import { field } from "./video.ts";
 
 const FLAGS: Record<string, [string, string]> = {
@@ -58,7 +60,32 @@ export function scheduleCard(p: Page): string {
   return `<section class=card><div class=row><h2>Publishing schedule</h2><span class=muted data-tzname>your time</span></div><p class=muted style='margin:4px 0 0;font-size:14px'>${per}, every day.</p><form method=post action='${path(p.client.id)}/schedule'><input type=hidden name=tz value=0><button name=save value=1 hidden tabindex=-1 aria-hidden=true></button><div class=times>${rows}</div><div class=btns style='margin-top:0;align-items:center;flex-wrap:nowrap;justify-content:flex-end'><button class='btn dark small' name=save value=1>Save</button>${add}</div></form><script>${LOCAL_JS}${TZNAME_JS}</script></section>`;
 }
 
-export function renderSettings(p: Page): Response {
+/** What the operator pastes to Muse once: the connector it builds, and when to use it. */
+function museText(p: Page, origin: string, key: string): string {
+  return `Build a custom connector named "Tachyon" with one action, "Send daily scripts".
+Request: POST ${origin}/api/muse/${p.client.id}/scripts
+Headers: Authorization: Bearer ${key}
+         Content-Type: application/json
+Body (JSON): {"brief": "<what you saw on the account today, one paragraph>", "opportunities": [{"title": "<short title>", "script": "<the full script>"}]}
+"opportunities" holds the ${MUSE_PER_DAY} scripts of the day, one object each.
+Every day, when the ${MUSE_PER_DAY} scripts are written, send them with this action, once.
+The answer lists a video per script: "queued" is taken, "duplicate" was sent before, "refused" is over ${MUSE_PER_DAY} a day.`;
+}
+
+/** The Muse card: where its scripts go, and its key. `key`: one made just now, shown this once. */
+async function museCard(p: Page, origin: string, key?: string): Promise<string> {
+  const info = await keyInfo(p.env.DB, p.client.id);
+  const day = (ms: number) => `<time datetime='${new Date(ms).toISOString()}'>${new Date(ms).toISOString().slice(0, 10)}</time>`;
+  const state = !info ? "No key yet." : `Key made ${day(info.created_at)}, ${info.used_at ? `last used ${day(info.used_at)}` : "not used yet"}.`;
+  const times = museSlots(p.client.grants).map(whenTime).join(", ");
+  const ask = info ? ` onclick="return confirm('Make a new key? Muse stops sending until it has the new one.')"` : "";
+  const shown = key
+    ? `<p class=muted style='margin:16px 0 8px;font-size:14px'><b>Give this to Muse.</b> The key is shown this once.</p><textarea id=musetext readonly rows=12 style='font:13px/1.5 ui-monospace,monospace'>${esc(museText(p, origin, key))}</textarea><div class=btns style='margin-top:12px'><button type=button class='btn dark small' onclick="navigator.clipboard.writeText(document.getElementById('musetext').value);this.textContent='Copied'">Copy</button></div>`
+    : "";
+  return `<section class=card style='margin-top:20px' id=muse><div class=switch><div><b>Muse</b><div class=muted style='font-size:14px'>Muse sends its ${MUSE_PER_DAY} daily scripts here. Each one becomes a video that waits for your approval, for ${times}. ${state}</div></div><form method=post action='${path(p.client.id)}/muse-key' style='margin:0'><button class='btn sec' style='white-space:nowrap'${ask}>New key</button></form></div>${shown}</section>`;
+}
+
+export async function renderSettings(p: Page, origin: string, museKey?: string): Promise<Response> {
   const act = `${path(p.client.id)}/flag`;
   const ar = (p.client.grants.auto_reply ?? {}) as Json;
   const rows = Object.entries(FLAGS).map(([flag, [lab, desc]]) => {
@@ -69,7 +96,7 @@ export function renderSettings(p: Page): Response {
   rows.push(switchRow(act, "emergency_stop", stop, "Emergency stop", "Stops every publish and reply for this project. Any video can override the two reply switches on its own page (Replies, Custom for this video).", stop ? "Resume" : "Stop everything", stop ? "sec" : "pri"));
   // the research done for the business: the industry file, shown by the setup page (src/pages/setup.ts)
   const research = `<section class=card style='margin-top:20px'><div class=switch><div><b>Business research</b><div class=muted style='font-size:14px'>What Tachyon learned about ${esc(p.client.name)}'s industry. Every plan reads it. Change, add or remove anything.</div></div><a class='btn sec' href='${path(p.client.id)}/setup'>View</a></div></section>`;
-  return shell(p, "settings", `${header(p)}<section class=card>${rows.join("")}</section>${research}`, "Settings");
+  return shell(p, "settings", `${header(p)}<section class=card>${rows.join("")}</section>${research}${await museCard(p, origin, museKey)}`, "Settings");
 }
 
 /** POST /<client>/flag: one reply switch or the emergency stop, into the grants (clients.set_flag). */

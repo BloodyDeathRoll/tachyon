@@ -263,3 +263,18 @@ CREATE TABLE IF NOT EXISTS post_formats (      -- a reel's other formats in R2 (
   created_at INTEGER NOT NULL,                  -- ms, when it was sent up: the sweep drops it FORMAT_KEEP_MS later (src/cron.ts)
   PRIMARY KEY (client, slot_id, ratio)
 );
+CREATE TABLE IF NOT EXISTS muse_keys (         -- the key Muse sends a client's scripts with (src/muse.ts), one per client
+  client     TEXT PRIMARY KEY,
+  hash       TEXT NOT NULL,                     -- sha256 of the key, hex: the key itself is shown once, on the Settings page
+  created_by INTEGER,
+  created_at INTEGER NOT NULL,
+  used_at    INTEGER                            -- written at most every hour
+);
+CREATE TABLE IF NOT EXISTS muse_scripts (      -- a script Muse sent, and the video it became
+  client     TEXT NOT NULL,
+  sha        TEXT NOT NULL,                     -- sha256 of the script: the same one sent again is the same video
+  slot_id    TEXT NOT NULL,
+  created_at INTEGER NOT NULL,                  -- ms: the daily limit counts these
+  PRIMARY KEY (client, sha)
+);
+CREATE INDEX IF NOT EXISTS muse_recent ON muse_scripts(client, created_at);

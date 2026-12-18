@@ -10,7 +10,7 @@
 //   POST /<client>/new                    at, prompt, engine
 //   POST /<client>/new/upload?at=&name=   body = the file (the box's script sends it)
 
-import { iso, journalIfChanged, OPS } from "../db.ts";
+import { iso, journalIfChanged, OPS, type Ctx } from "../db.ts";
 import { HttpError } from "../http.ts";
 import { media } from "../index.ts";
 import { insertJob } from "../jobs.ts";
@@ -33,26 +33,31 @@ async function checkSlot(p: Page, at: string): Promise<string> {
   return s;
 }
 
-/** POST /<client>/new: book the slot, BRIEFED, a `produce` job with the prompt (manual.py
-    add_prompt), in one batch: a failure leaves no row and the slot free. */
+/** The rows of a new video made from a prompt: the post (BRIEFED), its meta.json and the `produce`
+    job with the prompt (manual.py add_prompt). One batch: a failure leaves no row and the slot free. */
+export function booking(c: Ctx, slot: string, at: string, engine: string, prompt: string, title: string): D1PreparedStatement[] {
+  const db = c.env.DB;
+  const fields = { scheduled_at: at, angle: title, engine: engine === "html" ? "html" : "remotion" };
+  const meta = { slot_id: slot, title, source: "prompt", plan: "manual", engine_choice: engine };
+  const payload = { argv: ["spine.manual", "produce", c.client, slot], prompt, engine };
+  return [
+    db.prepare("INSERT INTO posts (client, slot_id, state, scheduled_at, angle, engine, created_at, updated_at) VALUES (?, ?, 'IDEA', ?, ?, ?, ?, ?)").bind(
+      c.client, slot, fields.scheduled_at, fields.angle, fields.engine, iso(c.now), iso(c.now),
+    ),
+    journalIfChanged(c, "post.create", slot, { client: c.client, ...fields }),
+    db.prepare("INSERT INTO post_files (client, slot_id, name, text, updated_by, updated_at) VALUES (?, ?, 'meta.json', ?, ?, ?)").bind(c.client, slot, JSON.stringify(meta, null, 2) + "\n", c.by, c.now),
+    db.prepare("UPDATE posts SET state = 'BRIEFED', updated_at = ?, version = version + 1 WHERE client = ? AND slot_id = ? AND state = 'IDEA'").bind(iso(c.now), c.client, slot),
+    journalIfChanged(c, "post.state", slot, { from: "IDEA", to: "BRIEFED", note: null }),
+    db.prepare("INSERT INTO jobs (kind, client, slot_id, payload, by, created_at, updated_at) VALUES ('produce', ?, ?, ?, ?, ?, ?)").bind(c.client, slot, JSON.stringify(payload), c.by, c.now, c.now),
+  ];
+}
+
+/** POST /<client>/new: book the slot and ask a PC for the video (`booking`, above). */
 export async function newPrompt(p: Page, form: FormData): Promise<Response> {
   const at = await checkSlot(p, field(form, "at"));
   const engine = field(form, "engine") in ENGINES ? field(form, "engine") : "html";
-  const prompt = field(form, "prompt").trim();
   const slot = await newSlotId(p.c, at);
-  const fields = { scheduled_at: at, angle: "New video", engine: engine === "html" ? "html" : "remotion" };
-  const meta = { slot_id: slot, title: "New video", source: "prompt", plan: "manual", engine_choice: engine };
-  const payload = { argv: ["spine.manual", "produce", p.client.id, slot], prompt, engine };
-  await p.env.DB.batch([
-    p.env.DB.prepare("INSERT INTO posts (client, slot_id, state, scheduled_at, angle, engine, created_at, updated_at) VALUES (?, ?, 'IDEA', ?, ?, ?, ?, ?)").bind(
-      p.client.id, slot, fields.scheduled_at, fields.angle, fields.engine, iso(p.now), iso(p.now),
-    ),
-    journalIfChanged(p.c, "post.create", slot, { client: p.client.id, ...fields }),
-    p.env.DB.prepare("INSERT INTO post_files (client, slot_id, name, text, updated_by, updated_at) VALUES (?, ?, 'meta.json', ?, ?, ?)").bind(p.client.id, slot, JSON.stringify(meta, null, 2) + "\n", p.user.id, p.now),
-    p.env.DB.prepare("UPDATE posts SET state = 'BRIEFED', updated_at = ?, version = version + 1 WHERE client = ? AND slot_id = ? AND state = 'IDEA'").bind(iso(p.now), p.client.id, slot),
-    journalIfChanged(p.c, "post.state", slot, { from: "IDEA", to: "BRIEFED", note: null }),
-    p.env.DB.prepare("INSERT INTO jobs (kind, client, slot_id, payload, by, created_at, updated_at) VALUES ('produce', ?, ?, ?, ?, ?, ?)").bind(p.client.id, slot, JSON.stringify(payload), p.user.id, p.now, p.now),
-  ]);
+  await p.env.DB.batch(booking(p.c, slot, at, engine, field(form, "prompt").trim(), "New video"));
   return redirect(path(p.client.id, slot));
 }
 

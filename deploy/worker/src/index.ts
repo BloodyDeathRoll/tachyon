@@ -32,6 +32,7 @@
 //   POST /api/db/<client>/<op>  {...args}          -> the op's result (src/db.ts: spine/db.py's
 //                                                     methods, for a member of the client)
 //   /api/admin/users | memberships | clients       -> src/admin.ts, admins only
+//   POST /api/muse/<client>/scripts                -> src/muse.ts: Muse's daily scripts, each a new video; the client's key, no session
 //   GET  /pc/setup.cmd, /pc/boot.ps1, POST /pc/link/redeem, GET /api/pc/state | bundle,
 //   PUT  /api/admin/pc/bundle                      -> src/pc.ts: a member's Windows PC, connected with one file
 //
@@ -48,6 +49,7 @@ import { TokenError, verifyIdToken, type GoogleClaims } from "./google.ts";
 import { HttpError, json } from "./http.ts";
 import { HOST_SEEN_MS, insertJob, JOB_KINDS } from "./jobs.ts";
 import { clientsOf, member, servedBy, type UserRow } from "./members.ts";
+import { scripts as museScripts } from "./muse.ts";
 import { homePage } from "./pages/home.ts";
 import { pages } from "./pages/index.ts";
 import { bootScript, bundle as pcBundle, putBundle, redeem, setupFile, state as pcState } from "./pc.ts";
@@ -695,6 +697,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (path === "/pc/link/redeem" && req.method === "POST") return redeem(env, await readJson(req), now);
 
   const p = path.split("/").slice(1);
+  // Muse is no user: the client's own key says who this is (src/muse.ts)
+  if (p[0] === "api" && p[1] === "muse" && p[3] === "scripts" && p.length === 4 && req.method === "POST") return museScripts(req, env, id(p[2], "client"), () => readJson(req), now, url.origin);
   let user: UserRow;
   try {
     user = await auth(req, env, ctx, now, path);
