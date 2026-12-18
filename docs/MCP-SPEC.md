@@ -5,6 +5,10 @@ Status: draft, spec only, no implementation.
 Goal: Claude in the Claude app can do everything the Tachyon web app lets a member do, through a
 remote MCP server on the same Worker.
 
+Decision (2026-12-18): Claude may do anything the signed-in user can do on the web app, with no
+exceptions: publishing, the emergency stop, secrets the page shows the user, and the admin tools
+for a user who is an admin. Every tool runs as that user, with the same checks as the page.
+
 Source of truth for this inventory: the live Worker code at `69c35d6`
 (`deploy/worker/src/`: `index.ts`, `state.ts`, `pages/*.ts`). Each tool below names the handler
 it reuses.
@@ -53,7 +57,7 @@ Tachyon has four kinds of status. `list_statuses` returns all four.
 | RENDERED | Rendered, waiting for QA | In production | QA |
 | QA | Automatic QA running | In production | NEEDS_APPROVAL, SCRIPTED (revision), NEEDS_INPUT (2 rounds failed) |
 | NEEDS_APPROVAL | Ready, waiting for a human | Needs approval | APPROVED, REJECTED, MANUAL_HANDOFF |
-| NEEDS_INPUT | QA failed twice; a human decides | Needs approval (same label, see G1) | SCRIPTED, REJECTED, APPROVED |
+| NEEDS_INPUT | QA failed twice; a human decides | QA failed | SCRIPTED, REJECTED, APPROVED |
 | APPROVED | Approved, has a slot | Scheduled | QUEUED, PAUSED, REJECTED, MANUAL_HANDOFF, NEEDS_APPROVAL (revoke) |
 | QUEUED | Waiting for its time; the cron publishes it | Scheduled | PUBLISHING, PAUSED, REJECTED, MANUAL_HANDOFF, NEEDS_APPROVAL |
 | PAUSED | Held off Instagram | Paused | QUEUED, REJECTED, MANUAL_HANDOFF, NEEDS_APPROVAL |
@@ -62,14 +66,16 @@ Tachyon has four kinds of status. `list_statuses` returns all four.
 | MEASURING | Live, insights being collected | Live | ANALYZED, REMOVED |
 | ANALYZED | Live, insights final | Live | REMOVED |
 | REJECTED | Sent back with a note (re-render), or replaced | Re-rendering while the job runs | SCRIPTED, NEEDS_APPROVAL |
-| FAILED | Publishing failed | Not on the plan (no label, see G2) | QUEUED, MANUAL_HANDOFF |
-| MANUAL_HANDOFF | Must be posted by hand, then linked | Needs approval | PUBLISHED, REJECTED |
+| FAILED | Publishing failed once | Publish failed | QUEUED, MANUAL_HANDOFF |
+| MANUAL_HANDOFF | Publishing failed twice: post by hand, then link | Post by hand | PUBLISHED, REJECTED |
 | REMOVED | Deleted from Instagram | Removed | none |
 
 Two label overrides come from `tagFor()` (`pages/shell.ts`):
 - A running `produce` job shows **In production**. A running `revise` or `pc` job shows **Re-rendering**.
 - A failed job on a REJECTED, BRIEFED, SCRIPTED or NEEDS_APPROVAL video shows **Failed**, with
   Re-run.
+- A NEEDS_APPROVAL or NEEDS_INPUT video with no file in R2 and none on a PC shows **Waiting for
+  the file**, with no Approve.
 
 Derived flags, all from existing code:
 - `publishing`: PUBLISHING, or QUEUED and due.
@@ -237,10 +243,11 @@ Annotations:
 
 | Tool | Input | Allowed when | Side effects | Hints |
 |---|---|---|---|---|
-| `approve_video` | `{project, id, note?, caption?}` | label "Needs approval" with a video (NEEDS_APPROVAL, NEEDS_INPUT). An upload also needs its `spec` check passed with no issues. | → APPROVED. Takes the calendar's slot, or the next free one (409 when none). Saves `caption` when given. Queues `upload` if R2 has no file. | idempotent: no. destructive: no. |
+| `approve_video` | `{project, id, note?, caption?}` | NEEDS_APPROVAL or NEEDS_INPUT, with the file in R2 or on a PC (else 409 "file"). An upload also needs its `spec` check passed with no issues. | → APPROVED. Takes the calendar's slot, or the next free one (409 when none). Saves `caption` when given. Queues `upload` if R2 has no file. | idempotent: no. destructive: no. |
 | `request_revision` | `{project, id, instructions}` (required) | NEEDS_APPROVAL, NEEDS_INPUT, MANUAL_HANDOFF. The film engine must be `html` or `remotion`; an upload or template returns 409 "use Generate New". | → REJECTED with the note. Queues `revise`. UI name: Edit → Update. | destructive: no (the old cut stays until the new one) |
 | `regenerate_video` | `{project, id, prompt, engine?: html\|remotion\|templates\|random}` | NEEDS_APPROVAL, NEEDS_INPUT. No job running. | Queues `produce`. → REJECTED → SCRIPTED. The current cut is replaced. UI name: Generate new. | **destructive** |
 | `retry_job` | `{project, id}` | The video's newest make job failed and was not a `pc` render. Not while Claude's limit is paused (no-op). | Queues the same job again. UI name: Re-run. | idempotent: yes while one is open |
+| `retry_publish` | `{project, id}` | FAILED | → QUEUED. If its time has passed, it is moved to now and goes out. UI name: Try again. | **destructive**, openWorld |
 | `revoke_approval` | `{project, id, note?}` | APPROVED, QUEUED, PAUSED | → NEEDS_APPROVAL. Stays off Instagram until approved again. UI name: Edit. | idempotent |
 | `publish_now` | `{project, id}` | APPROVED, QUEUED | Moves the slot to now. → QUEUED. The cron publishes within a minute. | **destructive**, openWorld |
 | `pause_video` | `{project, id}` | APPROVED, QUEUED (not while publishing) | → PAUSED | idempotent |
@@ -286,7 +293,7 @@ Annotations:
 | `set_auto_reply` | `{project, comments?, dm?}` | any | `grants.auto_reply` | idempotent |
 | `set_emergency_stop` | `{project, on: bool}` | any | Stops all publishing for the client | **destructive** when `on:false` (publishing resumes) |
 | `sync_instagram` | `{project}` | Instagram connected; publisher lease free | Pickup run: finds posts made by hand, marks removed reels | openWorld |
-| `rotate_muse_key` | `{project}` | any | A new Muse key; the old one dies. **Excluded**, see Q6. | destructive |
+| `rotate_muse_key` | `{project}` | any | A new Muse key; the old one dies. Returns the new key once, as the page shows it. | destructive |
 | `upload_followers_export` | `{project, file}` | any | `/audience/upload`. See Q5. | |
 
 ### 5.6 Setup (`POST /<c>/setup`, `setupPost()`)
@@ -346,19 +353,9 @@ download), and avatar and music file uploads from a PC.
 
 ## 7. Gaps found while taking the inventory
 
-- **G1. NEEDS_INPUT looks like NEEDS_APPROVAL.** `TAG` gives both the label "Needs approval", so
-  a video that failed QA twice reads as ready. `get_video` exposes `qa_verdict` and the QA report.
-  Proposed UI label: "QA failed: needs a look".
-- **G2. FAILED (publish failed) has no label and no Retry.** `TAG` has no FAILED entry: the page
-  says "Not on the plan". `state.ts` allows FAILED → QUEUED, but no button does it. Proposed:
-  `retry_publish {project, id}` (FAILED → QUEUED, destructive, openWorld) on the page and in MCP.
-- **G3. MANUAL_HANDOFF shows Approve, but cannot be approved.** Its label is "Needs approval",
-  so the Review card with Approve is drawn. `state.ts` allows MANUAL_HANDOFF → PUBLISHED or
-  REJECTED only, so Approve returns 409 "transition". MCP lists only `link_posted_by_hand` and
-  `request_revision` for it. The page should do the same.
-- **G4. No video file yet, but "Needs approval".** While a week runs, a finished video was only
-  sent up between jobs (fixed in #119). `available_actions` must leave out `approve_video` while
-  R2 has no file and no host has one, as the page should.
+- **G1–G4. Fixed in #123:** NEEDS_INPUT reads "QA failed"; FAILED reads "Publish failed" with
+  Try again (`retry_publish`); MANUAL_HANDOFF reads "Post by hand" with Link and Edit, no
+  Approve; a video with no file anywhere reads "Waiting for the file", and approve is refused.
 - **G5. Page handlers return redirects.** Each `decide()`/`act()` branch needs a data-returning
   core so the page and the tool share it. This is the main implementation cost.
 
@@ -370,12 +367,10 @@ download), and avatar and music file uploads from a PC.
   enough, or should grants live in D1?
 - **Q3.** Consent screen: one grant for all the user's projects, or a choice of projects at
   authorize?
-- **Q4.** Should Claude be allowed to publish at all (`publish_now`, `resume_video` when overdue,
-  `set_emergency_stop off`), or must a human approve those in the web app?
+- **Q4.** Decided: Claude may publish (see the decision at the top).
 - **Q5.** File inputs (`upload_video`, `import_research`, `upload_followers_export`): an MCP tool
   takes JSON, not a file stream. Options: a public URL Tachyon fetches, or a one-time signed
   upload URL that `upload_video` returns and Claude's environment PUTs to.
-- **Q6.** `rotate_muse_key` shows a secret once. Leave it web-only (proposed), or return the key
-  to Claude?
-- **Q7.** Admin tools over MCP: include them, or web-only?
+- **Q6.** Decided: `rotate_muse_key` returns the new key, as the page shows it.
+- **Q7.** Decided: admin tools are included, for users who are admins.
 - **Q8.** Preview link lifetime: 1 h, as asked? Count each fetch against the R2 read budget?
