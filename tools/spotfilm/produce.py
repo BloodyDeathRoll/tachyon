@@ -164,14 +164,8 @@ def finish(client: str, slot: str) -> None:
 
 
 def _finish(client: str, slot: str) -> None:
-    import subprocess
     sd = C.client_dir(client) / "posts" / slot
-    verdicts = {}
-    for variant, f in (("reel", "video.mp4"), ("story", "video-story.mp4")):
-        r = subprocess.run([sys.executable, "tools/safezone.py", "check", str(sd / f), "--variant", variant, "--every", "1"],
-                           cwd=ROOT, capture_output=True, text=True)
-        verdicts[variant] = (r.stdout.strip().splitlines() or ["VERDICT: ?"])[-1]
-    verdicts |= R.spec_verdicts(sd)
+    verdicts = R.safe_zone_verdicts(sd) | R.spec_verdicts(sd)
     db = DB.for_client(C.client_dir(client))
     try:
         if db.post(slot)["state"] in ("BRIEFED", "NEEDS_INPUT"):
