@@ -26,6 +26,7 @@ sys.path[:0] = [str(ROOT), str(HERE)]
 import yaml  # noqa: E402
 
 import build as B  # noqa: E402
+from spine import brand as BR  # noqa: E402
 from spine import clients as C  # noqa: E402
 from spine import jobs as J  # noqa: E402
 from spine import remote as RM  # noqa: E402
@@ -33,6 +34,15 @@ from spine import worker as SW  # noqa: E402
 from spine import revise as R  # noqa: E402
 from spine import week as W  # noqa: E402
 from spine.db import DB  # noqa: E402
+
+
+def own(client: str) -> None:
+    """A map film ends on the logo and the site built into it (film.html, build.END): it is made
+    only for the account whose closing card they are, never for another."""
+    card = BR.require(client)
+    logo, site = BR.logo(client, card), BR.domain(card)
+    if logo is None or logo.name != "rosa-icon.svg" or not site or site not in B.END["button"]:
+        sys.exit(f"{client}: a map film ends on a logo and a site that are not this account's closing card; it is not made for it")
 
 
 def specs(client: str, week: str) -> list[Path]:
@@ -175,6 +185,7 @@ def _finish(client: str, slot: str) -> None:
 
 if __name__ == "__main__":
     cmd, client, arg = sys.argv[1], sys.argv[2], sys.argv[3]
+    own(client)
     if cmd == "slots":
         slots(client, arg)
     elif cmd == "voice":

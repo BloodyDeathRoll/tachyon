@@ -24,7 +24,8 @@ def client_dir(tmp_path, monkeypatch):
     d = tmp_path / "demo"
     (d / "posts" / "w01-s1").mkdir(parents=True)
     (d / "grants.yaml").write_text(yaml.safe_dump({"display_name": "Demo", "ig_username": "demo_app",
-                                                   "ig_user_id": "1", "auto_reply": {"comments": False}}))
+                                                   "ig_user_id": "1", "auto_reply": {"comments": False},
+                                                   "closing_card": {"brand": "Demo", "cta": "Link in bio", "destination": {"kind": "link_in_bio"}}}))
     s = d / "posts" / "w01-s1"
     (s / "caption.txt").write_text("first line of the caption\n\nsecond paragraph")
     (s / "qa.md").write_text("VERDICT: APPROVED")

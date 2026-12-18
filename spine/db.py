@@ -553,6 +553,15 @@ class RemoteDB:
     def files(self, slot_id: str) -> dict[str, str]:
         return self._op("files", slot_id=slot_id)
 
+    def raise_blocker(self, blocker: dict) -> dict:
+        """A blocker for its videos (deploy/worker/src/blockers.ts), or those videos added to the
+        live one of the same cause: {id, created, blocker}."""
+        return self._op("blocker_raise", **blocker)
+
+    def blockers(self, slot_id: str | None = None, status: str | None = None) -> list[dict]:
+        """The client's live blockers; `slot_id`: the ones that block that video now."""
+        return self._op("blockers", **({"slot_id": slot_id} if slot_id else {"status": status} if status else {}))
+
     def client_row(self) -> dict:
         """The clients row (grants, publisher, connected, ...), never the token."""
         return self._op("client")

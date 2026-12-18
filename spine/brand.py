@@ -1,0 +1,178 @@
+"""A client's closing card: the name, the call to action and where it leads, as its videos end on
+them. It is the account's own (grants `closing_card`, the `clients` row online) and there is no
+default: an account without one has no end card, no link and no CTA to show, and its videos are
+not made until it defines one. Nothing here, and nothing in the prompts built from it, names a
+brand, a link or a logo that is not the client's.
+
+    closing_card:
+      brand: <the name exactly as it should appear>
+      cta: <the call to action, exact wording>
+      destination: {kind: link_in_bio | website_url | whatsapp | other, value: <the URL or number>}
+      handle: <Instagram handle to show, optional>
+      logo: <the logo file, a path in the repo or under clients/<client>/, optional>
+      name_with_logo: <false: the logo is the name, the card shows no name beside it; default true>
+      caption_ctas: [<the CTA endings its captions vary between>, optional]
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from . import clients as C
+
+ROOT = Path(__file__).resolve().parent.parent
+KINDS = ("link_in_bio", "website_url", "whatsapp", "other")
+PUBLIC = ROOT / "engines" / "remotion" / "public"
+UTM = "utm_source=instagram&utm_medium=social&utm_campaign="
+
+
+class MissingCard(RuntimeError):
+    """The account has no closing card, or one that lacks `missing`: its videos wait for it."""
+
+    def __init__(self, client: str, missing: list[str]):
+        self.client, self.missing = client, missing
+        what = "no closing card is defined" if missing == ["closing_card"] else f"the closing card has no {', '.join(missing)}"
+        super().__init__(f"{what} for {client}: its videos are not made until the account defines it")
+
+
+def closing_card(client: str) -> dict | None:
+    card = C.load_grants(client).get("closing_card")
+    return card if isinstance(card, dict) else None
+
+
+def _text(v) -> str:
+    return v.strip() if isinstance(v, str) else ""
+
+
+def missing(card: dict | None) -> list[str]:
+    """What a card lacks before a video may end on it; empty: it is whole."""
+    if not isinstance(card, dict):
+        return ["closing_card"]
+    out = [k for k in ("brand", "cta") if not _text(card.get(k))]
+    d = card.get("destination")
+    kind, value = (d.get("kind"), _text(d.get("value"))) if isinstance(d, dict) else (None, "")
+    ok = (kind == "link_in_bio"
+          or (kind == "website_url" and bool(re.fullmatch(r"https?://[^\s/]+\.[^\s/]+(/\S*)?", value)))
+          or (kind == "whatsapp" and bool(re.fullmatch(r"\d{8,15}", re.sub(r"[\s+()-]", "", value))))
+          or (kind == "other" and bool(value)))
+    return out if ok else out + ["destination"]
+
+
+def require(client: str) -> dict:
+    """The client's card, whole. MissingCard otherwise: the caller makes nothing."""
+    card = closing_card(client)
+    lacks = missing(card)
+    if lacks:
+        raise MissingCard(client, lacks)
+    return card
+
+
+def url(card: dict) -> str | None:
+    """Where the card's call to action leads, when that is a link."""
+    d = card.get("destination") or {}
+    value = _text(d.get("value"))
+    if d.get("kind") == "website_url":
+        return value
+    if d.get("kind") == "whatsapp":
+        return "https://wa.me/" + re.sub(r"\D", "", value)
+    return value if d.get("kind") == "other" and re.match(r"https?://", value) else None
+
+
+def domain(card: dict) -> str | None:
+    """The site's name as people type it (rosa.surf), for a card that leads to a website."""
+    d = card.get("destination") or {}
+    host = urlsplit(_text(d.get("value"))).hostname if d.get("kind") == "website_url" else None
+    return host.removeprefix("www.") if host else None
+
+
+def shown(card: dict) -> str:
+    """What a video points its viewers at on screen: the site's name, else the call to action."""
+    return domain(card) or f'"{card["cta"].strip()}"'
+
+
+def bio_link(card: dict, slot: str) -> str | None:
+    """The address the bio link carries while the slot's video is the newest, when the card leads to one."""
+    to = url(card)
+    return f"{to}{'&' if '?' in to else '?'}{UTM}{slot}" if to else None
+
+
+def meta(client: str, slot: str) -> dict:
+    """meta.json's CTA and links for a video of the client, from its card. No card: none of them,
+    never another account's."""
+    card = closing_card(client)
+    if missing(card):
+        return {"cta": None, "landing": None, "bio_link_while_live": None}
+    return {"cta": f"link in bio ({shown(card)} on the end card)", "landing": url(card), "bio_link_while_live": bio_link(card, slot)}
+
+
+def logo(client: str, card: dict) -> Path | None:
+    """The card's logo file, when it has one that is in the repo or the client's own folder."""
+    rel = _text(card.get("logo"))
+    if not rel:
+        return None
+    p = (ROOT / rel).resolve()
+    own = C.CLIENTS / client
+    if not p.is_file() or not (p.is_relative_to(PUBLIC) or p.is_relative_to(own.resolve())):
+        return None   # a path into another client's folder is no logo of this one
+    return p
+
+
+def remotion_logo(client: str, card: dict) -> str | None:
+    """The logo as Remotion reads it, `staticFile("<this>")`: a file outside its public folder is copied in first."""
+    p = logo(client, card)
+    if not p:
+        return None
+    if p.is_relative_to(PUBLIC):
+        return p.relative_to(PUBLIC).as_posix()
+    to = PUBLIC / "brand" / f"{client}-logo{p.suffix.lower()}"
+    to.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(p, to)
+    return to.relative_to(PUBLIC).as_posix()
+
+
+NO_CARD = "no end card (this account has not defined one: no name, link, logo or call to action at the end)"
+
+
+def end_card(client: str, card: dict | None) -> str:
+    """The end card in a film prompt's words: what it shows, all of it the account's own. No
+    card: no end card, said so. (spine/week.py's produce makes no video for such an account; a
+    prompt built anyway still names nothing of anyone's.)"""
+    if missing(card):
+        return NO_CARD
+    has_logo = logo(client, card) is not None
+    parts = ["the logo"] if has_logo else []
+    if not has_logo or card.get("name_with_logo", True):
+        parts.append(f'the name "{card["brand"].strip()}"')
+    parts.append(f'"{card["cta"].strip()}"')
+    if _text(card.get("handle")):
+        parts.append(f'the handle "@{card["handle"].strip().lstrip("@")}"')
+    return "an end card with " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0])
+
+
+OWN = "The end card is this account's own: no other brand's name, link or logo anywhere in the video."
+
+
+def caption_cta(client: str | None) -> tuple[str, str]:
+    """For the caption rules, from the client's card: the sentence on the CTA, and which URLs a caption never carries."""
+    card = closing_card(client) if client else None
+    if missing(card):
+        return 'The CTA is "Link in bio.".', "any URL"
+    site = domain(card)
+    ends = [e for e in card.get("caption_ctas") or [] if _text(e)]
+    if site:
+        ends = ends or [f"{site}, link in bio.", "Link in bio."]
+        return f"The CTA lands on {site}; vary the ending: " + ", ".join(f'"{e}"' for e in ends) + ".", f"URLs other than {site}"
+    ends = ends or [card["cta"].strip(), "Link in bio."]
+    return "The CTA is the account's own line; vary the ending: " + ", ".join(f'"{e}"' for e in ends) + ".", "any URL"
+
+
+def cta_words(client: str | None) -> list[str]:
+    """What counts as a call to action in a caption of the client: "link in bio", its site, its own lines."""
+    card = closing_card(client) if client else None
+    if missing(card):
+        return ["link in bio"]
+    own = [card["cta"], *(card.get("caption_ctas") or [])]
+    return ["link in bio", *filter(None, [domain(card)]), *(_text(e).rstrip(".→ ").lower() for e in own if _text(e).rstrip(".→ "))]

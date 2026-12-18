@@ -10,7 +10,7 @@ Structure (the operator's edited w44 captions, 2026-10-28):
     One to three short paragraphs: what the video shows, in plain surfer words.
 
     A closing line of facts from product.md (spots, 16 days out, four updates a day, free).
-    CTA, if not on the hook line: "rosa.surf, link in bio." (endings may vary)
+    CTA, if not on the hook line: the client's own (its closing card, spine/brand.py), e.g. "<its site>, link in bio."
 
     Footage: Pixabay        <- only when the film uses stock footage; set by credit_slot, not written by hand
     .
@@ -19,7 +19,7 @@ Structure (the operator's edited w44 captions, 2026-10-28):
     #three #hashtags #here
 
 Never: data-source credits (NOAA, ECMWF, CC-BY ...), model or tech names, URLs other than
-rosa.surf, "comment for the link".
+the client's own site, "comment for the link".
 
 The footage credit (operator, 2026-12-11): credits go in the post text, never on the video. A film
 that uses stock footage gets one line, "Footage: Pixabay", right above the dots; revise.render
@@ -35,6 +35,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import brand as B
 from . import clients as C
 from . import limit as LIM
 from . import plat
@@ -43,7 +44,10 @@ ROOT = Path(__file__).resolve().parent.parent
 MAX = 2200
 SPACER = ".\n.\n."
 
-RULES = """The caption follows this structure exactly (it matches every post already live):
+def rules(client: str | None = None) -> str:
+    """The caption structure, with the client's own CTA (its closing card): never another account's."""
+    cta, urls = B.caption_cta(client)
+    return f"""The caption follows this structure exactly (it matches every post already live):
 
 <hook: one short line, a question or a plain statement; the CTA may sit at its end>
 
@@ -56,11 +60,11 @@ RULES = """The caption follows this structure exactly (it matches every post alr
 .
 #three #hashtags #only
 
-The CTA lands on rosa.surf; vary the ending: "rosa.surf, link in bio.", "Free at rosa.surf, link in bio.",
-"rosa.surf/charts, link in bio.", "Link in bio.". Never write data-source credits or licences
+{cta} Never write data-source credits or licences
 (NOAA, ECMWF, GFS, DWD, Open-Meteo, OISST, EOT20, CC-BY), model names, API or other technical
-terms, URLs other than rosa.surf, or "comment for the link". Short, casual, no em dashes.
+terms, {urls}, or "comment for the link". Short, casual, no em dashes.
 Do not write a footage credit ("Footage: Pixabay"): that line is added by itself when the film is rendered."""
+
 
 # lines that are credits or tech talk, never in a caption (operator deleted them, 2026-10-28)
 TECH = re.compile(r"\b(NOAA|ECMWF|GFS|GFS-Wave|DWD|GWAM|Open-Meteo|OISST|EOT20|CC-BY|Copernicus|"
@@ -105,8 +109,9 @@ def normalize(text: str, fallback_tags: list[str] | None = None) -> str:
     return out + "\n"
 
 
-def lint(text: str) -> list[str]:
-    """Problems that keep a caption off the structure; empty means it fits."""
+def lint(text: str, client: str | None = None) -> list[str]:
+    """Problems that keep a caption off the structure; empty means it fits. `client`: its own
+    site and CTA lines count as the call to action (its closing card), beside "link in bio"."""
     t = text.strip()
     issues = []
     if len(t) > MAX:
@@ -116,8 +121,9 @@ def lint(text: str) -> list[str]:
         issues.append("no '.' '.' '.' spacer right above the hashtags")
     if not lines or not HASHTAG_LINE.match(lines[-1]):
         issues.append("the last line must be exactly three hashtags")
-    if "rosa.surf" not in t.lower() and "link in bio" not in t.lower():
-        issues.append("no CTA (rosa.surf or link in bio)")
+    ctas = B.cta_words(client)
+    if not any(w in t.lower() for w in ctas):
+        issues.append(f"no CTA ({' or '.join(ctas[:2][::-1])})")
     bad = sorted({m.group(0) for l in lines if not CREDIT_LINE.match(l) for m in TECH.finditer(l)})
     if bad:
         issues.append(f"credits or tech words: {', '.join(bad)}")
@@ -205,13 +211,13 @@ def ensure(client: str, text: str, context: str = "", ask=None) -> str:
     """Normalise; if it still does not fit and `ask` is given, have Claude fix it (once)."""
     tags = usual_tags(client)
     t = normalize(text, tags)
-    issues = lint(t)
+    issues = lint(t, client)
     if not issues or ask is None:
         return t
     c = f"clients/{client}"
     fixed = ask(f"""Rewrite this Instagram caption so it fits the structure. Keep its meaning and wording
 where you can. Read {c}/brand.md and {c}/product.md first (numbers only from product.md).
-{RULES}
+{rules(client)}
 
 Problems now: {'; '.join(issues)}
 {context}
@@ -272,7 +278,7 @@ Read {c}/brand.md, {c}/product.md and {c}/strategy.md, and a few {c}/posts/*/cap
 Look at these frames from the video, in order: {', '.join(str(p) for p in shots)}.
 {('What is said in the video: ' + said) if said else 'Nothing is said in the video.'}
 Write about what the video actually shows; numbers only from product.md.
-{RULES}
+{rules(client)}
 
 Answer with the caption between <caption> and </caption> and nothing else.""")
     if (sd / "caption.txt").exists() and (sd / "caption.txt").read_text().strip():
