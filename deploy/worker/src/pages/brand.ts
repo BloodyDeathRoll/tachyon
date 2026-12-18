@@ -8,7 +8,7 @@
 //   GET  /<client>/settings/brand/logo    the account's logo, for the preview
 
 import { cardOf, KINDS, lacks, LOGO_MAX, logoFile, logoOf, parseCard, saveCard, type Json } from "../card.ts";
-import { firstTime, gotQuery, requeue } from "../requeue.ts";
+import { gotQuery, once, requeue } from "../requeue.ts";
 import { keyField } from "./needs.ts";
 import { esc, header, icon, path, redirect, shell, type Page } from "./shell.ts";
 
@@ -79,9 +79,12 @@ export async function saveBrand(p: Page, form: FormData): Promise<Response> {
   if (Object.keys(errors).length && logo && !("error" in logo)) errors.logo = "Nothing was saved: choose the logo again with the fixes below.";   // a browser never keeps a chosen file
   if (Object.keys(errors).length) return renderBrand(p, new URLSearchParams({ back: String(form.get("back") ?? "") }), card, errors, 422);
   const back = form.get("back") === "needs" ? path(p.client.id) : `${path(p.client.id)}/settings`;
-  if (!(await firstTime(p.c, form.get("key")))) return redirect(back);   // the same save again: it was taken
-  const freed = await saveCard({ ...p.c, env: p.env }, card, logo && !("error" in logo) ? logo : null, form.get("logo_remove") === "1");
-  const made = await requeue(p.c, freed);   // the videos the card was the last thing holding are made now
+  const done = await once(p.c, form.get("key"), async () => {
+    const freed = await saveCard({ ...p.c, env: p.env }, card, logo && !("error" in logo) ? logo : null, form.get("logo_remove") === "1");
+    return { freed, made: await requeue(p.c, freed) };   // the videos the card was the last thing holding are made now
+  });
+  if (!done) return redirect(back);   // the same save again: it was taken
+  const { freed, made } = done;
   return freed.length ? redirect(`${back}?${gotQuery(freed.length, made)}${back === path(p.client.id) ? "#needs" : ""}`) : redirect(`${back}${back === path(p.client.id) ? "#needs" : ""}`, "saved");
 }
 

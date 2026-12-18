@@ -20,18 +20,30 @@ export async function firstTime(c: Ctx, key: unknown): Promise<boolean> {
   return r.meta.changes === 1;
 }
 
+/** `work`, run only the first time this submission's key is seen (null for a repeat). Work that
+    fails gives its key back: the retry the member makes after an error is not a repeat. */
+export async function once<T>(c: Ctx, key: unknown, work: () => Promise<T>): Promise<T | null> {
+  if (!(await firstTime(c, key))) return null;
+  try {
+    return await work();
+  } catch (e) {
+    if (typeof key === "string") await c.env.DB.prepare("DELETE FROM submissions WHERE client = ? AND key = ?").bind(c.client, key).run();
+    throw e;
+  }
+}
+
 export interface Requeued {
   making: string[]; // queued to be made now
   waiting: Record<string, string[]>; // still held: the titles of the tasks that hold each
 }
 
-/** Queue every video in `slots` that nothing of the member's holds any more and that is not made yet. */
+/** Queue every video in `slots` that no task holds any more (the member's or a fix of ours) and that is not made yet. */
 export async function requeue(c: Ctx, slots: string[]): Promise<Requeued> {
   const out: Requeued = { making: [], waiting: {} };
   for (const slot of [...new Set(slots)]) {
-    const holds = (await blockersOf(c, slot)).filter((b) => b.assignee === "member");
+    const holds = await blockersOf(c, slot);
     if (holds.length) {
-      out.waiting[slot] = holds.map((b) => b.title);
+      out.waiting[slot] = holds.map((b) => (b.assignee === "member" ? b.title : "a fix of ours"));
       continue;
     }
     const row = await c.env.DB.prepare("SELECT state FROM posts WHERE client = ? AND slot_id = ?").bind(c.client, slot).first<{ state: string }>();

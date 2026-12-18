@@ -6,12 +6,15 @@ import { after, before, test } from "node:test";
 import { blocker, raise } from "../src/blockers.ts";
 import { OPS, setState } from "../src/db.ts";
 import { mint } from "../src/session.ts";
+import { insertJob } from "../src/jobs.ts";
+import { once, requeue } from "../src/requeue.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
 
 let mf;
 let env;
 let lines;
 const SLOTS = ["2035-w04-01", "2035-w04-02", "2035-w04-03"];
+const MORE = ["2035-w04-04", "2035-w04-05"];
 const ctx = () => ({ env, client: "rosa", by: 1, now: Date.now() });
 const words = (n, w) => Array.from({ length: n }, () => "מילה").join(" ") + ` ${w}`;
 
@@ -32,7 +35,7 @@ before(async () => {
   ({ mf, env } = await start());
   await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = 'rosa'")
     .bind(JSON.stringify({ brand: "Rosa", cta: "Link in bio", destination: { kind: "link_in_bio" } })).run();
-  for (const slot of [...SLOTS, "2035-w04-04"]) {
+  for (const slot of [...SLOTS, ...MORE]) {
     await OPS.create_post(ctx(), { slot_id: slot, fields: {} });
     await setState(ctx(), slot, "BRIEFED", null, {});
     await OPS.set_files(ctx(), { slot_id: slot, files: { "meta.json": JSON.stringify({ title: slot }) } });
@@ -74,4 +77,25 @@ test("a video another task still holds waits, and the member is told for what", 
   assert.equal(r.headers.get("Location"), "/rosa?got=1&making=0&waits=1&for=Upload+your+logo#needs");
   assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 0);
   assert.match((await call("GET", r.headers.get("Location"))).text, /1 video answered\. 1 video still waits for: Upload your logo\./);
+});
+
+test("a submission whose work fails gives its key back: the member's retry is taken", async () => {
+  await assert.rejects(once(ctx(), "k-fails-first", async () => { throw new Error("D1 down"); }), /D1 down/);
+  assert.equal(await once(ctx(), "k-fails-first", async () => "taken"), "taken");
+  assert.equal(await once(ctx(), "k-fails-first", async () => "again"), null);   // done once: a repeat now
+});
+
+test("a video a fix of ours still holds waits too, and is not said to be made", async () => {
+  const slot = "2035-w04-05";
+  await raise(ctx(), { type: "system_fix", scope: "video", scope_key: `${slot}:fix`, title: "Label the AI-made person", videos: [slot] });
+  const r = await requeue(ctx(), [slot]);
+  assert.deepEqual(r, { making: [], waiting: { [slot]: ["a fix of ours"] } });
+  assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 0);
+});
+
+test("two requests queueing the same video at the same moment make one job", async () => {
+  const payload = JSON.stringify({ argv: ["spine.manual", "produce", "rosa", "2035-w04-09"], from_brief: true });
+  const [a, b] = await Promise.all([1, 2].map(() => insertJob(env.DB, "produce", "rosa", "2035-w04-09", payload, 1, Date.now())));
+  assert.equal(a.id, b.id);
+  assert.equal((await produce()).filter((j) => j.slot_id === "2035-w04-09").length, 1);
 });
