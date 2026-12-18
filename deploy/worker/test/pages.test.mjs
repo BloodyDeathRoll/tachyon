@@ -303,6 +303,11 @@ test("posted by hand reads Post by hand, with Link and no Approve", async () => 
   assert.match(page, /Graph refused it twice/);
   assert.match(page, /href='\/rosa\/v\/mh1\/byhand'/);
   assert.doesNotMatch(page, /value=approve/);
+  assert.doesNotMatch(page, /value=reject/); // no film a note can edit
+  await env.DB.prepare("UPDATE post_files SET text = ? WHERE slot_id = 'mh1' AND name = 'meta.json'").bind(JSON.stringify({ film: { engine: "html" } })).run();
+  assert.match((await call("GET", "/rosa/v/mh1")).text, /value=reject/); // Edit sends it back with notes
+  assert.equal((await call("POST", "/rosa/v/mh1/decide", { form: { action: "reject", notes: "another song" } })).status, 303);
+  assert.equal((await post("mh1")).state, "REJECTED");
 });
 
 test("a made video with no file anywhere reads Waiting for the file, and Approve is refused", async () => {

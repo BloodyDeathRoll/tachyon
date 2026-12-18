@@ -193,7 +193,9 @@ function generateBox(s: Slot): string {
 /** Publishing failed twice (publish.ts fail): no Approve, it is approved already; post it in the app and link it. */
 function handoffCard(s: Slot): string {
   const dl = s.row.r2_key ? `<a class='btn sec' href='${mediaUrl(s, "video")}' download>${icon("download", 16)}Download reel</a>` : "";
-  return `<section class=card><h2>Post it by hand</h2><p>Instagram refused it twice, so it is not tried again.${s.row.note ? ` Last error: ${esc(s.row.note)}` : ""}</p><p class=hint>Post it in the Instagram app, then link the post here so it gets tracked.</p><div class=btns>${dl}<a class='btn pri' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Link the post</a></div></section>`;
+  const engine = ((s.meta.film ?? {}) as Json).engine;
+  const editable = engine === "html" || engine === "remotion"; // the same check as reject in decide()
+  return `<section class=card><h2>Post it by hand</h2><p>Instagram refused it twice, so it is not tried again.${s.row.note ? ` Last error: ${esc(s.row.note)}` : ""}</p><p class=hint>Post it in the Instagram app, then link the post here so it gets tracked.</p><div class=btns>${dl}<a class='btn pri' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Link the post</a></div>${editable ? `<form method=post action='${path(s.p.client.id, s.slot)}/decide' style='margin-top:16px'><label for=notes class=muted style='font-size:14px'>Or change it and approve it again:</label><textarea id=notes name=notes placeholder='e.g. Use another song.' style='margin-top:8px' oninput="this.form.querySelector('[value=reject]').disabled=!this.value.trim()"></textarea><div class=btns><button class='btn sec' name=action value=reject disabled>${icon("edit", 16)}Edit</button></div></form>` : ""}</section>`;
 }
 
 /** The first publish failed (FAILED): Try again puts it back in the queue, now if its time has passed. */
