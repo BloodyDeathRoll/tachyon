@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import clients as C
 from . import jobs as J
+from . import limit as LIM
 from . import plat
 from .db import DB
 from .remote import RemoteError
@@ -274,11 +275,16 @@ def _edit(client: str, slot: str, film: dict, notes: str, slot_dir: Path) -> str
     # shell in engines/remotion so the npx checks match ALLOWED; --add-dir reaches the slot files
     html = film.get("engine") == "html"
     cmd, kw = plat.call(["claude", "-p", _prompt(client, slot, film, notes, slot_dir),
-                         "--allowedTools", *tools(ALLOWED_HTML if html else ALLOWED), "--permission-mode", "bypassPermissions", "--add-dir", str(ROOT)])
-    r = subprocess.run(cmd, cwd=ROOT if html else REMOTION, capture_output=True, text=True, timeout=EDIT_TIMEOUT, **kw)
-    (slot_dir / ".still.png").unlink(missing_ok=True)
+                         "--allowedTools", *tools(ALLOWED_HTML if html else ALLOWED), "--permission-mode", "bypassPermissions", "--add-dir", str(ROOT), "--model", plat.CLAUDE_MODEL])
+    try:
+        r = subprocess.run(cmd, cwd=ROOT if html else REMOTION, capture_output=True, text=True, timeout=EDIT_TIMEOUT, **kw)
+    except subprocess.TimeoutExpired:   # the command line itself is no reason anyone can read
+        raise RuntimeError(f"Claude did not finish the edit within {EDIT_TIMEOUT // 60} min") from None
+    finally:
+        (slot_dir / ".still.png").unlink(missing_ok=True)
+    LIM.check(r.returncode, r.stdout, r.stderr)   # its text carries the lines the video page reads to pause Re-run
     if r.returncode != 0:
-        raise RuntimeError(f"claude edit failed: {r.stderr.strip()[-400:] or r.stdout.strip()[-400:]}")
+        raise RuntimeError(f"claude edit failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-400:]}")
     return r.stdout.strip()
 
 

@@ -19,9 +19,9 @@
 // the open questions) are client_files rows the PC writes; a PC pulls them with the brand text.
 
 import { HttpError } from "../http.ts";
-import { insertJob, type JobRow } from "../jobs.ts";
+import { insertJob, limitOf, pausedUntil, type JobRow } from "../jobs.ts";
 import { roomFor } from "../quota.ts";
-import { esc, icon, parseJson, path, redirect, shell, type Json, type Page } from "./shell.ts";
+import { esc, icon, parseJson, path, redirect, shell, when, type Json, type Page } from "./shell.ts";
 
 /** The stages of the study: key, name, what it is. spine/learn.py reports progress by key. */
 export const STAGES: [string, string, string][] = [
@@ -247,7 +247,10 @@ function learningPage(p: Page, i: Intake, job: JobRow | null): string {
     } catch {
       /* the text as it is */
     }
-    return `${top}<section class='card errcard'><h2>Learning stopped</h2><pre class=errlog>${esc(why)}</pre><form method=post action='${base}' class=btns><button class='btn pri' name=action value=retry>Try again</button><button class='btn sec' name=action value=stop>Change the business info</button></form></section>`;
+    // Claude's limit: no Try again before the reset, it would stop the same way (jobs.ts limitOf)
+    const l = limitOf(job);
+    const held = l && l.until > p.now ? `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}. Try again comes back at ${when(new Date(l.until).toISOString())}.</div>` : "";
+    return `${top}<section class='card errcard'><h2>Learning stopped</h2><pre class=errlog>${esc(why)}</pre>${held}<form method=post action='${base}' class=btns>${held ? "" : "<button class='btn pri' name=action value=retry>Try again</button>"}<button class='btn sec' name=action value=stop>Change the business info</button></form></section>`;
   }
   const pr = progressOf(job);
   const done = new Set(pr.done);
@@ -633,6 +636,7 @@ export async function setupPost(p: Page, req: Request): Promise<Response> {
     await enqueue(p, i, "setup");
     return redirect(back);
   }
+  if (st === "learning" && action === "retry" && (await pausedUntil(p.env.DB, p.client.id, p.now))) return redirect(back);   // Claude's limit: it would stop the same way
   if (st === "learning" && (action === "stop" || action === "retry")) {
     // an open job is closed: its PC's report is refused (the lease is gone) and dropped
     await p.env.DB.prepare("UPDATE jobs SET state = 'failed', result = ?, until = NULL, updated_at = ? WHERE client = ? AND kind = 'learn' AND state IN ('queued', 'running')").bind(JSON.stringify("stopped"), p.now, p.client.id).run();

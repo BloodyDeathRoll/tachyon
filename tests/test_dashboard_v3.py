@@ -294,13 +294,13 @@ def test_claude_limit_is_named_not_hidden_behind_the_sign_in_warning(monkeypatch
         W._claude("p", "Read", 60)
         raise AssertionError("the limit must raise")
     except W.LimitReached as e:
-        assert str(e) == LIMIT_SAID
+        assert e.said == LIMIT_SAID and str(e).startswith(W.LIMIT_LINE + LIMIT_SAID + "\n" + W.RESUME_LINE)
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=LIMIT_SAID + "\n", stderr=warn))
     try:   # the same reply with exit 0
         W._claude("p", "Read", 60)
         raise AssertionError("the limit must raise")
     except W.LimitReached as e:
-        assert str(e) == LIMIT_SAID
+        assert e.said == LIMIT_SAID and str(e).startswith(W.LIMIT_LINE + LIMIT_SAID + "\n" + W.RESUME_LINE)
     said = "Wrote the film. The hook says: you've hit your limit? Keep paddling."
     monkeypatch.setattr(W.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=said, stderr=""))
     assert W._claude("p", "Read", 60) == said   # a reply that only mentions it is a reply
@@ -354,8 +354,8 @@ def test_week_card_names_the_limit_with_continue(server, client_dir, monkeypatch
     wk = W.next_week()
     W._status("demo", wk, state="limit", error=LIMIT_SAID, total=14, done=3)
     _, body, _ = req(server, "GET", "/demo")
-    assert "Claude's session limit was reached: You&#x27;ve hit your 5-hour limit · resets 1pm (Asia/Jerusalem)." in body
-    assert "name=action value=continue" in body and ">Continue</button>" in body and "Last run failed" not in body
+    assert "<b>Claude's session limit has reset.</b> Claude said: You&#x27;ve hit your 5-hour limit · resets 1pm (Asia/Jerusalem)." in body
+    assert "name=action value=continue" in body and ">Continue now</button>" in body and "Last run failed" not in body
     started = []
     monkeypatch.setattr(W, "start", lambda *a, **k: started.append((a, k)))
     req(server, "POST", "/demo/week", {"action": "continue", "week": wk})
@@ -382,3 +382,77 @@ def test_a_limit_while_writing_an_html_film_removes_only_what_it_wrote(client_di
     except W.LimitReached:
         pass
     assert sorted(p.name for p in fdir.rglob("*")) == ["keep.png"]
+
+
+def test_week_card_while_claude_is_out_offers_no_button(server, client_dir, monkeypatch):  # noqa: F811
+    from datetime import datetime, timedelta, timezone
+    wk = W.next_week()
+    later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+    W._status("demo", wk, state="limit", error=LIMIT_SAID, resume_at=later)
+    _, body, _ = req(server, "GET", "/demo")
+    assert "<b>Paused: Claude's session limit is reached.</b>" in body and "Nothing to do until then." in body
+    assert "value=continue" not in body
+    started = []
+    monkeypatch.setattr(W, "start", lambda *a, **k: started.append(a))
+    req(server, "POST", "/demo/week", {"action": "continue", "week": wk})
+    assert started == []   # it would fail the same way
+
+
+def test_resume_time_comes_from_claude_s_words():
+    from datetime import datetime, timezone
+    at = datetime(2026, 12, 17, 10, 58, tzinfo=timezone.utc)   # 12:58 in Jerusalem
+    assert W.resume_at(LIMIT_SAID, at) == datetime(2026, 12, 17, 11, 1, tzinfo=timezone.utc)   # a minute after 1pm there
+    assert W.resume_at("resets 12:30am (Asia/Jerusalem)", at) == datetime(2026, 12, 17, 22, 31, tzinfo=timezone.utc)
+    assert W.resume_at("You've hit your limit", at) == at + W.PROBE   # no time given: try again later
+    assert W.resume_at("resets 1pm (Mars/Base)", at) == at + W.PROBE
+
+
+def test_the_week_s_claude_calls_use_opus_and_a_timeout_reads_plainly(monkeypatch):
+    import subprocess
+    seen = []
+    monkeypatch.setattr(W.subprocess, "run", lambda cmd, **k: seen.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr=""))
+    W._claude("p", "Read", 60)
+    assert seen[0][-2:] == ["--model", "opus"]
+
+    def slow(cmd, **k):
+        raise subprocess.TimeoutExpired(cmd, 1200)
+
+    monkeypatch.setattr(W.subprocess, "run", slow)
+    try:
+        W._claude("p", "Read", 1200)
+        raise AssertionError("a timeout must raise")
+    except RuntimeError as e:
+        assert str(e) == "Claude did not finish within 20 min"
+
+
+def test_a_failed_video_gets_a_second_try_and_a_stopped_week_says_why(client_dir, monkeypatch, capsys):  # noqa: F811
+    times = W.free_slot_times("demo", "2099-W02")[:2]
+    items = [{"at": t, "title": f"T{i}", "brief": "b", "hook": f"H{i}", "caption": f"c{i}"} for i, t in enumerate(times)]
+    monkeypatch.setattr(W, "plan", lambda c, w: [dict(it) for it in items])
+    tries = []
+
+    def produce(c, slot):
+        tries.append(slot)
+        if slot == "2099-w02-01" and tries.count(slot) == 1:
+            raise RuntimeError("Claude did not finish within 25 min")
+
+    monkeypatch.setattr(W, "produce", produce)
+    assert W.prepare("demo", "2099-W02") == 0
+    assert tries == ["2099-w02-01", "2099-w02-02", "2099-w02-01"] and W.status("demo", "2099-W02")["failed"] == []
+    monkeypatch.setattr(W, "plan", lambda c, w: (_ for _ in ()).throw(RuntimeError("claude failed: context\nClaude did not finish within 20 min")))
+    assert W.prepare("demo", "2099-W03") == 1
+    assert W.STOP_LINE + "Claude did not finish within 20 min" in capsys.readouterr().err   # the Worker's card reads this line
+    assert W.status("demo", "2099-W03")["error"] == "Claude did not finish within 20 min"
+
+
+def test_an_edit_that_hits_claude_s_limit_says_so_with_its_reset(client_dir, monkeypatch):  # noqa: F811
+    import subprocess
+    from spine import revise as RV
+    monkeypatch.setattr(RV, "_prompt", lambda *a: "p")
+    monkeypatch.setattr(RV.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout=LIMIT_SAID, stderr="Warning: this sign-in ends soon"))
+    sd = client_dir / "posts" / "w01-s1"
+    try:
+        RV._edit("demo", "w01-s1", {"engine": "html", "dir": "x"}, "faster", sd)
+        raise AssertionError("the limit must raise")
+    except W.LimitReached as e:   # its text is what the video page reads to hold Re-run back
+        assert e.said == LIMIT_SAID and f"\n{W.RESUME_LINE}" in str(e)

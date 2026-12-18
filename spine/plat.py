@@ -51,6 +51,11 @@ def which(name: str) -> str | None:
 CMDLINE_MAX = 30_000   # Windows caps a command line at 32,767 characters
 
 
+# every `claude -p` the runs start: the operator's choice after testing the models, whatever the
+# PC's own Claude Code default is (2026-12-17 that default was Fable, and a week's run hit the limit)
+CLAUDE_MODEL = "opus"
+
+
 def call(cmd: list[str]) -> tuple[list[str], dict]:
     """The argv to start and the extra subprocess keywords. Elsewhere: unchanged, none.
     On Windows: a program PATH has only as a .cmd/.bat shim (npx, an npm-installed claude) is

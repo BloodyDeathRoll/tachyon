@@ -26,6 +26,7 @@ from datetime import date
 from pathlib import Path
 
 from . import clients as C
+from . import limit as LIM
 from . import plat
 from . import remote as R
 from . import revise as RV
@@ -183,7 +184,7 @@ def assemble(client: str, name: str) -> tuple[str, str]:
 def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT, allowed: str = ALLOWED) -> None:
     """One `claude -p` run with its output in `log`; killed when `stop` is set or the time is up."""
     with log.open("w", encoding="utf-8") as out:
-        cmd, kw = plat.call(["claude", "-p", text, "--allowedTools", *RV.tools(allowed), "--permission-mode", "acceptEdits"])
+        cmd, kw = plat.call(["claude", "-p", text, "--allowedTools", *RV.tools(allowed), "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL])
         # utf-8 said outright: a worker started without PYTHONUTF8=1 would send the prompt as cp1252
         p = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, **({"stdin": subprocess.PIPE, "text": True, "encoding": "utf-8"} if kw else {}))
         if kw:   # the prompt on stdin (spine/plat.py call)
@@ -204,7 +205,9 @@ def claude(text: str, log: Path, stop: threading.Event, timeout: int = TIMEOUT, 
                 raise Stopped("stopped") if stop.is_set() else RuntimeError(f"claude ran past {timeout // 60} minutes")
             time.sleep(1)
     if p.returncode != 0:
-        raise RuntimeError(f"claude failed: {log.read_text(encoding='utf-8', errors='replace').strip()[-400:]}")
+        said = log.read_text(encoding="utf-8", errors="replace")
+        LIM.check(p.returncode, "", said)   # stdout and stderr share the log
+        raise RuntimeError(f"claude failed: {LIM.reason(p.returncode, '', said)[-400:]}")
 
 
 def run(client: str, payload: dict, report, cfg: dict | None = None, *, runner=claude, watch: float = WATCH) -> dict:

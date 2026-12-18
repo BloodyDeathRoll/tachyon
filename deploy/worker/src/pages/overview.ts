@@ -10,11 +10,11 @@
 // - the schedule card is settings.ts's; the upload posts the JSON file (no zip).
 
 import { OPS, posts, type Ctx } from "../db.ts";
-import { insertJob, latestJobs, type JobRow } from "../jobs.ts";
+import { insertJob, latestJobs, limitOf, pausedUntil, type JobRow } from "../jobs.ts";
 import { metas, recsLine } from "./insights.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
-import { ENGINES, esc, header, icon, jobLine, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, type Page, type Json } from "./shell.ts";
+import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, type Page, type Json } from "./shell.ts";
 import type { PostRow } from "../db.ts";
 
 const DAY_MS = 86400_000;
@@ -201,8 +201,12 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
   const payload = parseJson(plan?.payload);
   const mine = plan && (payload.argv as string[] | undefined)?.[3] === wk ? plan : undefined;
   const planned = all.filter((r) => r.slot_id.startsWith(`${wk.toLowerCase()}-`) && r.state !== "REJECTED");
-  // spine/week.py prepare's last line when Claude's usage limit stopped it (LIMIT_LINE)
-  const limit = mine?.state === "failed" ? /Claude limit reached: ([^\n]+)/.exec(mine.result ?? "") : null;
+  const limit = limitOf(mine);   // Claude's usage limit stopped the week (spine/week.py prepare)
+  const paused = await pausedUntil(p.c.env.DB, p.client.id, p.now);   // or any other job: no button until the reset
+  const wait = (l: { said: string; until: number }) => `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}.</div>`;
+  // the week again from where it stopped: a plan job with no instructions or engine, so the host keeps the batch's own
+  const again = (label: string, note: string) => `<div class=crow><p>${note}</p><form method=post action='${base}/week'><input type=hidden name=action value=continue>`
+    + `<input type=hidden name=week value='${esc(wk)}'><button class='btn pri small'>${label}</button></form></div>`;
   let body: string;
   if (mine?.state === "running" || mine?.state === "queued") {
     body = `<p class=big>${mine.state === "running" ? "Planning the week…" : "Waiting for a PC with the files…"}</p><div class=prog><i></i></div><p class=hint>${jobLine(mine, p.now)}</p><p class=hint>Each one lands in Needs approval when it is ready.</p>`;
@@ -212,13 +216,21 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
     const bad = tags.filter((t) => t?.[1] === "busy").length;
     const failed = tags.filter((t) => t?.[0] === "Failed").length;
     const left = [bad ? `${bad} still in production` : "", failed ? `${failed} failed` : ""].filter(Boolean).join(", ");
-    body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`;
+    body = `<div class=crow><p><b>${tot - bad - failed} of ${tot} videos ready.</b> ${left ? `${left}; see the calendar.` : "Approve them before Monday."}</p><a class='btn sec' href='${base}/calendar?w=${esc(wk)}'>Open the week</a></div>`
+      + (!failed || bad || !mine ? "" : paused ? `${wait(paused)}<p class=hint>Re-run the ${failed} failed comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
+        : again(`Re-run the ${failed} failed`, "Makes each failed video again from its brief."));
+  } else if (limit && limit.until > p.now) {   // no button: anything started now would hit the same limit
+    body = `${wait(limit)}<p class=hint>The week goes on by itself from where it stopped at ${local(new Date(limit.until).toISOString(), "dmhm")}. Nothing to do until then.</p>`;
   } else if (limit) {
-    body = `<div class=note>Claude&#39;s session limit was reached: ${esc((limit[1] ?? "").trim())}.</div><div class=crow><p>The run stopped there. Continue picks it up where it stopped.</p>`
-      + `<form method=post action='${base}/week'><input type=hidden name=action value=continue><input type=hidden name=week value='${esc(wk)}'><button class='btn pri small'>Continue</button></form></div>`;
+    body = `<div class=note><b>Claude&#39;s session limit has reset.</b> The week goes on by itself within a few minutes.</div>${again("Continue now", "Or pick it up now, from where it stopped.")}`;
+  } else if (mine?.state === "failed") {
+    const text = jobResult(mine);
+    const why = /Week stopped: ([^\n]+)/.exec(text)?.[1] ?? text.replace(/^exit \d+:\s*/, "").trim().split("\n").filter(Boolean).pop() ?? "no reason given";
+    body = `<div class=note><b>The week stopped:</b> ${esc(why)}</div>` + (paused
+      ? `${wait(paused)}<p class=hint>Try again comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
+      : again("Try again", "Picks it up where it stopped; videos already made stay as they are."));
   } else {
-    const err = mine?.state === "failed" ? `<div class=note>Last run failed: ${esc(mine.result ?? "")}</div>` : "";
-    body = `${err}<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "")}</div>`;
+    body = `<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "")}</div>`;
   }
   const prep = (p.client.grants.week_prep ?? {}) as Json;
   const auto = `<form method=post action='${base}/week' class=autorow><input type=hidden name=action value=auto><input type=hidden name=value value='${prep.auto ? 0 : 1}'>`
@@ -323,6 +335,7 @@ export async function prepareWeek(p: Page, form: FormData): Promise<Response> {
   }
   const week = String(form.get("week") || nextWeek(p.now));
   if (!/^\d{4}-W\d{2}$/.test(week)) return redirect(path(p.client.id));
+  if (form.get("action") === "continue" && (await pausedUntil(p.env.DB, p.client.id, p.now))) return redirect(path(p.client.id));   // still paused: it would fail the same way
   const engine = String(form.get("engine") ?? "");
   // Continue (after Claude's limit): no instructions or engine, so the host keeps the batch's own (week.py begin)
   const payload = form.get("action") === "continue"

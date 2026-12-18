@@ -29,6 +29,7 @@ import yaml
 from . import caption as CAP
 from . import jobs as J
 from . import lessons as L
+from . import limit as LIM
 from . import plat
 from . import clients as C
 from . import revise as R
@@ -174,25 +175,21 @@ def _tsc() -> subprocess.CompletedProcess:
 
 
 def _claude(prompt: str, allowed: str, timeout: int) -> str:
-    cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits"])
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
-    # a reply that is the limit itself (exit code either way), or the limit said on stderr: never a reply that only quotes it
-    m = LIMIT.match(r.stdout.strip()) or (LIMIT.search(r.stderr) if r.returncode != 0 else None)
-    if m:
-        raise LimitReached(m[0].strip())
+    cmd, kw = plat.call(["claude", "-p", prompt, "--allowedTools", *R.tools(allowed), "--permission-mode", "acceptEdits", "--model", plat.CLAUDE_MODEL])
+    try:
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
+    except subprocess.TimeoutExpired:   # the command line itself is no reason anyone can read
+        raise RuntimeError(f"Claude did not finish within {timeout // 60} min") from None
+    LIM.check(r.returncode, r.stdout, r.stderr)
     if r.returncode != 0:
-        raise RuntimeError(f"claude failed: {(r.stderr or r.stdout).strip()[-400:]}")
+        raise RuntimeError(f"claude failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-400:]}")
     return r.stdout.strip()
 
 
-# Claude's own words when the plan's usage runs out (W52, 2026-12-17): "You've hit your 5-hour limit · resets 1pm (Asia/Jerusalem)"
-LIMIT = re.compile(r"You['’]ve hit your [^\n]*limit[^\n]*")
-LIMIT_LINE = "Claude limit reached: "   # prepare's last line; the Worker's Overview reads it off the job's result
+# prepare's last line when it stopped for another reason; the Worker's Overview reads it off the job's result
+STOP_LINE = "Week stopped: "
 IN_PRODUCTION = ("IDEA", "BRIEFED", "SCRIPTED", "RENDERED")   # any later state: the video is made
-
-
-class LimitReached(RuntimeError):
-    """Claude's usage limit: the run stops where it is, and Continue on the Overview picks it up there."""
+LimitReached, LIMIT_LINE, RESUME_LINE, PROBE, resume_at = LIM.LimitReached, LIM.LIMIT_LINE, LIM.RESUME_LINE, LIM.PROBE, LIM.resume_at
 
 
 # ── 1. plan ───────────────────────────────────────────────────────────────────
@@ -571,7 +568,7 @@ def produce(client: str, slot: str) -> None:
             had = (FILMS / f"{fid}.tsx").exists()   # Generate New: the old film stays until a new one is written
             try:
                 _claude(film_prompt(client, slot), ALLOWED_FILM, FILM_TIMEOUT)
-            except LimitReached:   # a half-written new film: Continue writes it again from the start
+            except Exception:   # a half-written new film (limit, timeout): the next try writes it again from the start
                 if not had:
                     (FILMS / f"{fid}.tsx").unlink(missing_ok=True)
                 raise
@@ -625,7 +622,7 @@ def _produce_html(client: str, slot: str, sd: Path, db: DB, meta: dict) -> None:
         had = set(fdir.rglob("*"))
         try:
             _claude(html_prompt(client, slot), R.ALLOWED_HTML, FILM_TIMEOUT)
-        except LimitReached:   # a half-written film: only what this call wrote goes, Continue writes it again
+        except Exception:   # a half-written film (limit, timeout): only what this call wrote goes; the next try writes it again
             for f in sorted(set(fdir.rglob("*")) - had, reverse=True):   # files before their folders
                 f.unlink() if f.is_file() or f.is_symlink() else shutil.rmtree(f, ignore_errors=True)
             raise
@@ -709,15 +706,27 @@ def prepare(client: str, week: str) -> int:
                     failed.append({"slot": slot, "error": str(e)[-300:]})
                     print(f"{slot}: {e}", file=sys.stderr)
             _status(client, week, done=i + 1, failed=failed)
+        for f in list(failed):   # each failed video gets a second try before anyone sees it failed
+            _status(client, week, current=f["slot"])
+            try:
+                produce(client, f["slot"])
+                failed.remove(f)
+            except LimitReached:
+                raise
+            except Exception as e:
+                f["error"] = str(e)[-300:]
+                print(f"{f['slot']} (second try): {e}", file=sys.stderr)
+            _status(client, week, failed=failed)
         _status(client, week, state="done", step="done", current=None)
         return 0
-    except LimitReached as e:   # every call after it fails the same way: stop here, Continue resumes
-        _status(client, week, state="limit", current=None, error=str(e))
-        print(f"{LIMIT_LINE}{e}", file=sys.stderr)
+    except LimitReached as e:   # every call after it fails the same way: stop here, resume after the reset
+        _status(client, week, state="limit", current=None, error=e.said, resume_at=e.until.isoformat(timespec="seconds"))
+        print(e, file=sys.stderr)   # its two lines: the Overview's card and the cron's resume
         return 3
     except Exception as e:
-        _status(client, week, state="failed", error=str(e)[-600:])
-        print(f"prepare failed: {e}", file=sys.stderr)
+        reason = ([ln for ln in str(e).strip().splitlines() if ln.strip()] or ["no reason given"])[-1].strip()[:200]   # Claude's reason ends it
+        _status(client, week, state="failed", error=reason)
+        print(f"{STOP_LINE}{reason}", file=sys.stderr)
         return 1
 
 
