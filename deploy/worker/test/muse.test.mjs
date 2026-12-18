@@ -253,3 +253,16 @@ test("the same brief sent twice at once: one video per opportunity, and both ans
   assert.equal(await count("SELECT count(*) AS n FROM jobs WHERE client = 'rosa' AND slot_id IN (?, ?, ?)", ...rows.map((r) => r.slot_id)), 3);
   assert.equal(await count("SELECT count(*) AS n FROM muse_briefs WHERE brief_id = 'brief_2026-12-27'"), 1);
 });
+
+test("two different briefs sent at once: one is the day's, the other a 429; a deep field is still text", async () => {
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const deep = (day) => brief(day, { opportunities: [opp(day, 1, { tachyon_fields: { a: { b: { c: { d: { e: 1 } } } } } }), opp(day, 2), opp(day, 3)] });
+  const [x, y] = await Promise.all([send(deep("2026-12-28")), send(deep("2026-12-29"))]);
+  assert.deepEqual([x.status, y.status].sort(), [202, 429]);
+  assert.equal(await count("SELECT count(*) AS n FROM muse_briefs WHERE client = 'rosa' AND brief_id IN ('brief_2026-12-28', 'brief_2026-12-29')"), 1);
+  assert.equal(await count("SELECT count(*) AS n FROM muse_jobs WHERE client = 'rosa' AND brief_id IN ('brief_2026-12-28', 'brief_2026-12-29')"), 3);
+  const won = x.status === 202 ? x : y;
+  const prompt = JSON.parse((await env.DB.prepare("SELECT payload FROM jobs WHERE client = 'rosa' AND slot_id = ?").bind(won.body.jobs[0].job_id).first()).payload).prompt;
+  assert.match(prompt, /\{"e":1\}/);
+  assert.doesNotMatch(prompt, /\[object Object\]/);
+});

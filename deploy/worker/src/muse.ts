@@ -105,7 +105,8 @@ function canonical(v: unknown): unknown {
 function say(v: unknown, depth = 0): string {
   if (v == null || v === "") return "";
   if (typeof v === "string") return v.trim();
-  if (typeof v !== "object" || depth > 3) return String(v);
+  if (typeof v !== "object") return String(v);
+  if (depth > 3) return JSON.stringify(v);
   if (Array.isArray(v)) return v.map((x) => say(x, depth + 1)).filter(Boolean).map((x, i) => `${i + 1}. ${x.replace(/\n/g, "\n   ")}`).join("\n");
   return Object.entries(v).map(([k, x]) => [k, say(x, depth + 1)] as const).filter(([, x]) => x).map(([k, x]) => `${k}: ${x.replace(/\n/g, "\n  ")}`).join("\n");
 }
@@ -160,13 +161,17 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
   const hash = await sha(JSON.stringify(canonical(body)));
   let had = await env.DB.prepare("SELECT sha FROM muse_briefs WHERE client = ? AND brief_id = ?").bind(client, brief.id).first<{ sha: string }>();
   if (!had) {
-    const last = await env.DB.prepare("SELECT max(created_at) AS at FROM muse_briefs WHERE client = ? AND created_at > ?").bind(client, now - DAY_MS).first<{ at: number | null }>();
-    if (last?.at) {
-      const wait = Math.ceil((last.at + DAY_MS - now) / 1000);
-      return new Response(JSON.stringify({ error: "limit", detail: "one brief a day" }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": String(wait) } });
+    // one statement: of two briefs sent at once, one is the day's and the other is refused
+    const r = await env.DB.prepare("INSERT INTO muse_briefs (client, brief_id, sha, created_at) SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM muse_briefs WHERE client = ?1 AND created_at > ?5) ON CONFLICT DO NOTHING")
+      .bind(client, brief.id, hash, now, now - DAY_MS).run();
+    if (r.meta.changes !== 1) {
+      had = await env.DB.prepare("SELECT sha FROM muse_briefs WHERE client = ? AND brief_id = ?").bind(client, brief.id).first<{ sha: string }>(); // this brief, sent twice at once
+      if (!had) {
+        const last = await env.DB.prepare("SELECT max(created_at) AS at FROM muse_briefs WHERE client = ?").bind(client).first<{ at: number | null }>();
+        const wait = Math.max(1, Math.ceil(((last?.at ?? now) + DAY_MS - now) / 1000));
+        return new Response(JSON.stringify({ error: "limit", detail: "one brief a day" }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": String(wait) } });
+      }
     }
-    const r = await env.DB.prepare("INSERT INTO muse_briefs (client, brief_id, sha, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").bind(client, brief.id, hash, now).run();
-    if (r.meta.changes !== 1) had = await env.DB.prepare("SELECT sha FROM muse_briefs WHERE client = ? AND brief_id = ?").bind(client, brief.id).first<{ sha: string }>(); // sent twice at once
   }
   if (had && had.sha !== hash) throw new HttpError(409, "idempotency", "this brief_id came before with another body");
 
