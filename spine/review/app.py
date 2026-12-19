@@ -63,12 +63,13 @@ TAG = {  # state → (label, css class)
     "APPROVED": ("Scheduled", "sched"), "QUEUED": ("Scheduled", "sched"), "PUBLISHING": ("Scheduled", "sched"),
     "PAUSED": ("Paused", "sched"),   # still a scheduled video, held off Instagram
     "PUBLISHED": ("Live", "live"), "MEASURING": ("Live", "live"), "ANALYZED": ("Live", "live"),
-    "REMOVED": ("Removed", "live"),
+    "REMOVED": ("Removed", "gone"),   # taken down from Instagram: its own group, never drawn or counted as live
     "MANUAL_HANDOFF": ("Needs approval", "need"),
     "BRIEFED": ("In production", "busy"), "SCRIPTED": ("In production", "busy"),
     "RENDERED": ("In production", "busy"), "QA": ("In production", "busy"),
 }
-ORDER = {"need": 0, "busy": 1, "sched": 2, "live": 3}
+ORDER = {"need": 0, "busy": 1, "sched": 2, "live": 3, "gone": 3}   # gone sorts among the live ones, by date
+POSTED = ("live", "gone")   # the groups of a video that was published: on Instagram now, or taken down since
 
 
 def tag_for(client: str, row) -> tuple[str, str] | None:
@@ -378,7 +379,7 @@ h2{font-size:17px;margin:0;font-weight:700;letter-spacing:-.01em}
 .tag.need{background:var(--lime);color:var(--ink);font-weight:700;font-size:12.5px;padding:5px 12px}.tag.need:before{display:none}
 .tag.sched{background:#fff;color:var(--ink)}.tag.sched:before{background:var(--blue)}
 .tag.live:before{background:var(--lime)}
-.tag.gone:before{background:#E5484D}
+.tag.gone{background:#DCDCDC;color:var(--ink2)}.tag.gone:before{background:#8A8A8A}
 .tag.busy{background:rgba(0,0,0,.6)}.tag.busy:before{background:var(--amber)}
 .empty{border:1.5px dashed var(--rule);border-radius:16px;aspect-ratio:260/290;display:grid;place-items:center;text-align:center;color:var(--ink3);padding:20px;font-size:14px}
 .back{display:inline-flex;align-items:center;gap:8px;color:var(--ink3);font-weight:500;margin-bottom:16px}
@@ -523,7 +524,7 @@ body.dnd .cell.open[data-at]{border-color:var(--lime);background:var(--lime-bg);
 .cell.mini .pvb svg{width:11px;height:11px}
 .cell.mini .mt{position:absolute;left:0;right:0;bottom:0;font:600 10px Inter;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.8));padding:10px 4px 3px}
 .mdot{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.4)}
-.mdot.need{background:var(--lime)}.mdot.sched{background:var(--blue)}.mdot.live{background:var(--green)}.mdot.busy{background:var(--amber)}
+.mdot.need{background:var(--lime)}.mdot.sched{background:var(--blue)}.mdot.live{background:var(--green)}.mdot.gone{background:#9A9A9A}.mdot.busy{background:var(--amber)}
 .cell.mini.open{font-size:10.5px;border-width:1px;cursor:pointer}.cell.mini.open[data-add]:hover{border-color:var(--ink3);color:var(--ink)}
 .cell.open{gap:6px;align-content:center}.addnew{border:0;background:#fff;box-shadow:inset 0 0 0 1px var(--rule);border-radius:999px;padding:5px 12px;
   font:600 12.5px Inter,system-ui;color:var(--ink);cursor:pointer}.addnew:hover{box-shadow:inset 0 0 0 1px var(--ink)}
@@ -1201,7 +1202,9 @@ def video_card(client: str, row, tag: tuple[str, str], db: DB) -> str:
     cover = C.client_dir(client) / "posts" / slot / "cover.jpg"
     img = f"<img src='{media_url(client, slot, 'cover.jpg')}' alt='' loading=lazy>" if cover.exists() else ""
     label, cls = tag
-    if cls == "live":
+    if cls == "gone":
+        line = "Removed from Instagram"
+    elif cls == "live":
         m, _ = media_latest(db, slot)
         line = f"{num((m or {}).get('views'))} views · {num((m or {}).get('reach'))} reached" if m else f"Live since {when(row['published_at'])}"
     elif label == "Paused":
@@ -1217,7 +1220,7 @@ def video_card(client: str, row, tag: tuple[str, str], db: DB) -> str:
             f"<span class=chips><span class=no title='{ESC(wk)} video {ESC(no)}'>{ESC(wk + ' · ' if wk else '')}#{ESC(no)}</span>{vo_pill(client, slot)}</span>"
             f"{pv_button(client, slot)}{dl_button(client, slot)}"
             + (f"<span class=stw title='{ESC(label)}' aria-label='{ESC(label)}'>{icon('pause' if label == 'Paused' else 'timer', 14)}</span>" if cls == "sched"
-               else f"<span class='tag {cls}{' gone' if label == 'Removed' else ''}'>{ESC(label)}</span>") + "</div>"
+               else f"<span class='tag {cls}'>{ESC(label)}</span>") + "</div>"
             f"<h3>{ESC(title_of(client, row))}</h3>{'' if cls == 'need' else f'<p>{ESC(line)}</p>'}</a>")
 
 
@@ -1336,8 +1339,8 @@ def render_overview(client: str, q: dict | None = None) -> bytes:
         key = lambda r: parse(r["published_at"] or r["scheduled_at"] or r["updated_at"]).timestamp()  # noqa: E731
         rows.sort(key=lambda rt: (ORDER[rt[1][1]], key(rt[0]) if rt[1][1] in ("sched", "busy") else -key(rt[0])))
         count = {c: sum(1 for _, t in rows if t[1] == c) for c in ORDER}
-        live_rows = [rt for rt in rows if rt[1][1] == "live"]
-        rows = [rt for rt in rows if rt[1][1] != "live"] + live_rows[:8]
+        live_rows = [rt for rt in rows if rt[1][1] in POSTED]
+        rows = [rt for rt in rows if rt[1][1] not in POSTED] + live_rows[:8]
 
         stats = "".join(
             f"<div class=stat><span>{lab}</span><strong>{num(v)}</strong><small>{note}</small></div>"
@@ -1489,7 +1492,7 @@ def _music_list(T, client: str, slot: str, src: str, q: str) -> tuple[list, str 
 def music_card(client: str, slot: str, cls: str, src: str = "file", q: str = "", wait: bool = False) -> str:
     """wait: the Instagram list is left out and the page fetches it (?rows=1), so the tab opens at once."""
     T = _tracks()
-    if not T or cls == "live":
+    if not T or cls in POSTED:
         return ""
     src = "instagram" if src in ("ig", "instagram") else "file"
     lib, cur, err = ([], None, None) if src == "instagram" and wait else _music_list(T, client, slot, src, q)
@@ -1646,6 +1649,8 @@ def render_video(client: str, slot: str, variant: str = "reel", music: str = "fi
         # status line under the title
         if cls == "live":
             when_line = f"<span class='tag live'>Live</span> &nbsp;since {when(row['published_at'])}"
+        elif cls == "gone":
+            when_line = f"<span class='tag gone'>{ESC(label)}</span>"
         elif cls == "sched":
             when_line = f"<span class='tag sched'>{ESC(label)}</span> &nbsp;{when(row['scheduled_at'])}"
         elif cls == "busy":
@@ -1709,7 +1714,7 @@ def render_video(client: str, slot: str, variant: str = "reel", music: str = "fi
 
         right = []
         # when it publishes, with a way to change it
-        at_ = row["published_at"] if cls == "live" else (row["scheduled_at"] or (preview_slot(client, db, slot) if cls == "need" else None))
+        at_ = row["published_at"] if cls in POSTED else (row["scheduled_at"] or (preview_slot(client, db, slot) if cls == "need" else None))
         cal = ""
         if at_:
             dt_ = parse(at_).astimezone(LOCAL)   # the local week it shows in
@@ -1731,7 +1736,7 @@ def render_video(client: str, slot: str, variant: str = "reel", music: str = "fi
         if not act:
             act = (f"<div class='btns whentools'><button class='btn pri' disabled>{icon('ext', 16)}Publishing…</button></div>"
                    if publishing(row) else when_tools(client, slot, row, cal, at_) if cls != "live" and row["state"] in DB.MOVABLE else "")
-        mode = "" if cls == "live" or not at_ else "Auto" if on_slot(client, at_) else "Custom"
+        mode = "" if cls in POSTED or not at_ else "Auto" if on_slot(client, at_) else "Custom"
         right.append(f"<section class='card whencard'><div class=row><div class=whenl><span class=wl>{wtxt}</span>"
                      f"<p class=big>{ESC(wh)}</p>{hold}{f'<span class=wm>{mode}</span>' if mode else ''}</div>{act}</div>"
                      + replies_card(client, slot)
@@ -1761,6 +1766,8 @@ def render_video(client: str, slot: str, variant: str = "reel", music: str = "fi
                     f"<p class=hint>Updated {ESC(ago(at))}{(' · watched to the end on average' if hold >= 1 else f' · watched {hold * 100:.0f}% on average') if hold else ''}.</p>")
         elif cls == "live":
             perf = "<p class=muted style='margin:8px 0 0'>First numbers arrive within the hour.</p>"
+        elif cls == "gone":
+            perf = "<p class=muted style='margin:8px 0 0'>No numbers: it was removed from Instagram.</p>"
         else:
             perf = "<p class=muted style='margin:8px 0 0'>Numbers appear once it is live.</p>"
         if row["published_at"]:
@@ -1895,7 +1902,7 @@ def _cell(client: str, row, tag, past: bool, hl: str | None, mini: bool = False,
     _, no = slot_no(slot)
     t = ESC(title_of(client, row))
     badge = (f"<span class=stw title='{ESC(label)}' aria-label='{ESC(label)}'>{icon('pause' if label == 'Paused' else 'timer', 12)}</span>" if cls == "sched"
-             else f"<span class='tag {cls}{' gone' if label == 'Removed' else ''}'>{ESC(label)}</span>")   # scheduled: the stopwatch, as on the overview
+             else f"<span class='tag {cls}'>{ESC(label)}</span>")   # scheduled: the stopwatch, as on the overview
     if mini:
         return (f"<a class='cell mini{' hl' if slot == hl else ''}' data-cls='{cls}' href='/{ESC(quote(client))}/v/{ESC(quote(slot))}' title='{hm} · {t}'{dnd}>{img}"
                 f"<span class=chips><span class=no>#{ESC(no)}</span></span><span class='mdot {cls}'></span><span class=mt>{hm}</span>{pv_button(client, slot)}</a>")

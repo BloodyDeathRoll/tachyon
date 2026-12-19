@@ -18,7 +18,7 @@ import { dropVideo } from "../publish.ts";
 import { viewsBlock } from "./overview.ts";
 import { nextFree, previewSlots, slots, slotForApproval, takenSlots } from "./schedule.ts";
 import {
-  ago, CAPTION_LOCKED, display, ENGINES, esc, icon, jobLine, jobResult, LIVE, mediaLatest, MOVABLE, NO_DELETE, num, overdue, page, parse, parseJson, path,
+  ago, CAPTION_LOCKED, display, ENGINES, esc, icon, jobLine, jobResult, LIVE, mediaLatest, MOVABLE, NO_DELETE, num, overdue, page, parse, parseJson, path, POSTED,
   publishing, redirect, shell, slotNo, tagFor, titleOf, when, type Json, type Page, FAIL_TAGS, NO_FILE, WAITING } from "./shell.ts";
 import { cardFor, cardOf, lacks, parseCard } from "../card.ts";
 import { cardForm } from "./brand.ts";
@@ -289,7 +289,7 @@ function isoWeek(ms: number): string {
 
 async function whenCard(s: Slot, label: string, cls: string): Promise<string> {
   const { row, p } = s;
-  const at = cls === "live" ? row.published_at : row.scheduled_at || (cls === "need" ? await previewSlot(p, s.slot) : null);
+  const at = POSTED.has(cls) ? row.published_at : row.scheduled_at || (cls === "need" ? await previewSlot(p, s.slot) : null);
   const cal = at ? `${path(p.client.id)}/calendar?w=${isoWeek(parse(at) ?? 0)}&hl=${encodeURIComponent(s.slot)}` : "";
   let wtxt: string;
   let wh: string;
@@ -308,7 +308,7 @@ async function whenCard(s: Slot, label: string, cls: string): Promise<string> {
   const hold = act || busy ? "" : holdButton(s);
   if (!act) act = busy ? `<div class='btns whentools'><button class='btn pri' disabled>${icon("ext", 16)}Publishing…</button></div>` : cls !== "live" && MOVABLE.has(row.state) ? whenTools(s, cal, at) : "";
   const onSlot = at ? slots(p.client.grants).includes(new Date(parse(at) ?? 0).toISOString().slice(11, 16)) : false;
-  const mode = cls === "live" || !at ? "" : onSlot ? "Auto" : "Custom";
+  const mode = POSTED.has(cls) || !at ? "" : onSlot ? "Auto" : "Custom";
   return `<section class='card whencard'><div class=row><div class=whenl><span class=wl>${wtxt}</span><p class=big>${wh}</p>${hold}${mode ? `<span class=wm>${mode}</span>` : ""}</div>${act}</div>${repliesCard(s)}${aiLabelCard(s)}</section>`;
 }
 
@@ -350,7 +350,7 @@ async function perfCard(s: Slot, cls: string, q: URLSearchParams): Promise<strin
     const hold = Number(dv.hold ?? 0);
     perf = `<div class=tiles>${tiles.map(([a, b]) => `<div><span>${a}</span><strong>${b}</strong></div>`).join("")}</div><p class=hint>Updated ${ago(at, s.p.now)}${hold ? hold >= 1 ? " · watched to the end on average" : ` · watched ${Math.round(hold * 100)}% on average` : ""}.</p>`;
   } else {
-    perf = `<p class=muted style='margin:8px 0 0'>${cls === "live" ? "First numbers arrive within the hour." : "Numbers appear once it is live."}</p>`;
+    perf = `<p class=muted style='margin:8px 0 0'>${cls === "live" ? "First numbers arrive within the hour." : cls === "gone" ? "No numbers: it was removed from Instagram." : "Numbers appear once it is live."}</p>`;
   }
   if (s.row.published_at) perf += await viewsBlock(s.p, [s.row], q, 600, 200, "day", path(s.p.client.id, s.slot));
   return `<section class=card><h2>Performance</h2>${perf}</section>`;
@@ -393,6 +393,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
   const title = titleOf(row, meta);
 
   const whenLine = cls === "live" ? `<span class='tag live'>Live</span> &nbsp;since ${when(row.published_at)}`
+    : cls === "gone" ? `<span class='tag gone'>${esc(label)}</span>`
     : cls === "sched" ? `<span class='tag sched'>${esc(label)}</span> &nbsp;${when(row.scheduled_at)}`
     : cls === "busy" ? `<span class='tag busy'>${esc(label)}</span>` : `<span class='tag need${label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
 
@@ -542,7 +543,7 @@ function currentTrack(s: Slot, lib: Track[]): string | null {
 
 /** app.py music_card(): Library | Instagram, the rows, In use. `wait`: the Instagram rows load after the page (?rows=1). */
 async function musicCard(s: Slot, cls: string, src: string, q: string, wait: boolean, fetcher: Fetcher | null): Promise<string> {
-  if (cls === "live") return "";
+  if (POSTED.has(cls)) return "";
   const ig = src === "ig" || src === "instagram";
   const base = path(s.p.client.id, s.slot);
   const { tracks: lib, ig_queries } = await library(s.p);

@@ -537,6 +537,34 @@ test("remove live: the Graph DELETE, journaled, REMOVED; already gone counts as 
   assert.equal(script.length, 0);
 });
 
+test("a removed video says Removed, in grey, and is never drawn or counted as live: its page, the Overview, the calendar", async () => {
+  // p1 and p2 were taken down above; p3 is still on Instagram
+  const page = await call("GET", "/rosa/v/p1");
+  assert.equal(page.status, 200);
+  assert.match(page.text, /<span class='tag gone'>Removed<\/span>/);
+  assert.doesNotMatch(page.text, /<span class='tag live'>/);
+  assert.match(page.text, /Removed from Instagram/);
+  assert.match(page.text, /\.tag\.gone\{background:#DCDCDC;color:var\(--ink2\)\}/); // grey, not the live tag's black and lime
+  const live = await call("GET", "/rosa/v/p3");
+  assert.match(live.text, /<span class='tag live'>Live<\/span> &nbsp;since /); // a live video is as before
+  assert.doesNotMatch(live.text, /<span class='tag gone'>/);
+
+  const home = await call("GET", "/rosa");
+  assert.match(home.text, /<a class=vid data-cls='gone' href='\/rosa\/v\/p1'>(?:(?!<\/a>).)*<span class='tag gone'>Removed<\/span>(?:(?!<\/a>).)*<p>Removed from Instagram<\/p><\/a>/s);
+  assert.match(home.text, /<a class=vid data-cls='live' href='\/rosa\/v\/p3'>(?:(?!<\/a>).)*<span class='tag live'>Live<\/span>/s);
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client = 'rosa' AND state IN ('PUBLISHED', 'MEASURING', 'ANALYZED')").first()).n;
+  assert.ok(n >= 1 && n <= 8);
+  assert.match(home.text, new RegExp(`<button type=button data-f='live' class=''>Live<i>${n}</i></button>`)); // the Live filter counts neither p1 nor p2
+  assert.doesNotMatch(home.text, /data-cls='live' href='\/rosa\/v\/p[12]'/);
+
+  const week = await call("GET", "/rosa/calendar"); // p2 went out, and came down, a moment ago
+  assert.match(week.text, /<a class='cell' data-cls='gone' href='\/rosa\/v\/p2'(?:(?!<\/a>).)*<span class='tag gone'>Removed<\/span>/s);
+  const month = await call("GET", "/rosa/calendar?view=month");
+  assert.match(month.text, /<a class='cell mini' data-cls='gone' href='\/rosa\/v\/p2'(?:(?!<\/a>).)*<span class='mdot gone'><\/span>/s);
+  assert.doesNotMatch(month.text, /data-cls='live' href='\/rosa\/v\/p2'/);
+  assert.match(month.text, /\.mdot\.gone\{background:#9A9A9A\}/);
+});
+
 test("link by hand: the recent unlinked reels, the best match, then PUBLISHED and MEASURING", async () => {
   await waiting("b1");
   await OPS.set_files(ctx(), { slot_id: "b1", files: { "caption.txt": "Morning glass at Shonan with the whole crew" } });
