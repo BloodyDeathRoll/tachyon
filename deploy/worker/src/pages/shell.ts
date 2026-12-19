@@ -235,6 +235,7 @@ export const CSS = LOCAL_CSS + `
 .nticks{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}.nticks li{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#EFEFEF;color:var(--ink3)}.nticks li svg{opacity:.25}.nticks li.on{background:#DCFCE7;color:#166534}.nticks li.on svg{opacity:1}
 .nerr{margin:10px 0 0;padding:10px 14px;list-style:none;background:#FDECEC;color:#B42318;border-radius:10px;font-size:14px;line-height:21px;font-weight:500}.nerr li+li{margin-top:4px}
 .nact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nact .btn,.nsug .btn{padding:8px 14px;font-size:13.5px;background:#fff;border:1px solid var(--rule)}
+.note.warn{background:#FFF7E0;color:var(--ink)}.note.warn .lnk{font-weight:600;text-decoration:underline}.rgbox .note.warn{margin:0 0 4px}
 .ndraft{margin:8px 0 0;font-size:12.5px;font-weight:600;color:#8A6D1A}.ndraft[hidden]{display:none}
 .nsug{margin-top:12px;padding:14px;border:1px dashed #C9B26A;border-radius:12px;background:#fff}.nsugh{margin:0;font-size:12px;font-weight:600;color:#8A6D1A;text-transform:uppercase;letter-spacing:.04em}.nsugt{margin:6px 0 10px;font-size:15px;line-height:24px}
 .nsubmit{display:flex;justify-content:flex-end;margin-top:20px}

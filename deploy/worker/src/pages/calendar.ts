@@ -14,7 +14,7 @@ import { iso, OPS, posts, type PostRow } from "../db.ts";
 import { HttpError } from "../http.ts";
 import { latestJobs } from "../jobs.ts";
 import { ADD_JS, CAL_JS } from "./calendar-js.ts";
-import { nextWeek, prepareForm } from "./overview.ts";
+import { nextWeek, prepareForm, waitsFor } from "./overview.ts";
 import { ACTIVE, previewSlots, slots, takenSlots } from "./schedule.ts";
 import { ENGINES, esc, header, icon, MOVABLE, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, FAIL_TAGS, fileSlots, WAITING, type Json, type Page } from "./shell.ts";
 import { waitingSlots } from "../blockers.ts";
@@ -194,7 +194,7 @@ async function week(p: Page, k: Clock, wk: string, hl: string | null): Promise<s
   g.push("</div>");
   const dm = (ms: number) => `${new Date(ms).getUTCDate()} ${MONTHS[new Date(ms).getUTCMonth()]}`;
   const h = head(p, k, "week", `${dm(monday)} – ${dm(monday + 6 * DAY_MS)} ${new Date(monday + 6 * DAY_MS).getUTCFullYear()}`, `w=${weekOf(monday - 7 * DAY_MS)}`, `w=${weekOf(k.w(p.now))}`, `w=${weekOf(monday + 7 * DAY_MS)}`, `${DAYS[0]} ${dm(monday)}`);
-  const note = wk === nextWeek(p.now) && !planned.has(wk) ? `<div style='margin-top:20px'>${prepareForm(path(p.client.id), wk, "Prepare this week")}</div>` : "";
+  const note = wk === nextWeek(p.now) && !planned.has(wk) ? `<div style='margin-top:20px'>${prepareForm(path(p.client.id), wk, "Prepare this week", "", await waitsFor(p))}</div>` : "";
   return `${h}${g.join("")}${note}`;
 }
 
