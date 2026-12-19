@@ -193,7 +193,7 @@ test("9. (as decided: no deadline) with no answer the videos wait, nothing is ma
   month.setUTCMinutes(CARD_MINUTE, 0, 0);
   const resume = month.getTime() + (RESUME_EVERY - (CARD_MINUTE % RESUME_EVERY)) * 60_000;
   const calls = [];
-  const fetcher = async (url, init = {}) => (calls.push(decodeURIComponent(`${init.method ?? "GET"} ${url} ${init.body ?? ""}`)), Response.json({ id: "c1", status_code: "IN_PROGRESS", data: [] }));
+  const fetcher = async (url, init = {}) => (calls.push(decodeURIComponent(`${init.method ?? "GET"} ${url} ${init.body ?? ""}`.replaceAll("+", " "))), Response.json({ id: "c1", status_code: "IN_PROGRESS", data: [] }));
   const control = "2041-w53-09";   // a made, approved video due in the same run: the cron does send it
   await planned("acme", control, "Control", "2041-12-31T06:30:00+00:00");
   const ran = [];
@@ -216,7 +216,8 @@ test("9. (as decided: no deadline) with no answer the videos wait, nothing is ma
     assert.ok(!r.acme.some((l) => /error|not connected/.test(l)), JSON.stringify(r.acme));          // connected, and nothing failed
   }
   const sent = calls.filter((c) => !c.startsWith("GET "));
-  assert.ok(sent.length > 0 && sent.every((c) => c.includes("caption=Control.") || c.includes("creation_id=")), JSON.stringify(calls));   // the due video was sent, and only it
+  assert.equal(sent.filter((c) => c.includes("caption=Control.")).length, 1, JSON.stringify(calls));                                  // the due video was sent, once
+  assert.ok(sent.every((c) => c.includes("caption=Control.") || c.includes("creation_id=c1")), JSON.stringify(calls));                // and nothing else but its publish
   assert.equal(sentState, "PUBLISHING");                                                                                              // its row says so too
   const waiting = (await env.DB.prepare("SELECT text FROM post_files WHERE client = 'acme' AND slot_id = ? AND name = 'caption.txt'").bind(slot).first()).text;
   assert.ok(!calls.some((c) => c.includes(waiting)), JSON.stringify(calls));                                                          // the waiting one's caption never went
