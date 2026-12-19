@@ -7,11 +7,11 @@
 
 import { blocker as blockerOf, blockers, blockersOf, move, type Blocker, type BlockerVideo } from "../blockers.ts";
 import { files, type PostRow } from "../db.ts";
-import { CARD_TASKS, cardOf } from "../card.ts";
+import { CARD_TASKS, cardOf, parseCard, saveCard } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { answer, gotQuery, missed } from "../requeue.ts";
 import { threadCard } from "./thread.ts";
-import { close, pending } from "../understand.ts";
+import { cardFields, close, pending } from "../understand.ts";
 import { system } from "../threads.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Draft, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
@@ -262,6 +262,24 @@ export async function applyTask(p: Page, id: string, form: FormData, all: PostRo
   if (!["open", "escalated"].includes(b.status)) {
     await missed(p.c);
     return redirect(`${home}/needs/${b.id}`);
+  }
+  if (x.card) {   // the account's card: the card form's own save, through the same checks
+    const now = await p.env.DB.prepare("SELECT grants FROM clients WHERE id = ?").bind(p.c.client).first<{ grants: string | null }>();
+    const grants = JSON.parse(now?.grants || "{}") as Json;   // the card as it is now: what they gave goes over it, the rest is kept
+    const f = new FormData();
+    for (const [k, v] of Object.entries(cardFields(x.card.given, grants))) f.set(k, v);
+    const { card, errors } = parseCard(f, cardOf(grants));
+    if (Object.keys(errors).length) {
+      if (await close(p.c, x.id, "dismissed")) await system(p.c, await whereSaid(p, x.message_id, b.id), `This no longer fits: ${Object.values(errors).join(" ")}`);
+      return redirect(back);
+    }
+    const done = await answer(p.c, form.get("key"), async () => {
+      const freed = await saveCard({ ...p.c, env: p.env }, card, null);
+      await close(p.c, x.id, "applied");
+      return { value: null, freed };
+    });
+    if (!done) return redirect(back);
+    return redirect(`${back.replace(/#thread$/, "")}${back.includes("?") ? "&" : "?"}${gotQuery(done.freed.length, done.made)}#thread`);
   }
   const given = Object.fromEntries(x.values.map((v) => [v.slot_id, v.text]));
   const done = await answer(p.c, form.get("key"), async () => {

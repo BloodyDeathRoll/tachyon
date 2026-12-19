@@ -17,10 +17,11 @@ const WHO: Record<string, string> = { member: "You", operator: "Tachyon team", s
 function proposal(p: Page, x: Proposal, back: string): string {
   const head = x.status === "applied" ? "Used." : x.status === "dismissed" ? "Set aside." : "Here is what I understood. Use it?";
   const heard = x.heard ? `<p class=theard><small>I heard</small><span dir=auto>${esc(x.heard)}</span></p>` : "";
-  const vids = x.values.map((v) => `<li><b dir=auto>${esc(v.title)}</b><p dir=auto>${esc(v.text)}</p></li>`).join("");
+  const vids = x.card ? x.card.shown.map((v) => `<li><b>${esc(v.label)}</b><p dir=auto>${esc(v.text)}</p></li>`).join("")
+    : x.values.map((v) => `<li><b dir=auto>${esc(v.title)}</b><p dir=auto>${esc(v.text)}</p></li>`).join("");
   const act = x.status !== "pending" ? "" : `<form method=post action='${path(p.client.id)}/needs/${x.blocker_id}/apply' class=tpact>`
     + `<input type=hidden name=key value='${crypto.randomUUID()}'><input type=hidden name=proposal value='${x.id}'><input type=hidden name=back value='${esc(back)}'>`
-    + `<button class='btn pri' name=do value=use>Use these lines</button><button class='btn sec' name=do value=dismiss>Not right</button></form>`;
+    + `<button class='btn pri' name=do value=use>${x.card ? "Use this card" : "Use these lines"}</button><button class='btn sec' name=do value=dismiss>Not right</button></form>`;
   return `<li class='tmsg system tprop ${x.status}'><div class=tmeta><b>Tachyon</b></div><p>${head}</p>${heard}<ul class=tpvals>${vids}</ul>${act}</li>`;
 }
 
