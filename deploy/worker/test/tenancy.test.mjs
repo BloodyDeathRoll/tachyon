@@ -18,6 +18,7 @@ let theirMsg;
 let myMsg;
 const ctx = (client) => ({ env, client, by: 1, now: Date.now() });
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+const SEEN = /Rosa&#39;s lines|Rosa's lines/;
 const big = (n) => { const b = new Uint8Array(n); b.set(PNG); return b; };   // a real PNG's first bytes, then padding: only its size is wrong
 const cookie = async (as) => `s=${await mint({ sub: String(as), exp: NOW + 3600_000, ep: 0 }, SECRET)}`;
 
@@ -68,6 +69,7 @@ after(() => mf.dispose());
 test("another account's task, video or file under one's own address: 404 on every route; one's own: there", async () => {
   // the control: the same routes reach one's own things
   for (const path of [`/rosa/needs/${mine}`, "/rosa/v/2038-w01-01", `/rosa/files/${myMsg}`, "/rosa/settings/brand/logo"]) assert.equal((await call("GET", path)).status, 200, path);
+  assert.match((await call("GET", `/rosa/needs/${mine}`)).text, SEEN);   // what the signed-out check below must not find is there for the owner
   const snapshot = async () => ({
     media: (await env.MEDIA.list()).objects.map((o) => o.key).sort(),
     messages: (await env.DB.prepare("SELECT count(*) AS n FROM messages").first()).n,
@@ -103,9 +105,10 @@ test("another account's address: 403 for a member who is not its member; no memb
   for (const path of [`/rosa/needs/${mine}`, `/rosa/files/${myMsg}`, "/rosa/settings/brand/logo", "/rosa"]) {
     const res = await mf.dispatchFetch(`http://t${path}`, { redirect: "manual" });
     const text = await res.text();
-    assert.notEqual(res.status, 200, path);
-    assert.doesNotMatch(text, /Rosa&#39;s lines|rosa only/, path);
+    assert.ok([302, 303, 401].includes(res.status), `${path}: ${res.status}`);   // sent to sign in, never served
+    assert.doesNotMatch(text, SEEN, path);
   }
+  assert.equal((await mf.dispatchFetch("http://t/api/brand/rosa/logo")).status, 401);   // the PC's route with no token
 });
 
 test("uploads: checked by bytes and size, kept under the account's own prefix", async () => {
@@ -122,6 +125,11 @@ test("uploads: checked by bytes and size, kept under the account's own prefix", 
   assert.equal(logo.status, 422);
   assert.match(logo.text, /The logo is larger than 2 MB\./);
   assert.deepEqual(await keys(), before);   // nothing refused was kept
+  const ok = await call("POST", "/rosa/settings/brand", { multipart: { brand: "R", cta: "C", kind: "link_in_bio", logo: new Uint8Array([...PNG, 9]) } });
+  assert.equal(ok.status, 303);
+  const added = (await keys()).filter((k) => !before.includes(k));
+  assert.equal(added.length, 1);
+  assert.match(added[0], /^rosa\/brand\/logo-[0-9a-f]{16}\.png$/);   // an accepted logo: under rosa's own prefix
 });
 
 test("the audit trail names who: the member's lines, the operator's lines, the operator's moves", async () => {
