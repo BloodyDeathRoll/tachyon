@@ -356,9 +356,12 @@ def ensure_card(client: str, ask=None) -> bool:
             g["closing_card"] = {**card, "made_by": "tachyon"}
             C.save_grants(client, g)
             saved = True
+    except Exception as e:  # noqa: BLE001 — the save failed, not Claude: tried again on the next check
+        print(f"{client}: closing card made but not saved: {e}", file=sys.stderr)
+        return False
     finally:
         db.close()
+    C.load_grants(client, fresh=True)   # saved: the plan reads it next; not saved: the member's own card stands
     if saved:
-        C.load_grants(client, fresh=True)   # the plan reads it next
         print(f"{client}: closing card made from its own files: {card['brand']} · {card['cta']}", file=sys.stderr)
     return saved

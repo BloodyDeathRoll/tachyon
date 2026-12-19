@@ -375,3 +375,30 @@ def test_claude_s_limit_does_not_hold_the_draft_for_a_day(clients, monkeypatch, 
     monkeypatch.setattr(B, "_ask_claude", limited)
     assert B.ensure_card("bare") is False and B.ensure_card("bare") is False
     assert len(calls) == 2   # asked again on the next check
+
+
+def test_a_card_that_fails_to_save_never_breaks_the_plan_check_and_is_tried_again(clients, monkeypatch, tmp_path):
+    from spine import db as D
+    marks = tmp_path / "marks"
+    monkeypatch.setattr(B, "_draft_marks", lambda: marks)
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    answer = '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}'
+    calls, saves, fresh = [], [], []
+
+    class Online:
+        def card_draft(self, card):
+            saves.append(card)
+            if len(saves) == 1:
+                raise RuntimeError("HTTP 503")
+            return {"saved": False}   # the member saved a card meanwhile: theirs stands
+
+        def close(self):
+            pass
+    monkeypatch.setattr(D.DB, "for_client", classmethod(lambda cls, d: Online()))
+    monkeypatch.setattr(B, "_ask_claude", lambda p, cwd=None: calls.append(1) or answer)
+    real = B.C.load_grants
+    monkeypatch.setattr(B.C, "load_grants", lambda c, fresh_=False, **k: fresh.append(k.get("fresh")) or real(c, **k))
+    assert B.ensure_card("bare") is False   # the save failed: no error out of the plan check
+    assert not marks.exists()               # and not held a day: tried again on the next check
+    assert B.ensure_card("bare") is False and len(calls) == 2
+    assert True in fresh                     # not saved: the grants are read again, so the member's card is seen
