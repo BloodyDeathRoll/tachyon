@@ -20,7 +20,7 @@ export const ASSIGNEES = new Set(["member", "system", "operator"]);
 export const STATUSES = new Set(["open", "submitted", "validating", "resolved", "expired", "escalated"]);
 /** A blocker still at work: it blocks its videos. The other two are final. */
 export const LIVE = ["open", "submitted", "validating", "escalated"];
-const LIVE_SQL = LIVE.map((s) => `'${s}'`).join(", ");
+export const LIVE_SQL = LIVE.map((s) => `'${s}'`).join(", ");
 
 // from -> to. open -> resolved: its last video's input arrived (settle); validating -> open: the input did not pass.
 export const MOVES: Record<string, Set<string>> = {

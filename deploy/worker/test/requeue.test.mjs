@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { blocker, raise } from "../src/blockers.ts";
+import { submit } from "../src/lines.ts";
 import { OPS, setState } from "../src/db.ts";
 import { mint } from "../src/session.ts";
 import { insertJob } from "../src/jobs.ts";
@@ -14,7 +15,7 @@ let mf;
 let env;
 let lines;
 const SLOTS = ["2035-w04-01", "2035-w04-02", "2035-w04-03"];
-const MORE = ["2035-w04-04", "2035-w04-05"];
+const MORE = ["2035-w04-04", "2035-w04-05", "2035-w04-06"];
 const ctx = () => ({ env, client: "rosa", by: 1, now: Date.now() });
 const words = (n, w) => Array.from({ length: n }, () => "מילה").join(" ") + ` ${w}`;
 
@@ -98,4 +99,15 @@ test("two requests queueing the same video at the same moment make one job", asy
   const [a, b] = await Promise.all([1, 2].map(() => insertJob(env.DB, "produce", "rosa", "2035-w04-09", payload, 1, Date.now())));
   assert.equal(a.id, b.id);
   assert.equal((await produce()).filter((j) => j.slot_id === "2035-w04-09").length, 1);
+});
+
+test("a submission that stopped after its lines were taken: the member's retry makes the video", async () => {
+  const slot = "2035-w04-06";
+  const id = (await raise(ctx(), { type: "missing_spoken_lines", scope: "video", scope_key: slot, title: "Write the lines you say", videos: [{ slot_id: slot, need: { must_say: ["x"] } }] })).id;
+  assert.deepEqual((await submit(ctx(), id, { [slot]: "the x line" })).taken, [slot]);   // taken, then the request stopped: nothing queued
+  assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 0);
+  await call("POST", `/rosa/needs/${id}`, { key: "k-stopped-1", [`l:${slot}`]: "the x line" });   // the retry
+  assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 1);
+  await call("POST", `/rosa/needs/${id}`, { key: "k-stopped-1", [`l:${slot}`]: "the x line" });   // and again: still one
+  assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 1);
 });

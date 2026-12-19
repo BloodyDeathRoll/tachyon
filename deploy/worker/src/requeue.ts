@@ -5,7 +5,7 @@
 // already waiting or running for it is the same job), so a double click, a refresh or a retry never
 // makes it twice. The member is told what was taken, what is being made and what still waits.
 
-import { blockersOf } from "./blockers.ts";
+import { blockersOf, LIVE_SQL } from "./blockers.ts";
 import type { Ctx } from "./db.ts";
 import { insertJob } from "./jobs.ts";
 
@@ -27,9 +27,40 @@ export async function once<T>(c: Ctx, key: unknown, work: () => Promise<T>): Pro
   try {
     return await work();
   } catch (e) {
-    if (typeof key === "string") await c.env.DB.prepare("DELETE FROM submissions WHERE client = ? AND key = ?").bind(c.client, key).run();
+    try {
+      if (typeof key === "string") await c.env.DB.prepare("DELETE FROM submissions WHERE client = ? AND key = ?").bind(c.client, key).run();
+    } catch {
+      // the work's error is the one to see
+    }
     throw e;
   }
+}
+
+/** A submission: what the member sent (`work`, once per key, giving the videos it freed), then
+    those videos made, and with them any video freed before that nothing holds and nothing was ever
+    queued for since (a submission that stopped after it was taken): a retry makes what it missed. */
+export async function answer<T>(c: Ctx, key: unknown, work: () => Promise<{ value: T; freed: string[] }>): Promise<{ value: T; freed: string[]; made: Requeued } | null> {
+  const done = await once(c, key, work);
+  const made = await requeue(c, done?.freed ?? []);
+  made.making.push(...(await missed(c)));
+  return done && { ...done, made };
+}
+
+/** Make the videos a submission that stopped after it was taken left unmade (see answer); a retry
+    lands here however it is turned away. Returns those now being made. */
+export async function missed(c: Ctx): Promise<string[]> {
+  return (await requeue(c, await unqueued(c))).making;
+}
+
+/** The client's videos a task held and nothing holds now, not made, with no job to make them since. */
+async function unqueued(c: Ctx): Promise<string[]> {
+  const rows = (await c.env.DB.prepare(
+    "SELECT DISTINCT v.slot_id FROM blocker_videos v JOIN posts p ON p.client = v.client AND p.slot_id = v.slot_id"
+    + " WHERE v.client = ?1 AND v.resolved_at IS NOT NULL AND p.state IN ('IDEA', 'BRIEFED', 'SCRIPTED')"
+    + ` AND NOT EXISTS (SELECT 1 FROM blocker_videos h JOIN blockers b ON b.id = h.blocker_id WHERE h.client = ?1 AND b.client = ?1 AND h.slot_id = v.slot_id AND h.resolved_at IS NULL AND b.status IN (${LIVE_SQL}))`
+    + " AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.client = ?1 AND j.slot_id = v.slot_id AND j.kind = 'produce' AND j.created_at >= v.resolved_at)",
+  ).bind(c.client).all<{ slot_id: string }>()).results;
+  return rows.map((r) => r.slot_id);
 }
 
 export interface Requeued {
@@ -43,7 +74,7 @@ export async function requeue(c: Ctx, slots: string[]): Promise<Requeued> {
   for (const slot of [...new Set(slots)]) {
     const holds = await blockersOf(c, slot);
     if (holds.length) {
-      out.waiting[slot] = holds.map((b) => (b.assignee === "member" ? b.title : "a fix of ours"));
+      out.waiting[slot] = [...new Set(holds.map((b) => (b.assignee === "member" ? b.title : "a fix of ours")))];
       continue;
     }
     const row = await c.env.DB.prepare("SELECT state FROM posts WHERE client = ? AND slot_id = ?").bind(c.client, slot).first<{ state: string }>();

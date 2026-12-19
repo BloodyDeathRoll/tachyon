@@ -9,7 +9,7 @@ import { blocker as blockerOf, blockers, blockersOf, type Blocker, type BlockerV
 import { files, type PostRow } from "../db.ts";
 import { CARD_TASKS, cardOf } from "../card.ts";
 import { cardForm } from "./brand.ts";
-import { gotQuery, once, requeue } from "../requeue.ts";
+import { answer, gotQuery, missed } from "../requeue.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
@@ -187,7 +187,10 @@ async function memberTask(p: Page, id: string): Promise<Blocker> {
     All taken: back to the Overview with a note; else the page again with what to change. */
 export async function submitTask(p: Page, id: string, form: FormData, all: PostRow[], meta: Map<string, Json>): Promise<Response> {
   const b = await memberTask(p, id);
-  if (!["open", "escalated"].includes(b.status)) return redirect(`${path(p.client.id)}/needs/${b.id}`);   // a retry after it was done: its page says so
+  if (!["open", "escalated"].includes(b.status)) {   // a retry after it was done: its page says so, and what it missed is made
+    await missed(p.c);
+    return redirect(`${path(p.client.id)}/needs/${b.id}`);
+  }
   const only = form.get("only");
   const given: Record<string, string> = {};
   for (const v of b.videos) {
@@ -196,12 +199,12 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
     if (typeof t === "string") given[v.slot_id] = t;
   }
   const fromVideo = form.get("back") === "video" && typeof only === "string";
-  const done = await once(p.c, form.get("key"), async () => {
+  const done = await answer(p.c, form.get("key"), async () => {
     const out = await submit(p.c, b.id, given);
-    return { out, made: await requeue(p.c, out.taken) };   // a video nothing holds any more is made now
+    return { value: out, freed: out.taken };   // a video nothing holds any more is made now
   });
   if (!done) return redirect(fromVideo ? path(p.client.id, only as string) : `${path(p.client.id)}/needs/${b.id}`);   // the same submission again: it was taken
-  const { out, made } = done;
+  const { value: out, made } = done;
   if (Object.keys(out.problems).length) return renderTask(p, id, all, meta, out, gotQuery(out.taken.length, made));
   const q = out.taken.length ? `?${gotQuery(out.taken.length, made)}` : "";
   if (fromVideo && out.taken.includes(only as string)) return redirect(`${path(p.client.id, only as string)}${q}`);   // from the video page: back to it
