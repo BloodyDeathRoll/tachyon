@@ -3,10 +3,12 @@
 // three planned videos, no spoken lines and no closing card, beside the first account, whose card
 // leads to rosa.surf (the incident this work began with). Test 7 lives on the PC side, where plans
 // are validated: tests/test_validate.py (a video whose speaker has no lines is held and never made,
-// and its task reaches the Worker). Test 9 is as decided: there is no deadline.
+// and its task reaches the Worker); it runs in the PC suite, not here. Here the tasks are raised as the
+// PC's validation raises them. Test 9 is as decided: there is no deadline.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { blocker, raise } from "../src/blockers.ts";
+import { tick } from "../src/cron.ts";
 import { OPS, setState } from "../src/db.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -75,6 +77,7 @@ test("1. ONE 'Needs you' section: 3 videos, 2 tasks; the member acts with no ema
   assert.equal(s.match(/<li class=ntask>/g)?.length, 2);
   assert.match(s, new RegExp(`href='/acme/needs/${card}'>Define closing card</a>`));
   assert.match(s, new RegExp(`href='/acme/needs/${lines}'>Write the lines</a>`));
+  assert.equal((await env.DB.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%email%' OR name LIKE '%outbox%'").all()).results.length, 0);   // nothing is emailed: the page is the way in
 });
 
 test("2. each video page shows both tasks; the lines anchored to their segment: hook, timing, 20–28 words, required words", async () => {
@@ -86,6 +89,9 @@ test("2. each video page shows both tasks; the lines anchored to their segment: 
     assert.match(r, /<span>2–12 s<\/span>/, slot);
     assert.match(r, new RegExp(`<span dir=auto>פתיח ${i + 1}</span>`), slot);
     assert.match(r, /<p class=nreq dir=rtl lang=he>20 עד 28 מילים/, slot);
+    assert.match(r, new RegExp(`<div class=nbox data-slot='${slot}' data-min='20' data-max='28'>`), slot);   // the live counter's range
+    assert.match(r, /<div class=nmeter><span class=wc><\/span><span class=dur><\/span>/, slot);           // where it counts as they type
+    assert.match(r, /wc\.textContent=k\+\(max\?' \/ '\+min\+'–'\+max:''\)\+' words'/, slot);            // and the script that counts
     for (const w of MUST[i]) assert.match(r, new RegExp(`<li data-w='${w}'>`), `${slot} ${w}`);
   }
 });
@@ -120,23 +126,6 @@ test("4. the card defined once: preview, all 3 take it, none shows rosa.surf; a 
   assert.match((await call("GET", "/acme/v/2041-w52-04")).text, /<b>Studio Acme<\/b> · Book a call/);
 });
 
-test("6. one video answered from its own page: the other two stay waiting and in the Overview; the counts move", async () => {
-  // a second batch, so 5 can answer all three of the first at once
-  const more = ["2041-w53-01", "2041-w53-02", "2041-w53-03"];
-  for (const [i, slot] of more.entries()) await planned("acme", slot, `Later ${i + 1}`, `2041-12-2${7 + i}T06:30:00+00:00`);
-  const t = (await raise(ctx(), linesTask("2041-W53", more), "system")).id;
-  assert.match(needsSection((await call("GET", "/acme")).text), /6 videos need you — 2 things to fix/);
-  const r = await call("POST", `/acme/needs/${t}`, { form: { key: "acc-6-one-1", only: more[0], back: "video", [`l:${more[0]}`]: said(MUST[0], 22) } });
-  assert.equal(r.status, 303);
-  assert.match(r.location, new RegExp(`^/acme/v/${more[0]}\\?got=1`));
-  assert.equal((await blocker(ctx(), t)).status, "open");
-  const home = needsSection((await call("GET", "/acme")).text);
-  assert.match(home, /5 videos need you — 2 things to fix/);
-  for (const slot of more.slice(1)) assert.match((await call("GET", `/acme/v/${slot}`)).text, /Waiting on you<\/h2>/, slot);
-  assert.doesNotMatch((await call("GET", `/acme/v/${more[0]}`)).text, /<span class='tag need wait'>Waiting on you<\/span>/);
-  assert.ok((await produce()).includes(more[0]));   // nothing else held it: it is being made
-});
-
 test("5. valid lines for all 3 in the batch: the task resolves, all 3 are made at once, the member is told; a double submit makes nothing twice", async () => {
   const form = { key: "acc-5-all-1", ...Object.fromEntries(SLOTS.map((s, i) => [`l:${s}`, said(MUST[i], 22)])) };
   const before = (await produce()).length;
@@ -152,12 +141,35 @@ test("5. valid lines for all 3 in the batch: the task resolves, all 3 are made a
   assert.equal((await produce()).length, before + 3);
 });
 
-test("7. (PC side) a video whose speaker has no lines is held at validation and never made: tests/test_validate.py", () => {
-  // test_a_video_whose_speaker_has_no_lines_is_blocked_and_never_made, test_the_blockers_reach_the_worker_one_task_per_cause
+test("6. one video answered from its own page: the other two stay waiting and in the Overview; the counts move", async () => {
+  // a second batch, three videos, one task
+  const more = ["2041-w53-01", "2041-w53-02", "2041-w53-03"];
+  for (const [i, slot] of more.entries()) await planned("acme", slot, `Later ${i + 1}`, `2041-12-2${7 + i}T06:30:00+00:00`);
+  const t = (await raise(ctx(), linesTask("2041-W53", more), "system")).id;
+  assert.match(needsSection((await call("GET", "/acme")).text), /3 videos need you — 1 thing to fix/);
+  const r = await call("POST", `/acme/needs/${t}`, { form: { key: "acc-6-one-1", only: more[0], back: "video", [`l:${more[0]}`]: said(MUST[0], 22) } });
+  assert.equal(r.status, 303);
+  assert.match(r.location, new RegExp(`^/acme/v/${more[0]}\\?got=1`));
+  assert.equal((await blocker(ctx(), t)).status, "open");
+  const home = needsSection((await call("GET", "/acme")).text);
+  assert.match(home, /2 videos need you — 1 thing to fix/);
+  for (const slot of more.slice(1)) assert.match(home, new RegExp(`/acme/v/${slot}`), slot);   // the two still waiting are listed there
+  assert.doesNotMatch(home, new RegExp(`/acme/v/${more[0]}`));
+  const task = (await call("GET", `/acme/needs/${t}`)).text;   // and on the task's own page: a box for each of the two left
+  for (const slot of more.slice(1)) assert.match(task, new RegExp(`<div class=nbox data-slot='${slot}'`), slot);
+  assert.doesNotMatch(task, new RegExp(`<div class=nbox data-slot='${more[0]}'`));
+  for (const slot of more.slice(1)) assert.match((await call("GET", `/acme/v/${slot}`)).text, /Waiting on you<\/h2>/, slot);
+  assert.doesNotMatch((await call("GET", `/acme/v/${more[0]}`)).text, /<span class='tag need wait'>Waiting on you<\/span>/);
+  assert.ok((await produce()).includes(more[0]));   // nothing else held it: it is being made
 });
 
+// 7. (PC side) a video whose speaker has no lines is held at validation and never made: in the PC suite,
+// tests/test_validate.py: test_a_video_whose_speaker_has_no_lines_is_blocked_and_never_made,
+// test_the_blockers_reach_the_worker_one_task_per_cause.
+
 test("8. a fix of ours is a system task: the member sees 'we are fixing this' and is asked nothing; the operator sees it in the queue", async () => {
-  const slot = "2041-w52-04";
+  const slot = "2041-w52-08";
+  await planned("acme", slot, "Video 8", "2041-12-30T06:30:00+00:00");
   const fix = (await raise(ctx(), { type: "system_fix", scope: "video", scope_key: `${slot}:ai-label`, title: "Instagram AI label", assignee: "operator", videos: [slot] }, "system")).id;
   const page = (await call("GET", `/acme/v/${slot}`)).text;
   assert.match(page, /We are fixing this\. Nothing is needed from you\./);
@@ -172,13 +184,17 @@ test("8. a fix of ours is a system task: the member sees 'we are fixing this' an
 test("9. (as decided: no deadline) with no answer the videos wait, nothing is made, nothing escalates by time; an answer lets the work go on", async () => {
   const slot = "2041-w53-02";
   const t = (await env.DB.prepare("SELECT blocker_id FROM blocker_videos WHERE slot_id = ? AND resolved_at IS NULL").bind(slot).first()).blocker_id;
-  const b = await blocker(ctx(), t);
-  assert.equal(b.status, "open");
-  assert.equal("deadline" in b, false);
-  await env.DB.prepare("UPDATE blockers SET created_at = created_at - 30 * 86400000 WHERE id = ?").bind(t).run();   // a month without an answer
   assert.equal((await blocker(ctx(), t)).status, "open");
-  assert.equal((await produce()).includes(slot), false);
-  assert.doesNotMatch((await call("GET", "/admin/needs", { as: 3 })).text, new RegExp(`<tr class=esc>[^]*?/acme/needs/${t}`));
+  const events = async () => (await env.DB.prepare("SELECT COUNT(*) n FROM blocker_events WHERE blocker_id = ?").bind(t).first()).n;
+  const was = await events();
+  await env.DB.prepare("UPDATE clients SET publisher = 'local' WHERE id = 'acme'").run();   // nothing reaches Instagram from a test
+  const month = Date.now() + 30 * 86400_000;
+  for (const at of [month, month + 3600_000]) await tick(env, at, async () => assert.fail("a waiting task calls nobody"));   // the real hourly cron, a month on
+  assert.equal((await blocker(ctx(), t)).status, "open");      // still waiting, not closed or failed by time
+  assert.equal(await events(), was);                            // nothing escalated: no event at all on the task
+  assert.equal((await produce()).includes(slot), false);        // nothing made
+  const post = await env.DB.prepare("SELECT state, published_at FROM posts WHERE client = 'acme' AND slot_id = ?").bind(slot).first();
+  assert.deepEqual([post.state, post.published_at], ["BRIEFED", null]);   // nothing published
   await call("POST", `/acme/needs/${t}`, { form: { key: "acc-9-late-1", [`l:${slot}`]: said(MUST[1], 22) } });
   assert.ok((await produce()).includes(slot));
 });
