@@ -326,3 +326,36 @@ test("the card: only the link is missing, the rest is kept; words not theirs go 
   assert.deepEqual(await proposals(t3), []);
   assert.match(await viewAcme(`/acme/needs/${t3}`), /Almost: Write the number with its country code, digits only\./);
 });
+
+test("the card: names keep their own punctuation; only what wraps a value is trimmed", async () => {
+  const { theirs, unwrap } = await import("../src/understand.ts");
+  assert.equal(theirs("Ben Jerry's", "the name is Ben & Jerry's, thanks"), "Ben & Jerry's,");   // the "&" between is theirs too
+  assert.equal(unwrap("Ben & Jerry's,"), "Ben & Jerry's");
+  assert.equal(unwrap("Acme (US)"), "Acme (US)");
+  assert.equal(unwrap("(Acme"), "Acme");
+  assert.equal(unwrap("Yahoo!"), "Yahoo!");
+  assert.equal(unwrap("@acme_"), "@acme_");
+  assert.equal(unwrap("“Book a call”."), "Book a call");
+  assert.equal(unwrap("acme.example/book,"), "acme.example/book");
+});
+
+test("the card: confirmed over the card as it is then, not as it was read; an address with nowhere to lead goes to the team; a thanks is left alone", async () => {
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = 'acme'")
+    .bind(JSON.stringify({ brand: "Studio Acme", cta: "Book a call", destination: { kind: "other", value: "" } })).run();
+  const t = await cardTask("missing_link_or_destination", "2034-w44-01");
+  await sayAcme(t, "בביו", [cardRead({ leads_to: "link_in_bio" })]);
+  const id = (await env.DB.prepare("SELECT id FROM proposals WHERE blocker_id = ?").bind(t).first()).id;
+  await env.DB.prepare("UPDATE clients SET grants = json_set(grants, '$.closing_card.cta', 'Join the class') WHERE id = 'acme'").run();   // changed in another tab meanwhile
+  await send(`/acme/needs/${t}/apply`, { as: 2, form: { proposal: id, do: "use", key: "c-3", back: `/acme/needs/${t}` } });
+  const saved = await card();
+  assert.deepEqual([saved.cta, saved.destination], ["Join the class", { kind: "link_in_bio" }]);   // theirs from the other tab stands
+  await env.DB.prepare("UPDATE clients SET grants = json_remove(grants, '$.closing_card') WHERE id = 'acme'").run();
+  const t2 = await cardTask("missing_closing_card", "2034-w45-01");
+  await sayAcme(t2, "Studio Acme acme.example", [cardRead({ brand: "Studio Acme", address: "acme.example" })]);   // an address, nowhere it leads
+  assert.equal((await blocker(ctx("acme"), t2)).status, "escalated");
+  await env.DB.prepare("UPDATE blockers SET status = 'resolved' WHERE id = ?").bind(t2).run();   // one card task an account: a new one for the next
+  const t3 = await cardTask("missing_closing_card", "2034-w46-01");
+  assert.notEqual(t3, t2);
+  await sayAcme(t3, "תודה", [{ text: JSON.stringify({ nothing: true }) }]);   // the model leaves "unclear" out
+  assert.equal((await blocker(ctx("acme"), t3)).status, "open");
+});

@@ -75,14 +75,15 @@ export function theirs(lines: string, said: string, used: Set<string> = new Set(
   const want = lines.split(/\s+/).map(norm).filter(Boolean);
   if (!want.length) return null;
   for (const [n, line] of said.split(PART).entries()) {
-    const raw = line.split(/\s+/).filter((w) => norm(w));
-    const s = raw.map(norm);
+    const raw = line.split(/\s+/).filter(Boolean);
+    const idx = raw.flatMap((w, i) => (norm(w) ? [i] : [])); // the words, by place: "&" or "-" between them is kept, never matched
+    const s = idx.map((i) => norm(raw[i]!));
     for (let i = 0; i + want.length <= s.length; i++) {
       if (!want.every((w, k) => s[i + k] === w)) continue;
       const at = Array.from({ length: want.length }, (_, k) => `${n}:${i + k}`);
       if (at.some((x) => used.has(x))) continue;
       for (const x of at) used.add(x);
-      return raw.slice(i, i + want.length).join(" ");
+      return raw.slice(idx[i]!, idx[i + want.length - 1]! + 1).join(" "); // as they wrote it, "Ben & Jerry's" whole
     }
   }
   return null;
@@ -142,9 +143,10 @@ export async function read(b: Blocker, said: string, ask: Ask): Promise<Reading 
   return out;
 }
 
-/** The open spoken-lines task a thread is about: the task itself, or the one holding the video. */
 const CARD_WORDS = new Set(["missing_closing_card", "missing_link_or_destination"]); // answered in words: a logo is a file, in the card's form
 
+/** The open task a thread is about, answered in words: the task itself, or the one holding the
+    video (its spoken lines first, then the account's card). */
 async function taskOf(c: Ctx, target: string): Promise<Blocker | null> {
   const [kind, id] = target.split(":") as [string, string];
   const all = (kind === "task" ? [await blocker(c, Number(id))] : await blockersOf(c, id))
@@ -153,16 +155,50 @@ async function taskOf(c: Ctx, target: string): Promise<Blocker | null> {
 }
 
 export interface CardReading {
-  fields: Record<string, string>; // the card form's own fields: brand, cta, kind, value, handle (and the rest kept)
-  shown: { label: string; text: string }[]; // what the member is asked to confirm
+  given: Record<string, string>; // only what the member gave: merged over the card as it is when they confirm (cardFields)
+  shown: { label: string; text: string }[]; // what the member is asked to confirm, over the card as it was read
 }
 
 const KIND_LABEL: Record<string, string> = { link_in_bio: "The link in your bio", website_url: "Website", whatsapp: "WhatsApp", other: "Other" };
 
+/** The card form's fields: what the member gave, over the card as it is (the rest kept: the name,
+    the call to action, where it leads, the handle, colours and font). */
+export function cardFields(given: Record<string, string>, grants: Json): Record<string, string> {
+  const before = cardOf(grants) ?? {};
+  const d = (before.destination ?? {}) as Json;
+  const keep = (v: unknown) => (typeof v === "string" ? v : "");
+  const colors = before.colors;
+  return {
+    brand: given.brand ?? keep(before.brand), cta: given.cta ?? keep(before.cta),
+    kind: given.kind ?? keep(d.kind), value: given.kind ? (given.value ?? "") : keep(d.value),
+    handle: given.handle ?? keep(before.handle),
+    ...(Array.isArray(colors) ? { colors: colors.join(",") } : { colors_pref: "none" }),
+    ...(typeof before.font === "string" && before.font !== "none" ? { font: before.font } : { font_pref: "none" }),
+  };
+}
+
+/** The card form's own check (src/card.ts parseCard) of these fields: what to change, or none. */
+export function cardErrors(fields: Record<string, string>, grants: Json): string[] {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  return Object.values(parseCard(form, cardOf(grants)).errors);
+}
+
+const QUOTES = /^["'“”‘’«»]+|["'“”‘’«»]+$/g;
+
+/** A value as they wrote it, less what wraps it in the sentence: quotes, and a comma, full stop,
+    semicolon or colon after it. Brackets only when unmatched. A handle's "_" and a name's "!" stay. */
+export function unwrap(v: string): string {
+  let out = v.replace(QUOTES, "").replace(/[,.;:]+$/, "").replace(QUOTES, "");
+  if (out.startsWith("(") && !out.includes(")")) out = out.slice(1);
+  if (out.endsWith(")") && !out.includes("(")) out = out.slice(0, -1);
+  return out.trim();
+}
+
 /** The account's closing card in the member's own words: the name, the call to action, where it
-    leads and the handle, each one their own words, merged over what the card has, checked with the
-    card form's own rules (src/card.ts parseCard). "unclear" when it can't be told, "nothing" for a
-    thanks, null when the writer could not be reached; `errors` when it was read but does not fit. */
+    leads and the handle, each one their own words, checked with the card form's own rules over the
+    card as it is. "unclear" when it can't be told, "nothing" for a thanks, null when the writer
+    could not be reached; `errors` when it was read but does not fit. */
 export async function readCard(grants: Json, said: string, ask: Ask): Promise<CardReading | { errors: string[] } | "unclear" | "nothing" | null> {
   const text = await first(ask, [{ text: [
     "A person sent the message below in answer to a request: define the closing card at the end of your videos. It has your brand name as it should appear, a call to action, where the call to action leads (the link in your Instagram bio, a website, a WhatsApp number, or something else), and optionally your Instagram handle.",
@@ -179,40 +215,37 @@ export async function readCard(grants: Json, said: string, ask: Ask): Promise<Ca
     return "unclear";
   }
   const got = (k: string) => (typeof j[k] === "string" && (j[k] as string).trim() ? (j[k] as string).trim() : "");
-  if (j.nothing === true && j.unclear !== true && !got("brand") && !got("cta") && !got("address") && !got("leads_to")) return "nothing";
-  if (j.unclear !== false) return "unclear";
+  if (j.nothing === true && j.unclear !== true && !got("brand") && !got("cta") && !got("address") && !got("leads_to") && !got("handle")) return "nothing";
+  if (j.unclear === true) return "unclear";
   const used = new Set<string>();
-  // undefined: not given. A value as they wrote it, less the punctuation around it ("Studio Acme," is the name Studio Acme)
-  const edges = (v: string | null) => (v === null ? null : v.replace(/^[^\p{L}\p{N}@+]+|[^\p{L}\p{N}/]+$/gu, ""));
-  const own = (k: string): string | null | undefined => (got(k) ? edges(theirs(got(k), said, used)) : undefined);
+  const own = (k: string): string | null | undefined => {   // undefined: not given; null: not their words
+    if (!got(k)) return undefined;
+    const w = theirs(got(k), said, used);
+    return w === null ? null : unwrap(w);
+  };
   const brand = own("brand");
   const cta = own("cta");
   const handle = own("handle");
   const kind = got("leads_to");
-  let value = kind && kind !== "link_in_bio" ? own("address") : undefined;
-  if ([brand, cta, handle, value].includes(null)) return "unclear"; // not their words as they wrote them: a person reads it
+  let value = own("address");
+  if (brand === null || cta === null || handle === null || value === null) return "unclear"; // not their words as they wrote them: a person reads it
   if (kind && !["link_in_bio", "website_url", "whatsapp", "other"].includes(kind)) return "unclear";
+  if (value !== undefined && (!kind || kind === "link_in_bio")) return "unclear"; // an address with nowhere it leads: a person reads it
   if (kind === "website_url" && value && !/^https?:\/\//i.test(value)) value = `https://${value}`; // "acme.example" is the address they mean
-  if (brand === undefined && cta === undefined && !kind && handle === undefined) return "unclear";
-  const before = cardOf(grants) ?? {};
-  const d = (before.destination ?? {}) as Json;
-  const keep = (v: unknown) => (typeof v === "string" ? v : "");
-  const colors = before.colors;
-  const fields: Record<string, string> = {
-    brand: brand ?? keep(before.brand), cta: cta ?? keep(before.cta),
-    kind: kind || keep(d.kind), value: kind ? (value ?? "") : keep(d.value),
-    handle: handle ?? keep(before.handle),
-    ...(Array.isArray(colors) ? { colors: colors.join(",") } : { colors_pref: "none" }),
-    ...(typeof before.font === "string" && before.font !== "none" ? { font: before.font } : { font_pref: "none" }),
-  };
-  const form = new FormData();
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  const { errors } = parseCard(form, before);
-  if (Object.keys(errors).length) return { errors: Object.values(errors) };
+  const given: Record<string, string> = {};
+  if (brand !== undefined) given.brand = brand;
+  if (cta !== undefined) given.cta = cta;
+  if (handle !== undefined) given.handle = handle;
+  if (kind) given.kind = kind;
+  if (kind && value !== undefined) given.value = value;
+  if (!Object.keys(given).length) return "unclear";
+  const fields = cardFields(given, grants);
+  const errors = cardErrors(fields, grants);
+  if (errors.length) return { errors };
   const shown = [{ label: "Name", text: fields.brand! }, { label: "Call to action", text: fields.cta! },
     { label: "Leads to", text: fields.kind === "link_in_bio" ? KIND_LABEL.link_in_bio! : `${KIND_LABEL[fields.kind!] ?? fields.kind}: ${fields.value}` },
     ...(fields.handle ? [{ label: "Handle", text: fields.handle.startsWith("@") ? fields.handle : `@${fields.handle}` }] : [])];
-  return { fields, shown };
+  return { given, shown };
 }
 
 /** After a member's message on a thread: read it and offer what was understood, or pass it to the
@@ -262,7 +295,7 @@ async function understandCard(c: Ctx, b: Blocker, target: string, message: numbe
     return;
   }
   await c.env.DB.prepare("INSERT OR IGNORE INTO proposals (client, blocker_id, message_id, heard, value, status, at) VALUES (?, ?, ?, ?, ?, 'pending', ?)")
-    .bind(c.client, b.id, message, voice, JSON.stringify({ card: r.fields, shown: r.shown }), c.now).run();
+    .bind(c.client, b.id, message, voice, JSON.stringify({ card: r.given, shown: r.shown }), c.now).run();
 }
 
 export interface Proposal {
@@ -271,13 +304,13 @@ export interface Proposal {
   message_id: number;
   heard: string | null;
   values: { slot_id: string; title: string; text: string }[]; // spoken lines, per video
-  card: { fields: Record<string, string>; shown: { label: string; text: string }[] } | null; // or the account's closing card
+  card: { given: Record<string, string>; shown: { label: string; text: string }[] } | null; // or the account's closing card: what the member gave
   status: "pending" | "applied" | "dismissed";
 }
 
 function parsed(r: Omit<Proposal, "values" | "card"> & { value: string }): Proposal {
   const v = JSON.parse(r.value);
-  return { ...r, values: Array.isArray(v) ? v : [], card: Array.isArray(v) ? null : { fields: v.card, shown: v.shown } };
+  return { ...r, values: Array.isArray(v) ? v : [], card: Array.isArray(v) ? null : { given: v.card, shown: v.shown } };
 }
 
 /** The proposals made from these messages of this client's. */
