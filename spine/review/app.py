@@ -68,6 +68,7 @@ TAG = {  # state → (label, css class)
     "BRIEFED": ("In production", "busy"), "SCRIPTED": ("In production", "busy"),
     "RENDERED": ("In production", "busy"), "QA": ("In production", "busy"),
 }
+FAIL_TAGS = {"Failed", "QA failed", "Publish failed"}   # the Worker's FAIL_TAGS: a red dot on the calendar
 ORDER = {"need": 0, "busy": 1, "sched": 2, "live": 3, "gone": 3}   # gone sorts among the live ones, by date
 POSTED = ("live", "gone")   # the groups of a video that was published: on Instagram now, or taken down since
 
@@ -77,7 +78,7 @@ def tag_for(client: str, row) -> tuple[str, str] | None:
     if st and st.get("state") == "running":
         return ("In production", "busy") if st.get("kind") == "new" else ("Re-rendering", "busy")
     if row["state"] in ("REJECTED", "BRIEFED", "SCRIPTED", "NEEDS_APPROVAL") and st and st.get("state") == "failed":
-        return ("Needs approval", "need")
+        return ("Failed", "need")   # as the Worker's tagFor: red, and "need" keeps it in Needs approval
     return TAG.get(row["state"])
 
 
@@ -524,7 +525,7 @@ body.dnd .cell.open[data-at]{border-color:var(--lime);background:var(--lime-bg);
 .cell.mini .pvb svg{width:11px;height:11px}
 .cell.mini .mt{position:absolute;left:0;right:0;bottom:0;font:600 10px Inter;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.8));padding:10px 4px 3px}
 .mdot{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.4)}
-.mdot.need{background:var(--lime)}.mdot.sched{background:var(--blue)}.mdot.live{background:var(--green)}.mdot.gone{background:#9A9A9A}.mdot.busy{background:var(--amber)}
+.mdot.need{background:#8B5CF6}.mdot.fail{background:#E5484D}.mdot.sched{background:var(--blue)}.mdot.live{background:var(--green)}.mdot.gone{background:#9A9A9A}.mdot.busy{background:var(--amber)}
 .cell.mini.open{font-size:10.5px;border-width:1px;cursor:pointer}.cell.mini.open[data-add]:hover{border-color:var(--ink3);color:var(--ink)}
 .cell.open{gap:6px;align-content:center}.addnew{border:0;background:#fff;box-shadow:inset 0 0 0 1px var(--rule);border-radius:999px;padding:5px 12px;
   font:600 12.5px Inter,system-ui;color:var(--ink);cursor:pointer}.addnew:hover{box-shadow:inset 0 0 0 1px var(--ink)}
@@ -1905,7 +1906,7 @@ def _cell(client: str, row, tag, past: bool, hl: str | None, mini: bool = False,
              else f"<span class='tag {cls}'>{ESC(label)}</span>")   # scheduled: the stopwatch, as on the overview
     if mini:
         return (f"<a class='cell mini{' hl' if slot == hl else ''}' data-cls='{cls}' href='/{ESC(quote(client))}/v/{ESC(quote(slot))}' title='{hm} · {t}'{dnd}>{img}"
-                f"<span class=chips><span class=no>#{ESC(no)}</span></span><span class='mdot {cls}'></span><span class=mt>{hm}</span>{pv_button(client, slot)}</a>")
+                f"<span class=chips><span class=no>#{ESC(no)}</span></span><span class='mdot {"fail" if label in FAIL_TAGS else cls}'></span><span class=mt>{hm}</span>{pv_button(client, slot)}</a>")
     return (f"<a class='cell{' hl' if slot == hl else ''}' data-cls='{cls}' href='/{ESC(quote(client))}/v/{ESC(quote(slot))}' title='{t}'{dnd}>{img}"
             f"<span class=chips><span class=no>#{ESC(no)}</span>{vo_pill(client, slot)}</span><span class=tools>{grip}{pv_button(client, slot)}</span>"
             f"<span class=cb><span class=ct>{t}</span>{badge}</span></a>")
