@@ -10,6 +10,7 @@
 
 import { Budget, countedDB, countedFetch, countedR2 } from "./budget.ts";
 import { holdForCard } from "./card.ts";
+import { draftLines, gemini } from "./lines.ts";
 import { open } from "./crypto.ts";
 import { type Fetcher } from "./graph.ts";
 import { step as insights } from "./insights.ts";
@@ -18,7 +19,9 @@ import { resumeStopped, resumeWeeks } from "./jobs.ts";
 import { pickup } from "./pickup.ts";
 import { publishClient, type ClientRow, type PublishEnv } from "./publish.ts";
 
-export interface CronEnv extends PublishEnv {}
+export interface CronEnv extends PublishEnv {
+  GEMINI_API_KEY?: string; // the spoken-lines drafts (draftLines): none without it
+}
 
 export const PUBLISH_LEASE_MS = 55_000; // a minute's work; a crashed minute frees it before the next
 export const PUBLISH_COST = 20; // subrequests a client's step may need: the leases, the reads, the Graph calls
@@ -28,6 +31,7 @@ export const FORMAT_KEEP_MS = 30 * DAY_MS; // a reel's other formats (post_forma
 export const AUTO_HOUR_UTC = 7; // the crontab ran `week auto` at 07:00 local; here 07:00 UTC
 export const PICKUP_MINUTE = 17; // the crontab's insights hour: `17 * * * *`
 export const CARD_MINUTE = 47; // the hour's look at the accounts with no whole closing card (cardTasks)
+export const DRAFT_MINUTE = 37; // the hour's drafts of spoken lines for the videos waiting on a member (lines.ts draftLines)
 export const CARD_COST = 10; // subrequests one account's look may take: two reads, and a raise when it has something to add
 export const RESUME_EVERY = 5; // minutes between looks for a week whose Claude limit has reset (jobs.ts resumeWeeks)
 export const PICKUP_COST = 4; // the list, the posts, the captions; each link or import then checks its own cost
@@ -164,6 +168,13 @@ export async function tick(raw: CronEnv, now: number, fetcher: Fetcher = fetch, 
     } catch (e) {
       await releaseLease(env, "week-auto", holder); // not done: the next minute tries again
       out.auto = `error: ${e}`;
+    }
+  }
+  if (new Date(now).getUTCMinutes() === DRAFT_MINUTE && raw.GEMINI_API_KEY) {
+    try {
+      out.drafts = await draftLines(env, now, gemini(raw.GEMINI_API_KEY, counted), budget);
+    } catch (e) {
+      out.drafts = `error: ${e}`;
     }
   }
   if (new Date(now).getUTCMinutes() === CARD_MINUTE) {

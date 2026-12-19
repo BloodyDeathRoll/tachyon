@@ -12,7 +12,7 @@ import { cardForm } from "./brand.ts";
 import { answer, gotQuery, missed } from "../requeue.ts";
 import { threadCard } from "./thread.ts";
 import { system } from "../threads.ts";
-import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
+import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Draft, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
 import { esc, icon, path, redirect, shell, slotNo, titleOf, when, type Json, type Page } from "./shell.ts";
@@ -85,7 +85,7 @@ function facts(v: BlockerVideo): string {
 /** One video's box for its lines: the caption, what is asked before they write, the box with its
     count, seconds and required words, what to change when a try did not fit, and a suggestion.
     `one`: a button to submit this video alone. */
-async function lineBox(p: Page, v: BlockerVideo, bad: Problem[], text: string, one: boolean): Promise<string> {
+async function lineBox(p: Page, v: BlockerVideo, bad: Problem[], text: string, one: boolean, ours = false): Promise<string> {
   const r = rulesOf(v);
   const caption = (await files(p.c, v.slot_id))["caption.txt"]?.trim();
   const he = r.lang === "he" ? " dir=rtl lang=he" : " dir=auto";   // the member's language: Hebrew is set right to left outright
@@ -93,6 +93,7 @@ async function lineBox(p: Page, v: BlockerVideo, bad: Problem[], text: string, o
   return (caption ? `<details class=ncap><summary>Caption</summary><p dir=auto>${esc(caption)}</p></details>` : "")
     + `<div class=nbox data-slot='${esc(v.slot_id)}' data-min='${r.min ?? ""}' data-max='${r.max ?? ""}'>`
     + `<p class=nreq${he}>${esc(asked(r))}</p>`
+    + (ours ? `<p class=ndraft>Draft by Tachyon. Edit it, or submit it as it is. Nothing is used until you submit.</p>` : "")
     + `<textarea name='l:${esc(v.slot_id)}'${he} rows=4 maxlength=${MAX_CHARS} aria-label='Your lines'${bad.length ? " aria-invalid=true" : ""}>${esc(text)}</textarea>`
     + `<div class=nmeter><span class=wc></span><span class=dur></span>${ticks ? `<ul class=nticks>${ticks}</ul>` : ""}</div>`
     + (bad.length ? `<ul class=nerr role=alert${he}>${bad.map((x) => `<li>${esc(x.message)}</li>`).join("")}</ul>`
@@ -110,14 +111,15 @@ export async function videoNeeds(p: Page, slot: string): Promise<string> {
   const mine = (await blockersOf(p.c, slot));
   if (!mine.length) return "";
   const base = path(p.client.id);
-  const kept = new Map<number, Map<string, string>>();
+  const kept = new Map<number, Map<string, Draft>>();
   const parts = await Promise.all(mine.map(async (b) => {
     const v = b.videos.find((x) => x.slot_id === slot)!;
     if (b.assignee !== "member") return `<li class=ntask><h3 dir=auto>${esc(b.title)}</h3><p>We are fixing this. Nothing is needed from you.</p></li>`;
     if (b.type === "missing_spoken_lines") {
       if (!kept.has(b.id)) kept.set(b.id, await drafts(p.c, b.id));
+      const d = kept.get(b.id)!.get(slot);
       return `<li class=ntask><h3 dir=auto>${esc(b.title)}</h3>${facts(v)}<form method=post action='${base}/needs/${b.id}' class=nform>`
-        + `${keyField()}<input type=hidden name=only value='${esc(slot)}'><input type=hidden name=back value=video>${await lineBox(p, v, [], kept.get(b.id)!.get(slot) ?? "", false)}`
+        + `${keyField()}<input type=hidden name=only value='${esc(slot)}'><input type=hidden name=back value=video>${await lineBox(p, v, [], d?.text ?? "", false, d?.ours)}`
         + `<div class=nsubmit><button class='btn pri'>Submit</button></div></form></li>`;
     }
     return `<li class=ntask><div class=row><h3 dir=auto>${esc(b.title)}</h3><a class='btn pri' href='${base}/needs/${b.id}'>${esc(ACTION[b.type] ?? "Open")}</a></div>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}</li>`;
@@ -136,7 +138,7 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
   const live = ["open", "submitted", "validating", "escalated"].includes(b.status);
   const form = live && b.type === "missing_spoken_lines";
   const card = live && CARD_TASKS.has(b.type);   // answered by the account's card: its form, right here
-  const kept = form ? await drafts(p.c, b.id) : new Map<string, string>();
+  const kept = form ? await drafts(p.c, b.id) : new Map<string, Draft>();
   const open = b.videos.filter((v) => v.resolved_at == null).length;
   const vids = (await Promise.all(b.videos.map(async (v) => {
     const row = rows.get(v.slot_id);
@@ -145,7 +147,8 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
     const head = `<li class=nvideo id='v-${esc(v.slot_id)}'><div class=row><a href='${path(p.client.id, v.slot_id)}'><b dir=auto>${esc(row ? titleOf(row, meta.get(v.slot_id) ?? {}) : v.slot_id)}</b></a>${done ? `<span class=ndone>${icon("check", 15)}Done</span>` : ""}</div>`
       + `<p class=hint>${row?.scheduled_at ? when(row.scheduled_at) : "No time yet"}</p>${facts(v)}`;
     if (!form || done) return `${head}${given}</li>`;
-    return `${head}${await lineBox(p, v, sent?.problems[v.slot_id] ?? [], sent?.texts[v.slot_id] ?? kept.get(v.slot_id) ?? "", open > 1)}</li>`;
+    const d = kept.get(v.slot_id);
+    return `${head}${await lineBox(p, v, sent?.problems[v.slot_id] ?? [], sent?.texts[v.slot_id] ?? d?.text ?? "", open > 1, !sent && d?.ours)}</li>`;
   }))).join("");
   const status = live ? "" : `<div class=note>${b.status === "resolved" ? "Done: nothing more is needed here." : b.status === "expired" ? "No longer needed: the videos it held were cancelled." : "Closed."}</div>`;
   const list = vids ? `<h2>${plural(b.videos.length, "video", "videos")}</h2><ul class=nvlist>${vids}</ul>` : "";
@@ -258,7 +261,7 @@ for(const box of f.querySelectorAll('.nbox')){const ta=box.querySelector('textar
  const draw=()=>{const k=n(ta.value);wc.textContent=k+(max?' / '+min+'–'+max:'')+' words';wc.className='wc'+(max&&(k<min||k>max)?' off':k?' ok':'');du.textContent='≈ '+Math.round(k/RATE)+' s';
   const low=ta.value.toLowerCase();for(const li of box.querySelectorAll('.nticks li'))li.classList.toggle('on',low.includes(li.dataset.w.toLowerCase()));};
  const keep=()=>{clearTimeout(tm);tm=setTimeout(()=>fetch(url+'/draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})}).catch(()=>{}),700);};
- ta.addEventListener('input',()=>{draw();keep();});draw();
+ ta.addEventListener('input',()=>{draw();keep();const dr=box.querySelector('.ndraft');if(dr)dr.hidden=true;});draw();
  const sug=box.querySelector('.nsug'),btn=box.querySelector('[data-suggest]');
  btn.addEventListener('click',async()=>{btn.disabled=true;sug.hidden=false;sug.querySelector('.nsugt').textContent='Writing a version…';sug.querySelector('[data-use]').hidden=true;
   try{const r=await fetch(url+'/suggest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})});const j=r.ok?await r.json():{};

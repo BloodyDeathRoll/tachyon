@@ -373,5 +373,6 @@ CREATE TABLE IF NOT EXISTS blocker_drafts (    -- what a member has typed for on
   slot_id    TEXT NOT NULL,
   text       TEXT NOT NULL,
   updated_at INTEGER NOT NULL,
+  made_by    TEXT,                             -- tachyon: a draft written for them before they wrote (src/lines.ts draftLines), NULL: their own typing
   PRIMARY KEY (blocker_id, slot_id)
 );
