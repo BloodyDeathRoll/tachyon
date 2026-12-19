@@ -14,6 +14,17 @@ def local_db(monkeypatch):
     monkeypatch.setenv("TACHYON_API", "")
 
 
+@pytest.fixture(autouse=True)
+def no_card_drafted(monkeypatch):
+    """No test reaches the real Claude to make a closing card (spine/brand.py draft_card): one that
+    wants a card made passes its own `ask`. Without one, the account has no card made, as before."""
+    from spine import brand as B
+
+    def refuse(prompt):
+        raise RuntimeError("a test asked the real Claude for a closing card")
+    monkeypatch.setattr(B, "_ask_claude", refuse)
+
+
 @pytest.fixture(scope="session")
 def worker():
     """The real Worker on a local port (deploy/worker/test/serve.mjs, Miniflare): {"url", "token"},

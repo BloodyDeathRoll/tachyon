@@ -65,6 +65,7 @@ export function renderBrand(p: Page, q: URLSearchParams, card?: Json | null, err
   const note = left.length && !Object.keys(errors).length ? `<div class=note>Your videos wait until this card is whole: the name, the call to action and where it leads.</div>` : "";
   const body = `${header(p)}<a class=back href='${path(p.client.id)}/settings'>${icon("back", 16)}Settings</a><h1>Brand &amp; closing card</h1>`
     + `<p class=sub>Every video ends on this card. Set it once: every video uses it, and a video can change its words on its own page.</p>${note}`
+    + (!left.length && cardOf(p.client.grants)?.made_by === "tachyon" && card === undefined ? `<div class=note>We made this card for you from your brand files. Change anything here and save: from then on it is yours.</div>` : "")
     + `<section class=card style='margin-top:20px'>${cardForm(p, card === undefined ? cardOf(p.client.grants) : card, errors, { action: `${path(p.client.id)}/settings/brand`, back: q.get("back") ?? "" })}</section>`;
   const res = shell(p, "settings", body, "Brand & closing card");
   return status === 200 ? res : new Response(res.body, { status, headers: res.headers });
@@ -97,7 +98,8 @@ export function brandLogo(p: Page): Promise<Response> {
 export function brandCard(p: Page): string {
   const c = cardOf(p.client.grants);
   const left = lacks(c);
-  const line = left.length ? "Not set: your videos wait for it." : `${esc(s(c!.brand))} · ${esc(s(c!.cta))}`;
+  const made = !left.length && c!.made_by === "tachyon" ? " <span class=hint>Made for you from your brand files: change it any time.</span>" : "";
+  const line = left.length ? "Not set: your videos wait for it." : `${esc(s(c!.brand))} · ${esc(s(c!.cta))}${made}`;
   return `<section class=card style='margin-top:20px'><div class=switch style='border:0;padding:0'><div><b>Brand &amp; closing card</b><div class=muted style='font-size:14px' dir=auto>${line}</div></div>`
     + `<a class='btn ${left.length ? "pri" : "sec"}' href='${path(p.client.id)}/settings/brand'>${left.length ? "Set it up" : "Edit"}</a></div></section>`;
 }

@@ -59,6 +59,7 @@ export function parseCard(form: FormData, before: Json | null, words = false): P
   const f = (k: string) => text(form.get(k));
   const errors: Record<string, string> = {};
   const card: Json = words ? {} : { ...(before ?? {}) };
+  delete card.made_by;   // saved by the member: theirs now, not the one Tachyon made for them
   for (const k of ["brand", "cta"] as const) {
     const v = f(k);
     if (!v) errors[k] = k === "brand" ? "Write the name exactly as it should appear." : "Write the call to action, word for word.";
@@ -112,7 +113,7 @@ const LOGO_FIELDS = ["logo", "logo_key", "logo_sha", "logo_type"];
     Neither a new file nor `removed`: the logo stays the one the card names when it is written, not
     the one the form was opened with, since a save from another tab may have changed it meanwhile.
     The videos those tasks held, now freed of them (src/requeue.ts makes the ones nothing else holds). */
-export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false): Promise<string[]> {
+export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false, actor: "member" | "system" = "member"): Promise<string[]> {
   if (logo) {
     const sha = await sha256(logo.bytes);
     const key = `${c.client}/brand/logo-${sha.slice(0, 16)}.${logo.ext}`;
@@ -138,20 +139,36 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json
     // a missing logo is answered by an upload, or by a card that names no logo any more
     if (b.type === "missing_brand_asset" && !logo && saved.logo) continue;
     done.push(...b.videos.filter((v) => v.resolved_at == null).map((v) => v.slot_id));
-    await resolveAll(c, b, saved);
+    await resolveAll(c, b, saved, actor);
   }
   return done;
 }
 
+/** A card Tachyon made for an account that had none, from the account's own files (a PC, spine/brand.py
+    draft_card): saved as the account's, marked made for it, and the card tasks resolve. Never over a
+    card the account has: then nothing changes. The videos it freed, as saveCard. */
+export async function draftCard(c: Ctx & { env: { MEDIA: R2Bucket } }, given: Json): Promise<{ saved: boolean; freed: string[] }> {
+  const now = await c.env.DB.prepare("SELECT grants FROM clients WHERE id = ?").bind(c.client).first<{ grants: string | null }>();
+  let grants: Json = {};
+  try {
+    grants = JSON.parse(now?.grants || "{}") as Json;
+  } catch { /* none readable: none */ }
+  if (!lacks(cardOf(grants)).length) return { saved: false, freed: [] };   // the account's own stands
+  const card: Json = { brand: given.brand, cta: given.cta, destination: given.destination, ...(typeof given.handle === "string" && given.handle ? { handle: given.handle } : {}), made_by: "tachyon" };
+  if (lacks(card).length) throw new HttpError(400, "card", `the card is missing ${lacks(card).join(", ")}`);
+  if ([card.brand, card.cta, card.handle].some((v) => v !== undefined && (typeof v !== "string" || v.length > 120))) throw new HttpError(400, "card", "a field is too long");
+  return { saved: true, freed: await saveCard(c, card, null, false, "system") };
+}
+
 /** Every video of an account task resolved with the card, and the task with them. */
-async function resolveAll(c: Ctx, b: Blocker, card: Json): Promise<Blocker> {
+async function resolveAll(c: Ctx, b: Blocker, card: Json, actor: "member" | "system" = "member"): Promise<Blocker> {
   const value = JSON.stringify({ closing_card: { brand: card.brand, cta: card.cta, destination: card.destination } });
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE blocker_videos SET value = ?, resolved_at = ? WHERE blocker_id = ? AND client = ? AND resolved_at IS NULL").bind(value, c.now, b.id, c.client),
-    c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, 'member', 'supplied', NULL, 'account', ?)").bind(b.id, c.client, c.now, c.by, value),
+    c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, ?, 'supplied', NULL, 'account', ?)").bind(b.id, c.client, c.now, c.by, actor, value),
   ]);
-  const done = await move(c, b.id, "resolved", "member", { why: "the account's closing card is whole" });
-  await system(c, `task:${b.id}`, "Closing card saved. Every video uses it from now on.");   // after: a retry finds the task done and says nothing twice
+  const done = await move(c, b.id, "resolved", actor, { why: actor === "system" ? "Tachyon made the account's closing card from its own files" : "the account's closing card is whole" });
+  await system(c, `task:${b.id}`, actor === "system" ? "We made your closing card from your brand files. Every video uses it; change it any time in Settings." : "Closing card saved. Every video uses it from now on.");   // after: a retry finds the task done and says nothing twice
   return done;
 }
 

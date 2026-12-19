@@ -260,6 +260,11 @@ def test_the_caption_s_call_to_action_follows_the_video_s_card(clients):
     sd.mkdir(parents=True)
     (sd / "meta.json").write_text(json.dumps({"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://workshop.example/"}}}))
     (sd / "caption.txt").write_text("Hook line.\n\nWhat it shows.\nFree at surf.example, link in bio.\n.\n.\n.\n#a #b #c\n")
+
+
+def test_an_account_with_no_card_gets_one_made_from_its_own_files(clients, monkeypatch):
+    """Operator, 2026-12-19: Tachyon prepares the card itself; the member can change it any time."""
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\nA pottery studio in Haifa.\n")
     asked = []
 
     def ask(prompt):
@@ -290,3 +295,26 @@ def test_a_caption_that_still_does_not_end_on_the_video_s_card_is_not_written(cl
     with pytest.raises(RuntimeError, match="does not fit the video's card"):
         K.follow_card("surf", "w01-03", ask=lambda p: "<caption>Hook line.\n\nNothing to do here.\n.\n.\n.\n#a #b #c</caption>")
     assert (sd / "caption.txt").read_text() == was
+
+
+        return '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}'
+
+    assert B.draft_card("bare", ask) == {"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}
+    assert "clients/bare/brand.md" in asked[0] and "nothing of any\nother business" in asked[0]
+    assert B.ensure_card("bare", ask) is True
+    card = B.closing_card("bare")
+    assert (card["brand"], card["made_by"]) == ("Bare Studio", "tachyon")
+    assert B.draft_card("bare", ask) is None   # it has one now: never made over it
+    assert B.draft_card("surf", ask) is None   # nor over an account's own
+
+
+def test_a_made_card_is_never_another_account_s_and_not_made_without_files(clients):
+    assert B.draft_card("bare", lambda p: "{}") is None   # no brand files: nothing to make it from
+    (clients / "bare" / "brand.md").write_text("x")
+    other = '{"brand": "Surf Co", "cta": "Hi", "destination": {"kind": "link_in_bio"}}'
+    assert B.draft_card("bare", lambda p: other) is None   # another account's name
+    site = '{"brand": "Bare", "cta": "Hi", "destination": {"kind": "website_url", "value": "https://surf.example/x"}}'
+    assert B.draft_card("bare", lambda p: site) is None   # another account's site
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare"}') is None   # not whole
+    assert B.draft_card("bare", lambda p: "no json") is None
+    assert B.ensure_card("bare") is False   # the real Claude is not reached in tests: no card, nothing breaks

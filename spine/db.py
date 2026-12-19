@@ -558,6 +558,11 @@ class RemoteDB:
         live one of the same cause: {id, created, blocker}."""
         return self._op("blocker_raise", **blocker)
 
+    def card_draft(self, card: dict) -> dict:
+        """A closing card made for the account from its own files (spine/brand.py ensure_card): saved
+        unless it has its own; the card task resolved: {saved, freed, making}."""
+        return self._op("card_draft", card=card)
+
     def blockers(self, slot_id: str | None = None, status: str | None = None) -> list[dict]:
         """The client's live blockers; `slot_id`: the ones that block that video now."""
         return self._op("blockers", **({"slot_id": slot_id} if slot_id else {"status": status} if status else {}))
