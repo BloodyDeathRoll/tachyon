@@ -295,7 +295,8 @@ export const CSS = LOCAL_CSS + `
 .accts{list-style:none;margin:14px 0 0;padding:0}.accts li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--rule)}.accts li:first-child{border-top:0}
 .accts li>span{flex:1;min-width:0}.accts b,.accts small{display:block}.accts small{color:var(--ink3);font-size:13px}.accts small i{font-style:normal;font-weight:600}.accts small .ok{color:var(--lime-ink)}.accts small .bad{color:#B42318}.accts .btns{margin:0}.acctpage form{margin:0}.acctpage .card>.btns{margin-top:14px}
 aside a.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 12px;background:#222;border-radius:10px;color:#fff;font-weight:600;font-size:14px;min-width:0}aside a.me:hover,aside a.me.on{background:#2A2A2A}aside a.me span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}aside a.me .av{width:28px;height:28px;border-radius:50%;font-size:13px}
-@media (max-width:900px){aside a.me{margin-top:0}}
+nav.ops{margin-top:auto;padding:0}nav.ops+a.me{margin-top:0}
+@media (max-width:900px){aside a.me{margin-top:0}nav.ops{margin-top:0;flex:0 1 auto}}
 .mixspin i{width:56px;height:56px;border:5px solid var(--lime);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}`;
 
 // the times in the browser's zone in app.py's formats: when() "%a %-d %b, %H:%M", a slot time "%H:%M"
@@ -342,8 +343,9 @@ export function shell(p: Page, active: string, body: string, title: string, refr
   const base = path(p.client.id);
   const others = p.nav.map((c) => `<li><a href='${path(c.id)}'>${avatar(c.id)}${esc(c.name)}</a></li>`).join("");
   // no client (the stand-in of admin.ts noClient): the menu stays, and every item leads to /app's empty state
-  const nav = NAV.map(([key, href, ic, label]) => `<a href='${p.client.id ? base + href : "/app"}' class='${key === active ? "on" : ""}'>${icon(ic)}${label}</a>`).join("")
-    + (p.user.admin ? `<a href='/admin/needs' class='${active === "ops" ? "on" : ""}'>${icon("alert")}Operator queue</a>` : "");   // every account's tasks: admins only
+  const nav = NAV.map(([key, href, ic, label]) => `<a href='${p.client.id ? base + href : "/app"}' class='${key === active ? "on" : ""}'>${icon(ic)}${label}</a>`).join("");
+  // every account's tasks, admins only: not a page of the account above, so it sits at the bottom, over the signed-in user (#176)
+  const ops = p.user.admin ? `<nav class=ops><a href='/admin/needs' class='${active === "ops" ? "on" : ""}'>${icon("alert")}Operator queue</a></nav>` : "";
   // the signed-in user at the bottom (the Figma): their Google picture, else their first letter
   const me = p.user.picture ? `<img class=av src='${esc(p.user.picture)}' alt='' referrerpolicy=no-referrer>` : `<span class=av>${esc((p.user.name?.trim() || p.user.email).slice(0, 1).toUpperCase())}</span>`;
   const html = `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
@@ -352,7 +354,7 @@ export function shell(p: Page, active: string, body: string, title: string, refr
 ${refresh ? `<meta http-equiv=refresh content=${refresh}>` : ""}<title>${esc(title)} · ${esc(d.name)} · Tachyon</title><link rel=icon href='/static/icon.svg'><style>${CSS}</style>
 <div class=shell><aside><a class=brand href='/app'><img src='/static/logo.svg' alt='Tachyon'></a>
 <details class=proj><summary>${avatar(p.client.id)}<span><b>${esc(d.name)}</b>${d.handle ? `<small>@${esc(d.handle)}</small>` : ""}</span><span class=chev>${icon("chev", 16)}</span></summary><ul>${others}</ul></details>
-<nav>${nav}</nav><a class='me${active === "account" ? " on" : ""}' href='/account' title='Your account'>${me}<span>${esc(p.user.name?.trim() || p.user.email.split("@")[0]!)}</span></a></aside><main>${pcBanner(p)}${flashBanner(p)}${body}</main></div>
+<nav>${nav}</nav>${ops}<a class='me${active === "account" ? " on" : ""}' href='/account' title='Your account'>${me}<span>${esc(p.user.name?.trim() || p.user.email.split("@")[0]!)}</span></a></aside><main>${pcBanner(p)}${flashBanner(p)}${body}</main></div>
 <div class=pvm id=pvm hidden><div class=pvbox><video controls playsinline></video><div class=pvbar><a class='btn sec small' id=pvopen href='#'>Open the video page</a><button class='btn dark small' id=pvx>Close</button></div></div></div>
 <script>${TIME_JS}${PV_JS}${SEG_JS}${LOCK_JS}${DTP_JS}</script></html>`;
   return page(html, 200);
