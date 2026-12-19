@@ -23,7 +23,8 @@ import {
 import { cardFor, cardOf, lacks, parseCard } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { waitingSlots } from "../blockers.ts";
-import { gotNote, videoNeeds } from "./needs.ts";
+import { actorOf, gotNote, videoNeeds } from "./needs.ts";
+import { say } from "../threads.ts";
 import { threadCard } from "./thread.ts";
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
 
@@ -74,6 +75,23 @@ async function setMeta(s: Slot, patch: Json): Promise<void> {
 
 async function enqueue(s: Slot, kind: string, payload: Json | null): Promise<void> {
   await insertJob(s.p.env.DB, kind, s.p.client.id, s.slot, payload && JSON.stringify(payload), s.p.user.id, s.p.now);
+}
+
+/** An edit request, saved on the video's conversation in the asker's name (operator, 2026-12-19).
+    Saving it never stops the request itself: that is queued already. A double click is one message (say). */
+async function asked(s: Slot, text: string): Promise<void> {
+  try {
+    await say({ ...s.p.c, env: s.p.env }, `video:${s.slot}`, await actorOf(s.p), text);
+  } catch (e) {
+    console.error("edit request not saved on the thread", s.slot, e);
+  }
+}
+
+/** A video's own card in one line, as the member gave it. */
+function cardLine(card: Json): string {
+  const d = (card.destination ?? {}) as Json;
+  const to = d.kind === "link_in_bio" ? "the link in bio" : String(d.value ?? "");
+  return [card.brand, `"${card.cta}"`, `leads to ${to}`, card.handle].filter(Boolean).join(" · ");
 }
 
 /** The closing card this video ends on: the account's, or this video's own words, marked as an override. */
@@ -688,12 +706,14 @@ export async function act(p: Page, slot: string, action: string, form: FormData,
         const { closing_card: _, ...rest } = s.meta;
         await setFiles(s, { "meta.json": JSON.stringify(rest, null, 2) + "\n" });
         await follow(rest);
+        await asked(s, "Edit request: use the account's closing card again");
         return redirect(back);
       }
       const { card, errors } = parseCard(form, null, true);
       if (Object.keys(errors).length) throw new HttpError(400, "card", Object.values(errors).join(" "));
       await setMeta(s, { closing_card: card });
       await follow({ ...s.meta, closing_card: card });
+      await asked(s, `Edit request: this video's own closing card: ${cardLine(card)}`);
       return redirect(back);
     }
     case "ailabel":
@@ -725,6 +745,7 @@ export async function act(p: Page, slot: string, action: string, form: FormData,
         track = { id: t.id, title: t.title, artist: t.artist ?? "" };
       }
       await enqueue(s, "track", { slot: s.slot, track }); // the slot in the payload: ONCE_KINDS dedupes on it
+      await asked(s, `Edit request: swap the song to ${track.artist ? `${track.artist} – ` : ""}${track.title}`);
       return redirect(`${back}${id.startsWith(IG) ? "?music=ig" : ""}`);
     }
     case "formats": {
@@ -808,6 +829,7 @@ async function decide(s: Slot, form: FormData, back: string): Promise<Response> 
       await enqueue(s, "produce", { argv: ["spine.manual", "produce", p.client.id, slot], prompt, engine }); // before the states: SCRIPTED with no job would wait forever
       await setState(p.c, slot, "REJECTED", "generate new", {});
       await setState(p.c, slot, "SCRIPTED", `generate new (${engine}): ${prompt.slice(0, 150)}`, {});
+      await asked(s, `Edit request: generate a new video: ${prompt}`);
       break;
     }
     case "approve": {
@@ -883,6 +905,7 @@ async function decide(s: Slot, form: FormData, back: string): Promise<Response> 
       if (film.engine !== "remotion" && film.engine !== "html") throw new HttpError(409, "film", `this video has no film a note can edit (${film.engine ?? "an upload or a template"}): use Generate New instead`);
       await setState(p.c, slot, "REJECTED", notes, {});
       await enqueue(s, "revise", { argv: ["spine.revise", "run", p.client.id, slot], notes });
+      await asked(s, `Edit request: ${notes}`);
       break;
     }
     default:
