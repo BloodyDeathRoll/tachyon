@@ -24,6 +24,7 @@
 //   GET|POST /<client>/setup            a new client: the business, the learning, the approval   src/pages/setup.ts
 //                                       (a client that is not active yet has it in place of every other page)
 //   GET|POST /admin/members | clients   admins only               src/pages/admin.ts
+//   GET /admin/needs, POST /admin/needs/<client>/<id>   the operator's queue   src/pages/ops.ts
 //   GET /account, POST /account/disconnect  the signed-in user     src/pages/account.ts
 //   GET /account/pcs, GET /pc/link          the user's PCs, a new setup file src/pages/pc.ts
 
@@ -38,11 +39,12 @@ import { noClient, renderAdmin } from "./admin.ts";
 import { upload as audienceUpload } from "./audience.ts";
 import { metas, renderInsights } from "./insights.ts";
 import { prepareWeek, renderOverview } from "./overview.ts";
-import { draftTask, renderTask, submitTask, suggestTask } from "./needs.ts";
+import { draftTask, helpTask, renderTask, submitTask, suggestTask } from "./needs.ts";
 import { brandLogo, renderBrand, saveBrand } from "./brand.ts";
 import { LOGO_MAX } from "../card.ts";
 import { FILE_MAX } from "../threads.ts";
 import { postThread, threadFile } from "./thread.ts";
+import { opsAct, renderOps } from "./ops.ts";
 import { errorPage, path, type ClientInfo, type Page } from "./shell.ts";
 import { act, mixing, renderByhand, renderQa, renderVideo, trackFile } from "./video.ts";
 // slice b
@@ -135,6 +137,14 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       return renderLink(page);
     });
   }
+  if (client === "admin" && kind === "needs" && (parts.length === 2 ? req.method === "GET" : parts.length === 4 && req.method === "POST")) {
+    return catching("/admin/needs", async () => {
+      if (!user.admin) throw new HttpError(403, "admin", "admins only");
+      const first = (await clientsOf(env, user))[0];
+      const page = first ? await pageOf(env, user, first, now) : noClient(env, user, now);
+      return parts.length === 2 ? renderOps(page, url.searchParams) : opsAct(page, slot!, action!, await formOf(req));
+    });
+  }
   if (client === "admin" && parts.length === 2 && (kind === "members" || kind === "clients")) {
     return catching("/app", async () => {
       if (!user.admin) throw new HttpError(403, "admin", "admins only");
@@ -155,9 +165,10 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       return req.method === "GET" ? renderSetup(page, url.searchParams) : setupPost(page, req);
     });
   }
-  if (kind === "needs" && slot !== undefined && (parts.length === 3 || (parts.length === 4 && (action === "draft" || action === "suggest") && req.method === "POST"))) {
+  if (kind === "needs" && slot !== undefined && (parts.length === 3 || (parts.length === 4 && (action === "draft" || action === "suggest" || action === "help") && req.method === "POST"))) {
     return catching(`${path(client)}/needs/${slot}`, async () => {
       const page = await pageFor();
+      if (action === "help") return helpTask(page, slot);
       if (action === "draft" || action === "suggest") {   // the page's own fetches: JSON in, a refusal as JSON out
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         try {

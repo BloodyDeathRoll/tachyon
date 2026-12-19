@@ -5,12 +5,13 @@
 // Text from the plan (titles, hooks, the words a video must say) may be Hebrew: it is set with
 // dir=auto, so a right-to-left line reads right to left in a left-to-right page.
 
-import { blocker as blockerOf, blockers, blockersOf, type Blocker, type BlockerVideo } from "../blockers.ts";
+import { blocker as blockerOf, blockers, blockersOf, move, type Blocker, type BlockerVideo } from "../blockers.ts";
 import { files, type PostRow } from "../db.ts";
 import { CARD_TASKS, cardOf } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { answer, gotQuery, missed } from "../requeue.ts";
 import { threadCard } from "./thread.ts";
+import { system } from "../threads.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
@@ -155,9 +156,19 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
     : list;
   const body = `<a class=back href='${path(p.client.id)}#needs'>${icon("back", 16)}Overview</a><div class=needpage>`
     + gotNote(new URLSearchParams(got)) + `<section class='card needs'><h1 dir=auto>${esc(b.title)}</h1>${b.explanation ? `<p dir=auto>${esc(b.explanation)}</p>` : ""}${status}${inner}</section>`
-    + await threadCard(p, `task:${b.id}`, `${path(p.client.id)}/needs/${b.id}`, "A question about this? Write it here: the Tachyon team reads it.") + "</div>";
+    + await threadCard(p, `task:${b.id}`, `${path(p.client.id)}/needs/${b.id}`, "A question about this? Write it here: the Tachyon team reads it.")
+    + (live && b.status !== "escalated" && b.assignee === "member" ? `<form method=post action='${path(p.client.id)}/needs/${b.id}/help' class=nhelp><button class='btn sec'>I need help</button><small class=hint>The Tachyon team sees this task and answers in the conversation.</small></form>` : "")
+    + (b.status === "escalated" ? "<p class=hint>The Tachyon team is looking at this with you.</p>" : "") + "</div>";
   const res = shell(p, "overview", body, b.title);
   return sent ? new Response(res.body, { status: 422, headers: res.headers }) : res;
+}
+
+/** Who is acting on this account: its member, or the operator (an admin who is no member of it).
+    An admin answering for their own account acts as its member. */
+export async function actorOf(p: Page): Promise<"member" | "operator"> {
+  if (!p.user.admin) return "member";
+  const own = await p.env.DB.prepare("SELECT 1 FROM memberships WHERE user = ? AND client = ?").bind(p.user.id, p.client.id).first();
+  return own ? "member" : "operator";
 }
 
 /** The submission's key: a page sends each submission once (src/requeue.ts firstTime). */
@@ -181,8 +192,18 @@ export function gotNote(q: URLSearchParams): string {
 async function memberTask(p: Page, id: string): Promise<Blocker> {
   if (!/^\d{1,12}$/.test(id)) throw new HttpError(404, "blocker", "no such task");
   const b = await blockerOf(p.c, Number(id));
-  if (b.assignee !== "member") throw new HttpError(404, "blocker", "no such task");
+  if (b.assignee !== "member" && !p.user.admin) throw new HttpError(404, "blocker", "no such task");   // ours: the operator's to see
   return b;
+}
+
+/** POST /<client>/needs/<id>/help: the member asks the Tachyon team; the task goes to the operator's queue. */
+export async function helpTask(p: Page, id: string): Promise<Response> {
+  const b = await memberTask(p, id);
+  if (b.status === "open") {   // only an open task: one already with the team, done or being checked says so on its page
+    await move(p.c, b.id, "escalated", "member", { why: "the member asked for help" });
+    await system(p.c, `task:${b.id}`, "You asked for help. The Tachyon team answers here.");
+  }
+  return redirect(`${path(p.client.id)}/needs/${b.id}#thread`);
 }
 
 /** POST /<client>/needs/<id>: the lines of every open video (Submit all) or of one (`only`).
@@ -202,7 +223,7 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
   }
   const fromVideo = form.get("back") === "video" && typeof only === "string";
   const done = await answer(p.c, form.get("key"), async () => {
-    const out = await submit(p.c, b.id, given);
+    const out = await submit(p.c, b.id, given, await actorOf(p));
     return { value: out, freed: out.taken };   // a video nothing holds any more is made now
   });
   if (!done) return redirect(fromVideo ? path(p.client.id, only as string) : `${path(p.client.id)}/needs/${b.id}`);   // the same submission again: it was taken

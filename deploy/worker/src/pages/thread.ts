@@ -7,6 +7,7 @@
 import { BODY_MAX, FILE_MAX, fileOf, fileOfMessage, messages, say, targetOf, type Message } from "../threads.ts";
 import { HttpError } from "../http.ts";
 import { esc, icon, path, redirect, when, type Page } from "./shell.ts";
+import { actorOf } from "./needs.ts";
 
 const WHO: Record<string, string> = { member: "You", operator: "Tachyon team", system: "Tachyon" };
 
@@ -34,7 +35,7 @@ export async function postThread(p: Page, form: FormData): Promise<Response> {
   const target = await targetOf(p.c, form.get("target"));   // another client's task or video: 404
   const file = await fileOf(form.get("file"));
   if (file && "error" in file) throw new HttpError(400, "file", file.error);
-  await say({ ...p.c, env: p.env }, target, p.user.admin ? "operator" : "member", String(form.get("body") ?? ""), file);
+  await say({ ...p.c, env: p.env }, target, await actorOf(p), String(form.get("body") ?? ""), file);
   const back = String(form.get("back") ?? "");
   const home = path(p.client.id);
   return redirect(`${back === `${home}` || back.startsWith(`${home}/`) ? back : home}#thread`);   // only back into this client's pages

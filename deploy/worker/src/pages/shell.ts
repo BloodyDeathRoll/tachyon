@@ -237,6 +237,11 @@ export const CSS = LOCAL_CSS + `
 .nact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nact .btn,.nsug .btn{padding:8px 14px;font-size:13.5px;background:#fff;border:1px solid var(--rule)}
 .nsug{margin-top:12px;padding:14px;border:1px dashed #C9B26A;border-radius:12px;background:#fff}.nsugh{margin:0;font-size:12px;font-weight:600;color:#8A6D1A;text-transform:uppercase;letter-spacing:.04em}.nsugt{margin:6px 0 10px;font-size:15px;line-height:24px}
 .nsubmit{display:flex;justify-content:flex-end;margin-top:20px}
+/* the operator's queue (src/pages/ops.ts) */
+.opsf{display:flex;flex-wrap:wrap;gap:8px}.opsf select.dd{width:auto;height:36px;padding:0 12px;border:0;border-radius:10px;background:#222;color:#fff;font-size:13.5px}
+.adm table.full td small{display:block;color:var(--ink3);font-size:12px}.adm tr.esc td{background:#FFF7ED}.opsa summary{list-style:none;cursor:pointer}.opsa summary::-webkit-details-marker{display:none}
+.opsa>div{display:flex;flex-direction:column;gap:6px;margin-top:6px}.opsa form{display:flex;gap:6px;align-items:center}.opsa input[type=text]{height:34px;padding:0 10px;border:1px solid #DEDEDE;border-radius:8px;font-size:13px}
+.nhelp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.nhelp .hint{margin:0}
 /* a task's or a video's conversation (src/pages/thread.ts) */
 .thread h2{display:flex;align-items:center;gap:8px}.tlist{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto}
 .tmsg{padding:10px 12px;border-radius:12px;background:var(--ground);font-size:14px}.tmsg.member{background:#F2FCE0}.tmsg.system{background:transparent;border:1px dashed var(--rule);color:var(--ink3)}
@@ -337,7 +342,8 @@ export function shell(p: Page, active: string, body: string, title: string, refr
   const base = path(p.client.id);
   const others = p.nav.map((c) => `<li><a href='${path(c.id)}'>${avatar(c.id)}${esc(c.name)}</a></li>`).join("");
   // no client (the stand-in of admin.ts noClient): the menu stays, and every item leads to /app's empty state
-  const nav = NAV.map(([key, href, ic, label]) => `<a href='${p.client.id ? base + href : "/app"}' class='${key === active ? "on" : ""}'>${icon(ic)}${label}</a>`).join("");
+  const nav = NAV.map(([key, href, ic, label]) => `<a href='${p.client.id ? base + href : "/app"}' class='${key === active ? "on" : ""}'>${icon(ic)}${label}</a>`).join("")
+    + (p.user.admin ? `<a href='/admin/needs' class='${active === "ops" ? "on" : ""}'>${icon("alert")}Operator queue</a>` : "");   // every account's tasks: admins only
   // the signed-in user at the bottom (the Figma): their Google picture, else their first letter
   const me = p.user.picture ? `<img class=av src='${esc(p.user.picture)}' alt='' referrerpolicy=no-referrer>` : `<span class=av>${esc((p.user.name?.trim() || p.user.email).slice(0, 1).toUpperCase())}</span>`;
   const html = `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
