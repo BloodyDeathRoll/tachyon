@@ -402,3 +402,34 @@ def test_a_card_that_fails_to_save_never_breaks_the_plan_check_and_is_tried_agai
     assert not marks.exists()               # and not held a day: tried again on the next check
     assert B.ensure_card("bare") is False and len(calls) == 2
     assert True in fresh                     # not saved: the grants are read again, so the member's card is seen
+
+
+def test_the_online_lookup_or_the_reread_failing_never_breaks_the_plan_check(clients, monkeypatch, tmp_path):
+    from spine import db as D
+    monkeypatch.setattr(B, "_draft_marks", lambda: tmp_path / "marks")
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    monkeypatch.setattr(B, "_ask_claude", lambda p, cwd=None: '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}')
+
+    def down(cls, d):
+        raise RuntimeError("no network")
+    monkeypatch.setattr(D.DB, "for_client", classmethod(down))
+    assert B.ensure_card("bare") is False   # the Worker can't be reached: no error out of the check
+
+    done = []
+
+    class Saves:
+        def card_draft(self, card):
+            done.append(card)
+            return {"saved": True}
+
+        def close(self):
+            pass
+    monkeypatch.setattr(D.DB, "for_client", classmethod(lambda cls, d: Saves()))
+    real = B.C.load_grants
+
+    def reread(c, **k):
+        if done:   # only reading the settings again, after the save
+            raise RuntimeError("HTTP 503")
+        return real(c, **k)
+    monkeypatch.setattr(B.C, "load_grants", reread)
+    assert B.ensure_card("bare") is True    # saved, though the settings could not be read again

@@ -347,8 +347,9 @@ def ensure_card(client: str, ask=None) -> bool:
     if not card:
         return refused()
     from .db import DB
-    db = DB.for_client(C.client_dir(client))
+    db = None
     try:
+        db = DB.for_client(C.client_dir(client))
         if hasattr(db, "card_draft"):
             saved = bool(db.card_draft(card).get("saved"))
         else:
@@ -360,8 +361,12 @@ def ensure_card(client: str, ask=None) -> bool:
         print(f"{client}: closing card made but not saved: {e}", file=sys.stderr)
         return False
     finally:
-        db.close()
-    C.load_grants(client, fresh=True)   # saved: the plan reads it next; not saved: the member's own card stands
+        if db is not None:
+            db.close()
+    try:
+        C.load_grants(client, fresh=True)   # saved: the plan reads it next; not saved: the member's own card stands
+    except Exception as e:  # noqa: BLE001 — read again on the next check; what was saved stays saved
+        print(f"{client}: settings not read again: {e}", file=sys.stderr)
     if saved:
         print(f"{client}: closing card made from its own files: {card['brand']} · {card['cta']}", file=sys.stderr)
     return saved
