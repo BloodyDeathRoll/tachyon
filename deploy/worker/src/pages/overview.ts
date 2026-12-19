@@ -16,7 +16,7 @@ import { gotNote, needsSection } from "./needs.ts";
 import { ensureCardTask } from "../card.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
-import { waitingSlots } from "../blockers.ts";
+import { blockers, waitingSlots } from "../blockers.ts";
 import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, POSTED, redirect, shell, slotNo, tagFor, titleOf, when as whenText, FAIL_TAGS, fileSlots, NO_FILE, WAITING, type Page, type Json } from "./shell.ts";
 import type { PostRow } from "../db.ts";
 
@@ -184,11 +184,22 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
 // app.py popup(): Esc, Cancel or a click outside closes it
 const POPUP_JS = "<script>(()=>{const w=document.currentScript.parentElement,m=w.querySelector('.rgm');w.querySelector('[data-open]').addEventListener('click',e=>{e.preventDefault();m.hidden=false;const f=m.querySelector('textarea,input:not([type=hidden]),button');if(f)f.focus();});m.addEventListener('click',e=>{if(m.querySelector('.busy'))return;if(e.target===m||e.target.closest('[data-close]'))m.hidden=true;});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!m.querySelector('.busy'))m.hidden=true;});})();</script>";
 
-/** The Prepare popup (app.py prepare_button): a `plan` job for `wk`; `last` prefills the instructions. */
-export function prepareForm(base: string, wk: string, label: string, last = ""): string {
+/** What every video of the account waits for before it can be made, said when a week is scheduled
+    (#142): the account's own open tasks (the closing card, where it leads, the logo). The lines a
+    video's speaker says are asked for as soon as its plan is checked: no plan, nothing to ask yet. */
+export async function waitsFor(p: Page): Promise<string> {
+  const ahead = (await blockers(p.c)).filter((b) => b.assignee === "member" && b.scope === "account");
+  if (!ahead.length) return "";
+  const links = ahead.map((b) => `<a class=lnk href='${path(p.client.id)}/needs/${b.id}'>${esc(b.title)}</a>`).join(", ");
+  return `<div class='note warn'><b>This week&#39;s videos will wait for:</b> ${links}. Do it now and each one is made as soon as it is planned.</div>`;
+}
+
+/** The Prepare popup (app.py prepare_button): a `plan` job for `wk`; `last` prefills the instructions;
+    `warn`: what the week's videos will wait for (waitsFor). */
+export function prepareForm(base: string, wk: string, label: string, last = "", warn = ""): string {
   const engines = Object.entries(ENGINES).map(([k, v]) => `<label class=chk><input type=radio name=engine value=${k}${k === "html" ? " checked" : ""}>${esc(v)}</label>`).join("");
   const box = `<form method=post action='${base}/week' class='rgbox wide'><input type=hidden name=action value=prepare><input type=hidden name=week value='${esc(wk)}'>`
-    + `<h2>${esc(label)}</h2><fieldset class=engines><legend>Animate with</legend>${engines}</fieldset>`
+    + `<h2>${esc(label)}</h2>${warn}<fieldset class=engines><legend>Animate with</legend>${engines}</fieldset>`
     + `<label>Instructions for this batch<textarea name=instructions rows=6 placeholder='e.g. Add our Rosa app particles to the empty dark areas. Try a light, airy style with new layouts.'>${esc(last)}</textarea></label>`
     + `<p class=hint style='margin:0'>Applies to every video in the batch. Leave it empty and Claude comes up with the idea. ${last ? "Prefilled with the last batch&#39;s instructions." : ""}</p>`
     + `<div class=btns><button class='btn pri small'>Start</button><button type=button class='btn sec small' data-close>Cancel</button></div></form>`;
@@ -209,13 +220,14 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
   const planned = all.filter((r) => r.slot_id.startsWith(`${wk.toLowerCase()}-`) && r.state !== "REJECTED");
   const limit = limitOf(mine);   // Claude's usage limit stopped the week (spine/week.py prepare)
   const paused = await pausedUntil(p.c.env.DB, p.client.id, p.now);   // or any other job: no button until the reset
+  const warn = await waitsFor(p);
   const wait = (l: { said: string; until: number }) => `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}.</div>`;
   // the week again from where it stopped: a plan job with no instructions or engine, so the host keeps the batch's own
   const again = (label: string, note: string) => `<div class=crow><p>${note}</p><form method=post action='${base}/week'><input type=hidden name=action value=continue>`
     + `<input type=hidden name=week value='${esc(wk)}'><button class='btn pri small'>${label}</button></form></div>`;
   let body: string;
   if (mine?.state === "running" || mine?.state === "queued") {
-    body = `<p class=big>${mine.state === "running" ? "Planning the week…" : "Waiting for a PC with the files…"}</p><div class=prog><i></i></div><p class=hint>${jobLine(mine, p.now)}</p><p class=hint>Each one lands in Needs approval when it is ready.</p>`;
+    body = `<p class=big>${mine.state === "running" ? "Planning the week…" : "Waiting for a PC with the files…"}</p><div class=prog><i></i></div><p class=hint>${jobLine(mine, p.now)}</p><p class=hint>Each one lands in Needs approval when it is ready.</p>${warn}`;
   } else if (mine?.state !== "failed" && planned.length) {
     const tot = planned.length;
     const files = await fileSlots(p.c.env.DB, p.client.id);
@@ -239,7 +251,7 @@ async function weekCard(p: Page, jobs: Map<string, Record<string, JobRow>>, all:
       ? `${wait(paused)}<p class=hint>Try again comes back at ${local(new Date(paused.until).toISOString(), "dmhm")}.</p>`
       : again("Try again", "Picks it up where it stopped; videos already made stay as they are."));
   } else {
-    body = `<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "")}</div>`;
+    body = `${warn}<div class=crow><p>${total} videos</p>${prepareForm(base, wk, "Prepare next week", typeof payload.instructions === "string" ? payload.instructions : "", warn)}</div>`;
   }
   const prep = (p.client.grants.week_prep ?? {}) as Json;
   const auto = `<form method=post action='${base}/week' class=autorow><input type=hidden name=action value=auto><input type=hidden name=value value='${prep.auto ? 0 : 1}'>`
