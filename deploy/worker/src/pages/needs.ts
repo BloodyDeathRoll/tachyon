@@ -239,6 +239,12 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
   return redirect(left ? `${path(p.client.id)}/needs/${b.id}${q}` : `${path(p.client.id)}${q}#needs`);
 }
 
+/** The conversation a member's message was written in: Tachyon answers there. */
+async function whereSaid(p: Page, message: number, task: number): Promise<string> {
+  const m = await p.env.DB.prepare("SELECT target FROM messages WHERE id = ? AND client = ?").bind(message, p.c.client).first<{ target: string }>();
+  return m?.target ?? `task:${task}`;
+}
+
 /** POST /<client>/needs/<id>/apply {proposal, do, key, back}: what Tachyon understood from the
     member's message, used (do=use: the form's own submit, through the same checks) or set aside. */
 export async function applyTask(p: Page, id: string, form: FormData, all: PostRow[], meta: Map<string, Json>): Promise<Response> {
@@ -249,7 +255,7 @@ export async function applyTask(p: Page, id: string, form: FormData, all: PostRo
   const want = String(form.get("back") ?? "");
   const back = `${want === home || want.startsWith(`${home}/`) ? want : `${home}/needs/${b.id}`}#thread`;   // only back into this client's pages
   if (form.get("do") === "dismiss") {
-    if (await close(p.c, x.id, "dismissed")) await system(p.c, `task:${b.id}`, "Set aside. Write it again here, or use the boxes above.");
+    if (await close(p.c, x.id, "dismissed")) await system(p.c, await whereSaid(p, x.message_id, b.id), "Set aside. Write it again here, or use the boxes above.");
     return redirect(back);
   }
   if (x.status !== "pending") return redirect(back);   // used already: a double click
@@ -261,7 +267,7 @@ export async function applyTask(p: Page, id: string, form: FormData, all: PostRo
   const done = await answer(p.c, form.get("key"), async () => {
     const out = await submit(p.c, b.id, given, await actorOf(p));
     if (!Object.keys(out.problems).length && out.taken.length) await close(p.c, x.id, "applied");
-    else if (!Object.keys(out.problems).length && (await close(p.c, x.id, "dismissed"))) await system(p.c, `task:${b.id}`, "Those videos have their lines already: nothing was changed.");
+    else if (!Object.keys(out.problems).length && (await close(p.c, x.id, "dismissed"))) await system(p.c, await whereSaid(p, x.message_id, b.id), "Those videos have their lines already: nothing was changed.");
     return { value: out, freed: out.taken };
   });
   if (!done) return redirect(back);

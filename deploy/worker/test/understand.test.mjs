@@ -253,3 +253,25 @@ test("the writer too slow or unreachable: nothing is decided", async () => {
   assert.equal((await blocker(ctx(), t)).status, "open");
   assert.deepEqual(await proposals(t), []);
 });
+
+test("lines never run from what was typed into what was heard, or reuse another video's words; a line break is only a line break; Tachyon answers where the member wrote", async () => {
+  const t = await task("2034-W27", ["2034-w27-01"], [["גשם"]]);
+  const typed = words(12);
+  const heard = `${words(9)} גשם`;
+  await say(`task:${t}`, typed, [{ text: heard }, read([{ video: 1, lines: `${typed} ${heard}` }])], { file: OGG });   // runs over the two
+  assert.equal((await blocker(ctx(), t)).status, "escalated");
+  const tb = await task("2034-W30", ["2034-w30-01"], [["ברק"]]);
+  const wrapped = `${words(11)}\n${words(10)} ברק`;
+  await say(`task:${tb}`, wrapped, [read([{ video: 1, lines: wrapped.replace("\n", " ") }])]);   // one video's lines over two lines
+  assert.equal(JSON.parse((await proposals(tb))[0].value)[0].text, wrapped.replace("\n", " "));
+  const t2 = await task("2034-W28", ["2034-w28-01", "2034-w28-02"], [["רוח"], ["רוח"]]);
+  const l = `${fits(["רוח"])} ועוד`;
+  await say(`task:${t2}`, l, [read([{ video: 1, lines: l }, { video: 2, lines: fits(["רוח"]) }])]);   // the second inside the first
+  assert.equal((await blocker(ctx(), t2)).status, "escalated");
+  const t3 = await task("2034-W29", ["2034-w29-01"], [["חוף"]]);
+  const c = fits(["חוף"]);
+  await send("/rosa/thread", { multipart: { target: "video:2034-w29-01", body: c, back: "/rosa/v/2034-w29-01" } }, [read([{ video: 1, lines: c }])]);
+  const id = (await env.DB.prepare("SELECT id FROM proposals WHERE blocker_id = ?").bind(t3).first()).id;
+  await send(`/rosa/needs/${t3}/apply`, { form: { proposal: id, do: "dismiss", key: "w-1", back: "/rosa/v/2034-w29-01" } });
+  assert.match(await view("/rosa/v/2034-w29-01"), /Set aside\. Write it again here/);   // on the video's own conversation
+});

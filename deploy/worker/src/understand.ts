@@ -62,18 +62,27 @@ export async function hear(bytes: Uint8Array, type: string, ask: Ask): Promise<s
   return text ? text.replace(/\s+/g, " ").trim() : null;
 }
 
+const PART = "\u2029"; // between what they typed and what was heard: a run never crosses it
 const norm = (w: string): string => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** The lines exactly as the member wrote them: `lines` must be one unbroken run of the words they
-    said (nothing added, changed, dropped or joined from elsewhere), and the run is taken from what
-    they said, as they wrote it. null when it is not. */
-export function theirs(lines: string, said: string): string | null {
-  const raw = said.split(/\s+/).filter((w) => norm(w));
-  const s = raw.map(norm);
+    said, inside one part of it (what they typed, or what was heard: nothing added, changed, dropped
+    or joined from elsewhere; a line break inside a part is only a line break), and not
+    words already given to another video (`used`, filled in). The run is taken from what they said,
+    as they wrote it. null when it is not. */
+export function theirs(lines: string, said: string, used: Set<string> = new Set()): string | null {
   const want = lines.split(/\s+/).map(norm).filter(Boolean);
   if (!want.length) return null;
-  for (let i = 0; i + want.length <= s.length; i++) {
-    if (want.every((w, k) => s[i + k] === w)) return raw.slice(i, i + want.length).join(" ");
+  for (const [n, line] of said.split(PART).entries()) {
+    const raw = line.split(/\s+/).filter((w) => norm(w));
+    const s = raw.map(norm);
+    for (let i = 0; i + want.length <= s.length; i++) {
+      if (!want.every((w, k) => s[i + k] === w)) continue;
+      const at = Array.from({ length: want.length }, (_, k) => `${n}:${i + k}`);
+      if (at.some((x) => used.has(x))) continue;
+      for (const x of at) used.add(x);
+      return raw.slice(i, i + want.length).join(" ");
+    }
   }
   return null;
 }
@@ -117,14 +126,13 @@ export async function read(b: Blocker, said: string, ask: Ask): Promise<Reading 
   if (j.unclear !== false || !Array.isArray(j.videos) || !j.videos.length) return "unclear";
   const out: Reading = { values: [], problems: [] };
   const seen = new Set<number>();
-  const texts = new Set<string>();
+  const used = new Set<string>(); // the words already given to a video, by line and place
   for (const x of j.videos as { video?: unknown; lines?: unknown }[]) {
     const n = Number(x.video);
     if (!Number.isInteger(n) || n < 1 || n > open.length || seen.has(n) || typeof x.lines !== "string" || !x.lines.trim()) return "unclear";
-    const lines = theirs(x.lines, said);
-    if (!lines || texts.has(lines)) return "unclear"; // not their words as they wrote them, or one text for two videos: a person reads it
+    const lines = theirs(x.lines, said, used);
+    if (!lines) return "unclear"; // not their words as they wrote them, or words given to two videos: a person reads it
     seen.add(n);
-    texts.add(lines);
     const v = open[n - 1]!;
     const bad = check(lines, rulesOf(v));
     if (bad.length) out.problems.push({ title: titleOf(v, n - 1), problems: bad });
@@ -147,7 +155,7 @@ export async function understand(c: Ctx, target: string, message: number, body: 
     const b = await taskOf(c, target);
     if (!b) return;
     const voice = file?.type.startsWith("audio/") ? await hear(file.bytes, file.type, ask) : null;
-    const said = [body.trim(), voice ?? ""].filter(Boolean).join("\n");
+    const said = [body.trim(), voice ?? ""].filter(Boolean).join(PART);
     if (!said) return; // an image, or a voice note that could not be heard: a person reads it
     const r = await read(b, said, ask);
     if (!r || r === "nothing") return; // the writer could not be reached, or a thanks: the message stands in the conversation
