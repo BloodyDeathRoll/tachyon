@@ -193,23 +193,29 @@ test("9. (as decided: no deadline) with no answer the videos wait, nothing is ma
   month.setUTCMinutes(CARD_MINUTE, 0, 0);
   const resume = month.getTime() + (RESUME_EVERY - (CARD_MINUTE % RESUME_EVERY)) * 60_000;
   const calls = [];
-  const fetcher = async (url, init = {}) => (calls.push(`${init.method ?? "GET"} ${url}`), Response.json({ data: [] }));
+  const fetcher = async (url, init = {}) => (calls.push(decodeURIComponent(`${init.method ?? "GET"} ${url} ${init.body ?? ""}`)), Response.json({ id: "c1", status_code: "IN_PROGRESS", data: [] }));
+  const control = "2041-w53-09";   // a made, approved video due in the same run: the cron does send it
+  await planned("acme", control, "Control", "2041-12-31T06:30:00+00:00");
   const ran = [];
   const was = await env.DB.prepare("SELECT scheduled_at FROM posts WHERE client = 'acme' AND slot_id = ?").bind(slot).first();
   try {
     await env.DB.prepare("UPDATE clients SET publisher = 'worker', status = 'active', token_enc = ?, ig_user_id = '178' WHERE id = 'acme'").bind(await seal("tok", "token-secret")).run();
     await env.DB.prepare("UPDATE posts SET scheduled_at = ? WHERE client = 'acme' AND slot_id = ?").bind(new Date(month.getTime() - 86400_000).toISOString(), slot).run();
+    await env.DB.prepare("UPDATE posts SET state = 'QUEUED', r2_key = 'acme/control/v.mp4', scheduled_at = ? WHERE client = 'acme' AND slot_id = ?").bind(new Date(month.getTime() - 86400_000).toISOString(), control).run();
     for (const at of [month.getTime(), resume]) ran.push(await tick({ ...env, TOKEN_SECRET: "token-secret" }, at, fetcher));
   } finally {
     await env.DB.prepare("UPDATE clients SET publisher = 'local', token_enc = NULL, ig_user_id = NULL WHERE id = 'acme'").run();
     await env.DB.prepare("UPDATE posts SET scheduled_at = ? WHERE client = 'acme' AND slot_id = ?").bind(was.scheduled_at, slot).run();
+    await env.DB.prepare("DELETE FROM posts WHERE client = 'acme' AND slot_id = ?").bind(control).run();
   }
   assert.ok(Array.isArray(ran[0].cards) && Array.isArray(ran[1].resumed), JSON.stringify(ran));   // both looks ran, without an error
   for (const r of ran) {
     assert.ok(Array.isArray(r.acme), JSON.stringify(r));                                            // the account's publishing turn ran
     assert.ok(!r.acme.some((l) => /error|not connected/.test(l)), JSON.stringify(r.acme));          // connected, and nothing failed
   }
-  assert.deepEqual(calls.filter((c) => !c.startsWith("GET ")), []);   // nothing was sent to Instagram
+  const sent = calls.filter((c) => !c.startsWith("GET "));
+  assert.ok(sent.length > 0 && sent.every((c) => c.includes("acme/control/v.mp4") || !c.includes("mp4")), JSON.stringify(calls));   // the due video was sent
+  assert.ok(!calls.some((c) => c.includes(slot)), JSON.stringify(calls));                                                     // the waiting one never
   assert.equal((await blocker(ctx(), t)).status, "open");      // still waiting, not closed or failed by time
   assert.equal(await events(), before);                         // nothing escalated: no event at all on the task
   assert.equal((await produce()).includes(slot), false);        // nothing made
