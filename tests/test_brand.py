@@ -290,3 +290,146 @@ def test_a_caption_that_still_does_not_end_on_the_video_s_card_is_not_written(cl
     with pytest.raises(RuntimeError, match="does not fit the video's card"):
         K.follow_card("surf", "w01-03", ask=lambda p: "<caption>Hook line.\n\nNothing to do here.\n.\n.\n.\n#a #b #c</caption>")
     assert (sd / "caption.txt").read_text() == was
+
+
+def test_an_account_with_no_card_gets_one_made_from_its_own_files(clients, monkeypatch):
+    """Operator, 2026-12-19: Tachyon prepares the card itself; the member can change it any time."""
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\nA pottery studio in Haifa.\n")
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        return '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}'
+
+    assert B.draft_card("bare", ask) == {"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}
+    assert "clients/bare/brand.md" in asked[0] and "nothing of any\nother business" in asked[0]
+    assert B.ensure_card("bare", ask) is True
+    card = B.closing_card("bare")
+    assert (card["brand"], card["made_by"]) == ("Bare Studio", "tachyon")
+    assert B.draft_card("bare", ask) is None   # it has one now: never made over it
+    assert B.draft_card("surf", ask) is None   # nor over an account's own
+
+
+def test_a_made_card_is_never_another_account_s_and_not_made_without_files(clients):
+    assert B.draft_card("bare", lambda p: "{}") is None   # no brand files: nothing to make it from
+    (clients / "bare" / "brand.md").write_text("x")
+    other = '{"brand": "Surf Co", "cta": "Hi", "destination": {"kind": "link_in_bio"}}'
+    assert B.draft_card("bare", lambda p: other) is None   # another account's name
+    site = '{"brand": "Bare", "cta": "Hi", "destination": {"kind": "website_url", "value": "https://surf.example/x"}}'
+    assert B.draft_card("bare", lambda p: site) is None   # another account's site
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare"}') is None   # not whole
+    assert B.draft_card("bare", lambda p: "no json") is None
+    assert B.ensure_card("bare") is False   # the real Claude is not reached in tests: no card, nothing breaks
+
+
+def test_a_made_card_leads_only_to_its_link_in_bio_or_its_own_https_site(clients):
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    for dest in ('{"kind": "whatsapp", "value": "+972501234567"}', '{"kind": "website_url", "value": "http://bare.example"}', '{"kind": "other", "value": "x"}'):
+        assert B.draft_card("bare", lambda p, d=dest: f'{{"brand": "Bare", "cta": "Hi", "destination": {d}}}') is None, dest
+    got = B.draft_card("bare", lambda p: '{"brand": "Bare", "cta": "Hi", "destination": {"kind": "website_url", "value": "https://bare.example", "evil": 1}}')
+    assert got["destination"] == {"kind": "website_url", "value": "https://bare.example"}   # nothing but its kind and address
+    (clients / "coach" / "brand.md").write_text("# Dana Coaching\n")
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare", "cta": "Book with Dana Coaching", "destination": {"kind": "link_in_bio"}}') is None   # another account's title
+
+
+def test_a_draft_that_made_no_card_waits_a_day_before_it_is_tried_again(clients, monkeypatch, tmp_path):
+    monkeypatch.setattr(B, "_draft_marks", lambda: tmp_path)
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    calls = []
+
+    def fails(prompt, cwd=None):
+        calls.append(cwd)
+        raise RuntimeError("no answer")
+    monkeypatch.setattr(B, "_ask_claude", fails)
+    assert B.ensure_card("bare") is False and calls == [clients / "bare"]   # asked in the account's own folder
+    assert B.ensure_card("bare") is False and len(calls) == 1   # not again on the next plan check
+
+
+def test_a_card_the_member_began_is_never_replaced_by_one_made_for_them(clients):
+    import yaml as Y
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    g = Y.safe_load((clients / "bare" / "grants.yaml").read_text())
+    (clients / "bare" / "grants.yaml").write_text(Y.safe_dump({**g, "closing_card": {"brand": "Bare", "cta": ""}}))
+    assert B.draft_card("bare", lambda p: '{"brand": "X", "cta": "Y", "destination": {"kind": "link_in_bio"}}') is None
+
+
+def test_another_account_s_name_counts_only_as_a_whole_word_and_a_generic_title_not_at_all(clients):
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    (clients / "coach" / "brand.md").write_text("# Brand\n")   # a generic title names nobody
+    ok = B.draft_card("bare", lambda p: '{"brand": "Bare Studio", "cta": "Shop the brand new mugs", "destination": {"kind": "link_in_bio"}}')
+    assert ok and ok["cta"] == "Shop the brand new mugs"
+    (clients / "surf" / "brand.md").write_text("# Ace\n")
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare Studio", "cta": "Make space for clay", "destination": {"kind": "link_in_bio"}}')   # "ace" inside "space": not a name
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare Studio", "cta": "Better than Ace", "destination": {"kind": "link_in_bio"}}') is None
+
+
+def test_claude_s_limit_does_not_hold_the_draft_for_a_day(clients, monkeypatch, tmp_path):
+    from spine import limit as LIM
+    monkeypatch.setattr(B, "_draft_marks", lambda: tmp_path)
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    calls = []
+
+    def limited(prompt, cwd=None):
+        calls.append(1)
+        raise LIM.LimitReached("You've hit your limit · resets 3am")
+    monkeypatch.setattr(B, "_ask_claude", limited)
+    assert B.ensure_card("bare") is False and B.ensure_card("bare") is False
+    assert len(calls) == 2   # asked again on the next check
+
+
+def test_a_card_that_fails_to_save_never_breaks_the_plan_check_and_is_tried_again(clients, monkeypatch, tmp_path):
+    from spine import db as D
+    marks = tmp_path / "marks"
+    monkeypatch.setattr(B, "_draft_marks", lambda: marks)
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    answer = '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}'
+    calls, saves, fresh = [], [], []
+
+    class Online:
+        def card_draft(self, card):
+            saves.append(card)
+            if len(saves) == 1:
+                raise RuntimeError("HTTP 503")
+            return {"saved": False}   # the member saved a card meanwhile: theirs stands
+
+        def close(self):
+            pass
+    monkeypatch.setattr(D.DB, "for_client", classmethod(lambda cls, d: Online()))
+    monkeypatch.setattr(B, "_ask_claude", lambda p, cwd=None: calls.append(1) or answer)
+    real = B.C.load_grants
+    monkeypatch.setattr(B.C, "load_grants", lambda c, fresh_=False, **k: fresh.append(k.get("fresh")) or real(c, **k))
+    assert B.ensure_card("bare") is False   # the save failed: no error out of the plan check
+    assert not marks.exists()               # and not held a day: tried again on the next check
+    assert B.ensure_card("bare") is False and len(calls) == 2
+    assert True in fresh                     # not saved: the grants are read again, so the member's card is seen
+
+
+def test_the_online_lookup_or_the_reread_failing_never_breaks_the_plan_check(clients, monkeypatch, tmp_path):
+    from spine import db as D
+    monkeypatch.setattr(B, "_draft_marks", lambda: tmp_path / "marks")
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    monkeypatch.setattr(B, "_ask_claude", lambda p, cwd=None: '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}')
+
+    def down(cls, d):
+        raise RuntimeError("no network")
+    monkeypatch.setattr(D.DB, "for_client", classmethod(down))
+    assert B.ensure_card("bare") is False   # the Worker can't be reached: no error out of the check
+
+    done = []
+
+    class Saves:
+        def card_draft(self, card):
+            done.append(card)
+            return {"saved": True}
+
+        def close(self):
+            pass
+    monkeypatch.setattr(D.DB, "for_client", classmethod(lambda cls, d: Saves()))
+    real = B.C.load_grants
+
+    def reread(c, **k):
+        if done:   # only reading the settings again, after the save
+            raise RuntimeError("HTTP 503")
+        return real(c, **k)
+    monkeypatch.setattr(B.C, "load_grants", reread)
+    assert B.ensure_card("bare") is True    # saved, though the settings could not be read again

@@ -14,6 +14,8 @@
 
 import { system } from "./threads.ts";
 import { blocker, blockers, blockersOf, detach, events as blockerEvents, raise, type Raise } from "./blockers.ts";
+import { draftCard } from "./card.ts";
+import { requeue } from "./requeue.ts";
 import { HttpError } from "./http.ts";
 import { check, IllegalTransition } from "./state.ts";
 
@@ -539,6 +541,13 @@ export const OPS: Record<string, (c: Ctx, a: Args) => Promise<unknown>> = {
   },
   async blocker_events(c, a) {
     return blockerEvents(c, num(a.id, "id"));
+  },
+  /** A closing card Tachyon made for an account with none (spine/brand.py draft_card): saved unless the
+      account has its own, the card tasks resolved, the videos they held made. {saved, freed, making}. */
+  async card_draft(c, a) {
+    const card = a.card && typeof a.card === "object" && !Array.isArray(a.card) ? (a.card as Record<string, unknown>) : {};
+    const out = await draftCard(c, card);
+    return { ...out, making: out.freed.length ? (await requeue(c, out.freed)).making : [] };
   },
   /** The video was cancelled or expired: it leaves its blockers. The blockers it left. */
   async blocker_detach(c, a) {

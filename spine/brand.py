@@ -217,3 +217,156 @@ def cta_words(client: str | None, meta: dict | None = None) -> list[str]:
         return ["link in bio"]
     own = [card["cta"], *(card.get("caption_ctas") or [])]
     return ["link in bio", *filter(None, [domain(card)]), *(_text(e).rstrip(".→ ").lower() for e in own if _text(e).rstrip(".→ "))]
+
+
+# ── a card made for an account that has none ──────────────────────────────────
+DRAFT_FILES = ("brand.md", "product.md", "strategy.md", "funnel.md", "audience.md")
+
+
+def _ask_claude(prompt: str, cwd: Path | None = None) -> str:
+    """Claude with no tools at all: what it may know is in the prompt, nothing on disk."""
+    import subprocess
+    from . import limit as LIM
+    from . import plat
+    cmd, kw = plat.call(["claude", "-p", prompt, "--tools", "", "--model", plat.CLAUDE_MODEL])
+    r = subprocess.run(cmd, cwd=cwd or Path(__file__).resolve().parent.parent, capture_output=True, text=True, timeout=10 * 60, **kw)
+    LIM.check(r.returncode, r.stdout, r.stderr)
+    if r.returncode != 0:
+        raise RuntimeError(f"claude failed: {LIM.reason(r.returncode, r.stdout, r.stderr)[-300:]}")
+    return r.stdout
+
+
+GENERIC = {"brand", "brand voice", "about", "overview", "product", "strategy", "audience", "the brand", "business"}
+
+
+def unwritten(card: dict | None) -> bool:
+    """No card written at all: no name and no line. One begun (a name, no link) is the member's to
+    finish, never replaced by one made for them (the Worker checks it in its write too)."""
+    return not card or (not _text(card.get("brand")) and not _text(card.get("cta")))
+
+
+def _names_of(client: str) -> set[str]:
+    """What names another account: its card's brand and site, and its brand.md's title (not a
+    generic one like "Brand"). Read from this PC's own files and grants: an account not pulled here
+    is not known to it, which is the best this side can do; the Worker keeps a member's own card."""
+    out = set()
+    card = closing_card(client)
+    if card:
+        out |= {_text(card.get("brand")).lower(), (domain(card) or "").lower()}
+    p = C.client_dir(client) / "brand.md"
+    if p.exists():
+        m = re.search(r"^#\s+(.+)$", p.read_text(errors="replace"), re.M)
+        if m:
+            out.add(m.group(1).strip().lower())
+    return {n for n in out if len(n) >= 3 and n not in GENERIC}
+
+
+def draft_card(client: str, ask=None) -> dict | None:
+    """A closing card for an account with none, made from that account's own files only (operator,
+    2026-12-19: a card belongs to one business; when none is defined, Tachyon prepares one). The
+    files' text goes in the prompt and Claude runs with no tools, in the account's own folder: it
+    reads nothing else. None when the account has a whole card, has no files to make it from, or
+    the answer is not whole or names another account. Never written here: the caller saves it."""
+    if not unwritten(closing_card(client)):
+        return None
+    d = C.client_dir(client)
+    texts = [(n, (d / n).read_text(errors="replace")[:20000]) for n in DRAFT_FILES if (d / n).exists()]
+    if not texts:
+        return None
+    given = "\n\n".join(f"=== clients/{client}/{n} ===\n{t}" for n, t in texts)
+    prompt = f"""Write the closing card of the business "{client}": the last frame of each of its Instagram
+videos. Here are its own files, and only they may be used: nothing of any
+other business, app or account, and invent no link.
+
+{given}
+
+Answer with one JSON object and nothing else:
+{{"brand": "<the business's name exactly as it presents itself>",
+  "cta": "<one short call to action, its own words, e.g. Book a strategy call>",
+  "destination": {{"kind": "link_in_bio"}} or {{"kind": "website_url", "value": "<its own https:// address, only if the files give it>"}}}}
+Never "comment for the link". When unsure where it leads, use link_in_bio."""
+    out = ask(prompt) if ask else _ask_claude(prompt, cwd=d)
+    m = re.search(r"\{.*\}", out, re.S)
+    if not m:
+        return None
+    import json
+    try:
+        got = json.loads(m.group(0))
+    except ValueError:
+        return None
+    dest = got.get("destination") if isinstance(got.get("destination"), dict) else {}
+    if dest.get("kind") == "link_in_bio":
+        dest = {"kind": "link_in_bio"}
+    elif dest.get("kind") == "website_url" and isinstance(dest.get("value"), str) and dest["value"].strip().lower().startswith("https://"):
+        dest = {"kind": "website_url", "value": dest["value"].strip()}
+    else:
+        return None
+    card = {"brand": got.get("brand"), "cta": got.get("cta"), "destination": dest}
+    if missing(card) or not all(isinstance(card[k], str) and 0 < len(card[k].strip()) <= 120 for k in ("brand", "cta")):
+        return None
+    said = " ".join([card["brand"], card["cta"], dest.get("value", "")]).lower()
+    for other in C.list_clients():   # nothing that names another account: its name, its site, its title
+        if other != client and any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", said) for n in _names_of(other)):
+            return None
+    return {"brand": card["brand"].strip(), "cta": card["cta"].strip(), "destination": dest}
+
+
+DRAFT_WAIT = 24 * 3600   # seconds: a draft that made no card is tried again after this, not on every plan check
+
+
+def _draft_marks() -> Path:
+    """Where a draft that made no card is noted (this PC's ~/.tachyon)."""
+    from . import remote as R
+    return R.home()
+
+
+def ensure_card(client: str, ask=None) -> bool:
+    """Before a plan is checked: an account with no card gets one made for it from its own files
+    (`draft_card`), saved online (the Worker keeps a member's own card and resolves the card task)
+    or in grants.yaml with no Worker. True when one was saved. A failure leaves the task as it is."""
+    import sys
+    import time
+    mark = _draft_marks() / f"card-draft-{client}"
+    if ask is None and mark.exists() and time.time() - mark.stat().st_mtime < DRAFT_WAIT:
+        return False   # an answer that made no card came lately: the member's task stands until then
+
+    def refused() -> bool:   # Claude answered and no card came of it: not asked again for a day
+        if ask is None:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.touch()
+        return False
+    from . import limit as LIM
+    try:
+        card = draft_card(client, ask)
+    except LIM.LimitReached as e:   # Claude's limit: tried again on the next check, not held a day
+        print(f"{client}: no closing card made: {e}", file=sys.stderr)
+        return False
+    except Exception as e:  # noqa: BLE001 — no card made: the member's task stands, nothing breaks
+        print(f"{client}: no closing card made: {e}", file=sys.stderr)
+        return refused()
+    if not card:
+        return refused()
+    from .db import DB
+    db = None
+    try:
+        db = DB.for_client(C.client_dir(client))
+        if hasattr(db, "card_draft"):
+            saved = bool(db.card_draft(card).get("saved"))
+        else:
+            g = C.load_grants(client, fresh=True)
+            g["closing_card"] = {**card, "made_by": "tachyon"}
+            C.save_grants(client, g)
+            saved = True
+    except Exception as e:  # noqa: BLE001 — the save failed, not Claude: tried again on the next check
+        print(f"{client}: closing card made but not saved: {e}", file=sys.stderr)
+        return False
+    finally:
+        if db is not None:
+            db.close()
+    try:
+        C.load_grants(client, fresh=True)   # saved: the plan reads it next; not saved: the member's own card stands
+    except Exception as e:  # noqa: BLE001 — read again on the next check; what was saved stays saved
+        print(f"{client}: settings not read again: {e}", file=sys.stderr)
+    if saved:
+        print(f"{client}: closing card made from its own files: {card['brand']} · {card['cta']}", file=sys.stderr)
+    return saved

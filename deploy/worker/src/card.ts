@@ -59,6 +59,7 @@ export function parseCard(form: FormData, before: Json | null, words = false): P
   const f = (k: string) => text(form.get(k));
   const errors: Record<string, string> = {};
   const card: Json = words ? {} : { ...(before ?? {}) };
+  delete card.made_by;   // saved by the member: theirs now, not the one Tachyon made for them
   for (const k of ["brand", "cta"] as const) {
     const v = f(k);
     if (!v) errors[k] = k === "brand" ? "Write the name exactly as it should appear." : "Write the call to action, word for word.";
@@ -143,15 +144,42 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json
   return done;
 }
 
+/** A card Tachyon made for an account that had none, from the account's own files (a PC, spine/brand.py
+    draft_card): saved as the account's, marked made for it, and the tasks for a missing card resolve.
+    Only where the account has written no card at all, checked in the write itself: a member's save
+    landing meanwhile stands, and so does a card they began. The Worker trusts nothing of it but a name, a line and a destination it rebuilds. A logo
+    task stays: no logo was given. The videos it freed. */
+export async function draftCard(c: Ctx, given: Json): Promise<{ saved: boolean; freed: string[] }> {
+  const line = (v: unknown) => (typeof v === "string" && v.trim() && v.trim().length <= 120 ? v.trim() : null);
+  const d = given.destination && typeof given.destination === "object" ? (given.destination as Json) : {};
+  const url = typeof d.value === "string" ? d.value.trim() : "";
+  const destination = d.kind === "link_in_bio" ? { kind: "link_in_bio" } : d.kind === "website_url" && /^https:\/\/[^\s/$.?#][^\s]*$/i.test(url) && url.length <= 300 ? { kind: "website_url", value: url } : null;
+  const brand = line(given.brand);
+  const cta = line(given.cta);
+  if (!brand || !cta || !destination) throw new HttpError(400, "card", "a made card is a name, a call to action and a link in bio or an https:// address");
+  const card: Json = { brand, cta, destination, made_by: "tachyon" };
+  // only where the account has written no card at all: not a name, not a line. One it began (a name,
+  // no link) is the member's to finish, its task says what is left
+  const none = "trim(COALESCE(json_extract(grants, '$.closing_card.brand'), '')) = '' AND trim(COALESCE(json_extract(grants, '$.closing_card.cta'), '')) = ''";
+  const r = await c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = ? AND ${none}`).bind(JSON.stringify(card), c.client).run();
+  if (!r.meta.changes) return { saved: false, freed: [] };   // the account's own stands
+  const freed: string[] = [];
+  for (const b of (await blockers(c)).filter((x) => x.assignee === "member" && (x.type === "missing_closing_card" || x.type === "missing_link_or_destination"))) {
+    freed.push(...b.videos.filter((v) => v.resolved_at == null).map((v) => v.slot_id));
+    await resolveAll(c, b, card, "system");
+  }
+  return { saved: true, freed };
+}
+
 /** Every video of an account task resolved with the card, and the task with them. */
-async function resolveAll(c: Ctx, b: Blocker, card: Json): Promise<Blocker> {
+async function resolveAll(c: Ctx, b: Blocker, card: Json, actor: "member" | "system" = "member"): Promise<Blocker> {
   const value = JSON.stringify({ closing_card: { brand: card.brand, cta: card.cta, destination: card.destination } });
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE blocker_videos SET value = ?, resolved_at = ? WHERE blocker_id = ? AND client = ? AND resolved_at IS NULL").bind(value, c.now, b.id, c.client),
-    c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, 'member', 'supplied', NULL, 'account', ?)").bind(b.id, c.client, c.now, c.by, value),
+    c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, ?, 'supplied', NULL, 'account', ?)").bind(b.id, c.client, c.now, c.by, actor, value),
   ]);
-  const done = await move(c, b.id, "resolved", "member", { why: "the account's closing card is whole" });
-  await system(c, `task:${b.id}`, "Closing card saved. Every video uses it from now on.");   // after: a retry finds the task done and says nothing twice
+  const done = await move(c, b.id, "resolved", actor, { why: actor === "system" ? "Tachyon made the account's closing card from its own files" : "the account's closing card is whole" });
+  await system(c, `task:${b.id}`, actor === "system" ? "We made your closing card from your brand files. Every video uses it; change it any time in Settings." : "Closing card saved. Every video uses it from now on.");   // after: a retry finds the task done and says nothing twice
   return done;
 }
 
