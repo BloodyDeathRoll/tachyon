@@ -10,6 +10,7 @@ import type { Ctx } from "./db.ts";
 import { insertJob } from "./jobs.ts";
 
 const KEY = /^[\w-]{8,64}$/;
+const MISSED_MS = 24 * 60 * 60 * 1000;   // how far back a retry makes what a stopped submission left
 const NOT_MADE = new Set(["IDEA", "BRIEFED", "SCRIPTED"]); // a video that has not been made yet (spine/state.py)
 
 /** True the first time this submission's key is seen for the client; false for a repeat. A
@@ -56,10 +57,10 @@ export async function missed(c: Ctx): Promise<string[]> {
 async function unqueued(c: Ctx): Promise<string[]> {
   const rows = (await c.env.DB.prepare(
     "SELECT DISTINCT v.slot_id FROM blocker_videos v JOIN posts p ON p.client = v.client AND p.slot_id = v.slot_id"
-    + " WHERE v.client = ?1 AND v.resolved_at IS NOT NULL AND p.state IN ('IDEA', 'BRIEFED', 'SCRIPTED')"
+    + " WHERE v.client = ?1 AND v.resolved_at > ?2 AND p.state IN ('IDEA', 'BRIEFED', 'SCRIPTED')"   // freed lately: a retry comes within minutes, never an old video
     + ` AND NOT EXISTS (SELECT 1 FROM blocker_videos h JOIN blockers b ON b.id = h.blocker_id WHERE h.client = ?1 AND b.client = ?1 AND h.slot_id = v.slot_id AND h.resolved_at IS NULL AND b.status IN (${LIVE_SQL}))`
     + " AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.client = ?1 AND j.slot_id = v.slot_id AND j.kind = 'produce' AND j.created_at >= v.resolved_at)",
-  ).bind(c.client).all<{ slot_id: string }>()).results;
+  ).bind(c.client, c.now - MISSED_MS).all<{ slot_id: string }>()).results;
   return rows.map((r) => r.slot_id);
 }
 

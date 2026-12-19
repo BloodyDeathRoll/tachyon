@@ -15,7 +15,7 @@ let mf;
 let env;
 let lines;
 const SLOTS = ["2035-w04-01", "2035-w04-02", "2035-w04-03"];
-const MORE = ["2035-w04-04", "2035-w04-05", "2035-w04-06"];
+const MORE = ["2035-w04-04", "2035-w04-05", "2035-w04-06", "2035-w04-07"];
 const ctx = () => ({ env, client: "rosa", by: 1, now: Date.now() });
 const words = (n, w) => Array.from({ length: n }, () => "מילה").join(" ") + ` ${w}`;
 
@@ -110,4 +110,12 @@ test("a submission that stopped after its lines were taken: the member's retry m
   assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 1);
   await call("POST", `/rosa/needs/${id}`, { key: "k-stopped-1", [`l:${slot}`]: "the x line" });   // and again: still one
   assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 1);
+});
+
+test("a video freed long ago with no job is left alone by a later submission", async () => {
+  const slot = "2035-w04-07";
+  const id = (await raise(ctx(), { type: "missing_spoken_lines", scope: "video", scope_key: slot, title: "Write the lines you say", videos: [{ slot_id: slot, need: { must_say: ["x"] } }] })).id;
+  await submit({ ...ctx(), now: Date.now() - 2 * 24 * 60 * 60 * 1000 }, id, { [slot]: "the x line" });   // two days ago
+  await call("POST", `/rosa/needs/${id}`, { key: "k-old-one-1", [`l:${slot}`]: "the x line" });
+  assert.equal((await produce()).filter((j) => j.slot_id === slot).length, 0);
 });
