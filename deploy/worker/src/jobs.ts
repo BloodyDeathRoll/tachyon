@@ -4,7 +4,7 @@
 import { HOST_SERVES } from "./members.ts";
 
 export const JOB_KINDS = new Set(["plan", "auto", "produce", "revise", "formats", "caption", "voice", "upload", "spec", "track", "learn", "pc"]); // pc: work a PC started on its own (a film rebuilt by hand), registered running so the page shows it // learn: the industry study of a new client (spine/learn.py). track: mix an Instagram song picked online (spine/worker.py)
-export const ONCE_KINDS = new Set(["plan", "auto", "produce", "revise", "track", "learn"]); // the same command already waiting or running is the same job (a double click)
+export const ONCE_KINDS = new Set(["plan", "auto", "produce", "revise", "track", "learn", "cta"]); // the same command already waiting or running is the same job (a double click)
 export const ONCE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface JobRow {

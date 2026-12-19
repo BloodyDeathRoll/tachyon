@@ -56,7 +56,8 @@ ID = re.compile(r"[^\w-]+")
 # what a job of each kind may run: module, subcommand, then the job's client and slot (or the
 # week for plan; nothing more for auto, the cron's daily `week auto`)
 ARGV = {"plan": ("spine.week", "prepare"), "auto": ("spine.week", "auto"), "produce": ("spine.manual", "produce"),
-        "revise": ("spine.revise", "run"), "formats": ("spine.formats", "make"), "caption": ("spine.caption", "write")}
+        "revise": ("spine.revise", "run"), "formats": ("spine.formats", "make"), "caption": ("spine.caption", "write"),
+        "cta": ("spine.caption", "cta")}
 NO_SLOT = {"plan", "auto"}
 PULL_WAIT = 5   # seconds between pull tries: a blip, not a minute
 TOKEN_LEFT = 90 * 24 * 3600   # seconds: this PC's token is swapped for a new one with less life left (it is minted for 180 days)

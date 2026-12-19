@@ -1,6 +1,7 @@
 """The post text (caption.txt): one structure for every post, planned, generated or uploaded.
 
     python -m spine.caption write <client> <slot>    # an uploaded video: write its caption from the video
+    python -m spine.caption cta <client> <slot>      # the video's own closing card changed: its call to action follows
     python -m spine.caption credit <client> <slot>   # set the footage credit line from the slot's film
 
 Structure (the operator's edited w44 captions, 2026-10-28):
@@ -44,9 +45,10 @@ ROOT = Path(__file__).resolve().parent.parent
 MAX = 2200
 SPACER = ".\n.\n."
 
-def rules(client: str | None = None) -> str:
-    """The caption structure, with the client's own CTA (its closing card): never another account's."""
-    cta, urls = B.caption_cta(client)
+def rules(client: str | None = None, meta: dict | None = None) -> str:
+    """The caption structure, with the client's own CTA (its closing card, or the video's own words
+    over it: `meta`): never another account's."""
+    cta, urls = B.caption_cta(client, meta)
     app = B.app(client) if client else None   # the surf app's own words and numbers stay its own
     words = "plain surfer words" if app else "plain words"
     facts = 'e.g. "3,056 spots, 16 days out, four updates a day. Free."' if app else "only numbers product.md gives"
@@ -112,7 +114,7 @@ def normalize(text: str, fallback_tags: list[str] | None = None) -> str:
     return out + "\n"
 
 
-def lint(text: str, client: str | None = None) -> list[str]:
+def lint(text: str, client: str | None = None, meta: dict | None = None) -> list[str]:
     """Problems that keep a caption off the structure; empty means it fits. `client`: its own
     site and CTA lines count as the call to action (its closing card), beside "link in bio"."""
     t = text.strip()
@@ -124,7 +126,7 @@ def lint(text: str, client: str | None = None) -> list[str]:
         issues.append("no '.' '.' '.' spacer right above the hashtags")
     if not lines or not HASHTAG_LINE.match(lines[-1]):
         issues.append("the last line must be exactly three hashtags")
-    ctas = B.cta_words(client)
+    ctas = B.cta_words(client, meta)
     if not any(w in t.lower() for w in ctas):
         issues.append(f"no CTA ({' or '.join(ctas[:2][::-1])})")
     bad = sorted({m.group(0) for l in lines if not CREDIT_LINE.match(l) for m in TECH.finditer(l)})
@@ -210,17 +212,17 @@ def _between(out: str) -> str:
     return m.group(1)
 
 
-def ensure(client: str, text: str, context: str = "", ask=None) -> str:
+def ensure(client: str, text: str, context: str = "", ask=None, meta: dict | None = None) -> str:
     """Normalise; if it still does not fit and `ask` is given, have Claude fix it (once)."""
     tags = usual_tags(client)
     t = normalize(text, tags)
-    issues = lint(t, client)
+    issues = lint(t, client, meta)
     if not issues or ask is None:
         return t
     c = f"clients/{client}"
     fixed = ask(f"""Rewrite this Instagram caption so it fits the structure. Keep its meaning and wording
 where you can. Read {c}/brand.md and {c}/product.md first (numbers only from product.md).
-{rules(client)}
+{rules(client, meta)}
 
 Problems now: {'; '.join(issues)}
 {context}
@@ -291,9 +293,40 @@ Answer with the caption between <caption> and </caption> and nothing else.""")
     return text
 
 
+def follow_card(client: str, slot: str, ask=_claude) -> str:
+    """A video's caption ends on the card the video ends on (operator, 2026-12-19): its own words
+    over the account's, or the account's again once the video's own are gone. Only the call to
+    action changes; the rest of the caption stays word for word."""
+    sd = C.client_dir(client) / "posts" / slot
+    meta = json.loads((sd / "meta.json").read_text()) if (sd / "meta.json").exists() else {}
+    cap = sd / "caption.txt"
+    text = cap.read_text() if cap.exists() else ""
+    if not text.strip():
+        return ""   # no caption yet: the one written later follows the card by its rules
+    cta, urls = B.caption_cta(client, meta)
+    out = ask(f"""This Instagram caption's call to action must match the end card of its video now.
+{cta} The caption carries no {urls}.
+
+Change only the call to action (and any line that names the old one's link or site). Keep every
+other line exactly as it is, the hashtags too. Short, casual, no em dashes, never "comment for the link".
+
+Caption:
+<caption>
+{text.strip()}
+</caption>
+
+Answer with the caption between <caption> and </caption> and nothing else.""")
+    new = ensure(client, _between(out), ask=ask, meta=meta)
+    cap.write_text(new)
+    return new
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "credit":   # set the footage credit line from the slot's film
         print("changed" if credit_slot(argv[1], argv[2]) else "as it was")
+        return 0
+    if len(argv) == 3 and argv[0] == "cta":   # the video's own card changed: its caption's call to action follows
+        print(follow_card(argv[1], argv[2]))
         return 0
     if len(argv) == 3 and argv[0] == "write":
         try:
