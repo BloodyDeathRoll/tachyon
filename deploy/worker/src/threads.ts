@@ -69,8 +69,9 @@ export async function fileOf(f: unknown): Promise<{ bytes: Uint8Array; ext: stri
   return { bytes, ext: t[0], type: t[1], name: ((f as File).name || `file.${t[0]}`).replace(/[^\w. -]/g, "_").slice(0, 80) };
 }
 
-/** Post a message on a thread of this client's (`target` already checked). */
-export async function say(c: Ctx & { env: { MEDIA?: R2Bucket } }, target: string, author: Author, body: string, file: { bytes: Uint8Array; ext: string; type: string; name: string } | null = null): Promise<number> {
+/** Post a message on a thread of this client's (`target` already checked). Its id, and `fresh`:
+    false when it was the same message sent again moments ago (a double click), written once. */
+export async function say(c: Ctx & { env: { MEDIA?: R2Bucket } }, target: string, author: Author, body: string, file: { bytes: Uint8Array; ext: string; type: string; name: string } | null = null): Promise<{ id: number; fresh: boolean }> {
   const text = body.trim().slice(0, BODY_MAX);
   if (!text && !file) throw new HttpError(400, "body", "write something or attach a file");
   // a file is kept under its content's hash: the same file sent twice is one object, never an orphan
@@ -87,9 +88,9 @@ export async function say(c: Ctx & { env: { MEDIA?: R2Bucket } }, target: string
   const SAME = "SELECT id FROM messages WHERE client = ?1 AND target = ?2 AND author = ?3 AND by IS ?4 AND body = ?5 AND file_key IS ?6 AND at > ?10";
   const r = await c.env.DB.prepare(`INSERT INTO messages (client, target, author, by, body, file_key, file_name, file_type, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE NOT EXISTS (${SAME})`)
     .bind(c.client, target, author, by, text, key, file?.name ?? null, file?.type ?? null, c.now, c.now - SAME_MS).run();
-  if (r.meta.changes) return r.meta.last_row_id;
+  if (r.meta.changes) return { id: r.meta.last_row_id, fresh: true };
   const same = await c.env.DB.prepare(`${SAME} ORDER BY id DESC LIMIT 1`).bind(c.client, target, author, by, text, key, null, null, null, c.now - SAME_MS).first<{ id: number }>();
-  return same?.id ?? 0;
+  return { id: same?.id ?? 0, fresh: false };
 }
 
 /** Tachyon's own line on a thread: "Lines received", "Being made now", "Ready for your review".

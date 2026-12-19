@@ -39,7 +39,7 @@ import { noClient, renderAdmin } from "./admin.ts";
 import { upload as audienceUpload } from "./audience.ts";
 import { metas, renderInsights } from "./insights.ts";
 import { prepareWeek, renderOverview } from "./overview.ts";
-import { draftTask, helpTask, renderTask, submitTask, suggestTask } from "./needs.ts";
+import { applyTask, draftTask, helpTask, renderTask, submitTask, suggestTask } from "./needs.ts";
 import { brandLogo, renderBrand, saveBrand } from "./brand.ts";
 import { LOGO_MAX } from "../card.ts";
 import { FILE_MAX } from "../threads.ts";
@@ -165,10 +165,11 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       return req.method === "GET" ? renderSetup(page, url.searchParams) : setupPost(page, req);
     });
   }
-  if (kind === "needs" && slot !== undefined && (parts.length === 3 || (parts.length === 4 && (action === "draft" || action === "suggest" || action === "help") && req.method === "POST"))) {
+  if (kind === "needs" && slot !== undefined && (parts.length === 3 || (parts.length === 4 && (action === "draft" || action === "suggest" || action === "help" || action === "apply") && req.method === "POST"))) {
     return catching(`${path(client)}/needs/${slot}`, async () => {
       const page = await pageFor();
       if (action === "help") return helpTask(page, slot);
+      if (action === "apply") return applyTask(page, slot, await formOf(req), await posts(page.c, null), await metas(page.c));
       if (action === "draft" || action === "suggest") {   // the page's own fetches: JSON in, a refusal as JSON out
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         try {
@@ -190,7 +191,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
       const len = Number(req.headers.get("Content-Length"));   // the size is known before the body is read: formData() buffers it all
       if (!Number.isInteger(len) || len <= 0) throw new HttpError(411, "length", "the message needs a Content-Length: a browser sends one");
       if (len > FILE_MAX + 64 * 1024) throw new HttpError(413, "size", "the file is larger than 10 MB");
-      return postThread(page, await formOf(req));
+      return postThread(page, await formOf(req), fetcher);
     });
   }
   if (kind === "settings" && slot === "brand" && (parts.length === 3 || (parts.length === 4 && action === "logo" && req.method === "GET"))) {

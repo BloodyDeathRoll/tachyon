@@ -5,11 +5,24 @@
 //   GET  /<client>/files/<id>       a message's file
 
 import { BODY_MAX, FILE_MAX, fileOf, fileOfMessage, messages, say, targetOf, type Message } from "../threads.ts";
+import type { Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
 import { esc, icon, path, redirect, when, type Page } from "./shell.ts";
 import { actorOf } from "./needs.ts";
+import { geminiParts, proposalsOf, understand, type Proposal } from "../understand.ts";
 
 const WHO: Record<string, string> = { member: "You", operator: "Tachyon team", system: "Tachyon" };
+
+/** What Tachyon understood from a member's message: the lines per video, to use or set aside. */
+function proposal(p: Page, x: Proposal, back: string): string {
+  const head = x.status === "applied" ? "Used." : x.status === "dismissed" ? "Set aside." : "Here is what I understood. Use it?";
+  const heard = x.heard ? `<p class=theard><small>I heard</small><span dir=auto>${esc(x.heard)}</span></p>` : "";
+  const vids = x.values.map((v) => `<li><b dir=auto>${esc(v.title)}</b><p dir=auto>${esc(v.text)}</p></li>`).join("");
+  const act = x.status !== "pending" ? "" : `<form method=post action='${path(p.client.id)}/needs/${x.blocker_id}/apply' class=tpact>`
+    + `<input type=hidden name=key value='${crypto.randomUUID()}'><input type=hidden name=proposal value='${x.id}'><input type=hidden name=back value='${esc(back)}'>`
+    + `<button class='btn pri' name=do value=use>Use these lines</button><button class='btn sec' name=do value=dismiss>Not right</button></form>`;
+  return `<li class='tmsg system tprop ${x.status}'><div class=tmeta><b>Tachyon</b></div><p>${head}</p>${heard}<ul class=tpvals>${vids}</ul>${act}</li>`;
+}
 
 function line(p: Page, m: Message): string {
   const who = m.author === "member" && m.by !== p.user.id ? (m.name ?? "A member") : m.author === "operator" && p.user.admin && m.by === p.user.id ? "You (team)" : WHO[m.author] ?? m.author;
@@ -22,7 +35,8 @@ function line(p: Page, m: Message): string {
 /** The conversation card for a target of this client's ("task:<id>" or "video:<slot>"); `back`: the page it is on. */
 export async function threadCard(p: Page, target: string, back: string, hint: string): Promise<string> {
   const all = await messages(p.c, target);
-  const list = all.length ? `<ol class=tlist>${all.map((m) => line(p, m)).join("")}</ol>` : `<p class=hint>${esc(hint)}</p>`;
+  const read = await proposalsOf(p.c, all.filter((m) => m.author === "member").map((m) => m.id));
+  const list = all.length ? `<ol class=tlist>${all.map((m) => line(p, m) + (read.has(m.id) ? proposal(p, read.get(m.id)!, back) : "")).join("")}</ol>` : `<p class=hint>${esc(hint)}</p>`;
   return `<section class='card thread' id=thread><h2>${icon("edit", 18)}Conversation</h2>${list}`
     + `<form method=post action='${path(p.client.id)}/thread' enctype=multipart/form-data class=tform><input type=hidden name=target value='${esc(target)}'><input type=hidden name=back value='${esc(back)}'>`
     + `<textarea name=body rows=3 maxlength=${BODY_MAX} dir=auto placeholder='Write a message' aria-label='Write a message'></textarea>`
@@ -31,11 +45,15 @@ export async function threadCard(p: Page, target: string, back: string, hint: st
 }
 
 /** POST /<client>/thread: a message from the member or the operator. */
-export async function postThread(p: Page, form: FormData): Promise<Response> {
+export async function postThread(p: Page, form: FormData, fetcher: Fetcher = fetch): Promise<Response> {
   const target = await targetOf(p.c, form.get("target"));   // another client's task or video: 404
   const file = await fileOf(form.get("file"));
   if (file && "error" in file) throw new HttpError(400, "file", file.error);
-  await say({ ...p.c, env: p.env }, target, await actorOf(p), String(form.get("body") ?? ""), file);
+  const actor = await actorOf(p);
+  const body = String(form.get("body") ?? "");
+  const sent = await say({ ...p.c, env: p.env }, target, actor, body, file);
+  // the member's own words on a spoken-lines task: read once, and offered back to confirm (src/understand.ts)
+  if (actor === "member" && sent.fresh && p.env.GEMINI_API_KEY) await understand(p.c, target, sent.id, body, file, geminiParts(p.env.GEMINI_API_KEY, fetcher));
   const back = String(form.get("back") ?? "");
   const home = path(p.client.id);
   return redirect(`${back === `${home}` || back.startsWith(`${home}/`) ? back : home}#thread`);   // only back into this client's pages
