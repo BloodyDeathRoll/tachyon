@@ -183,9 +183,21 @@ def end_card(client: str, card: dict | None) -> str:
 OWN = "The end card is this account's own: no other brand's name, link or logo anywhere in the video."
 
 
-def caption_cta(client: str | None) -> tuple[str, str]:
-    """For the caption rules, from the client's card: the sentence on the CTA, and which URLs a caption never carries."""
-    card = closing_card(client) if client else None
+def _caption_card(client: str | None, meta: dict | None) -> dict | None:
+    """The card a caption follows: the video's own words over the account's (`meta`). A video whose
+    own card changes the CTA or where it leads drops the account's caption endings: they name the
+    account's line and site, not the video's (operator, 2026-12-19)."""
+    card = closing_card(client, meta) if client else None
+    base = closing_card(client) if client else None
+    if card and base and (card.get("cta") != base.get("cta") or card.get("destination") != base.get("destination")):
+        card = {k: v for k, v in card.items() if k != "caption_ctas"}   # a video's card that says the same keeps them
+    return card
+
+
+def caption_cta(client: str | None, meta: dict | None = None) -> tuple[str, str]:
+    """For the caption rules, from the card the video ends on (`meta`: its own words over the
+    account's): the sentence on the CTA, and which URLs a caption never carries."""
+    card = _caption_card(client, meta)
     if missing(card):
         return 'The CTA is "Link in bio.".', "any URL"
     site = domain(card)
@@ -197,9 +209,10 @@ def caption_cta(client: str | None) -> tuple[str, str]:
     return "The CTA is the account's own line; vary the ending: " + ", ".join(f'"{e}"' for e in ends) + ".", "any URL"
 
 
-def cta_words(client: str | None) -> list[str]:
-    """What counts as a call to action in a caption of the client: "link in bio", its site, its own lines."""
-    card = closing_card(client) if client else None
+def cta_words(client: str | None, meta: dict | None = None) -> list[str]:
+    """What counts as a call to action in a caption of the client: "link in bio", its site, its own
+    lines; with a video's `meta`, those of the card that video ends on."""
+    card = _caption_card(client, meta)
     if missing(card):
         return ["link in bio"]
     own = [card["cta"], *(card.get("caption_ctas") or [])]

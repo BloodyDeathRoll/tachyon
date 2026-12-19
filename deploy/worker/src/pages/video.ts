@@ -678,14 +678,22 @@ export async function act(p: Page, slot: string, action: string, form: FormData,
     }
     case "card": {   // this video's own words on the closing card, or the account's again
       if (CAPTION_LOCKED.has(row.state) || row.published_at) throw new HttpError(409, "locked", "the video is out or going out");
+      // the caption's call to action follows the card the video ends on (operator, 2026-12-19): a PC rewrites it
+      const ask = (k: Json | null) => JSON.stringify(((c) => c && [c.cta, c.destination])(k));
+      const was = ask(cardFor(p.client.grants, s.meta));
+      const follow = async (meta: Json) => {
+        if (s.caption && ask(cardFor(p.client.grants, meta)) !== was) await enqueue(s, "cta", { argv: ["spine.caption", "cta", p.client.id, slot] });
+      };
       if (form.get("reset") === "1") {
         const { closing_card: _, ...rest } = s.meta;
         await setFiles(s, { "meta.json": JSON.stringify(rest, null, 2) + "\n" });
+        await follow(rest);
         return redirect(back);
       }
       const { card, errors } = parseCard(form, null, true);
       if (Object.keys(errors).length) throw new HttpError(400, "card", Object.values(errors).join(" "));
       await setMeta(s, { closing_card: card });
+      await follow({ ...s.meta, closing_card: card });
       return redirect(back);
     }
     case "ailabel":

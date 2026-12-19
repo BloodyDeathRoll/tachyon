@@ -241,3 +241,52 @@ def test_a_pc_takes_only_the_logo_the_card_names_and_goes_on_without_one(clients
         raise C.R.RemoteError(404, "logo", "no logo")
     monkeypatch.setattr(C.R, "call", gone)
     assert C._pull_logo("coach", card) is None   # not uploaded yet: the pull goes on
+
+
+def test_a_video_s_own_card_is_what_its_caption_ends_on(clients):
+    """Operator, 2026-12-19: a member who changes a video's card to "Join the workshop" gets that in the caption too."""
+    own = {"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://workshop.example/"}}}
+    cta, urls = B.caption_cta("surf", own)
+    assert "workshop.example" in cta and "surf.example" not in cta and urls == "URLs other than workshop.example"
+    assert "surf.example" not in B.cta_words("surf", own)   # the account's caption endings name its own site, not the video's
+    tail = "\n\nb\n.\n.\n.\n#a #b #c\n"
+    assert any("no CTA" in i for i in K.lint("Hook. surf.example" + tail, "surf", own))
+    assert K.lint("Hook. workshop.example" + tail, "surf", own) == []
+    assert B.caption_cta("surf", {"closing_card": {"brand": "Surf Co Kids"}}) == B.caption_cta("surf")   # only the name changed: the same CTA
+
+
+def test_the_caption_s_call_to_action_follows_the_video_s_card(clients):
+    sd = clients / "surf" / "posts" / "w01-02"
+    sd.mkdir(parents=True)
+    (sd / "meta.json").write_text(json.dumps({"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://workshop.example/"}}}))
+    (sd / "caption.txt").write_text("Hook line.\n\nWhat it shows.\nFree at surf.example, link in bio.\n.\n.\n.\n#a #b #c\n")
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        return "<caption>Hook line.\n\nWhat it shows.\nJoin the workshop at workshop.example.\n.\n.\n.\n#a #b #c</caption>"
+
+    out = K.follow_card("surf", "w01-02", ask=ask)
+    assert "workshop.example" in out and "surf.example" not in out
+    assert (sd / "caption.txt").read_text() == out
+    assert "workshop.example" in asked[0] and "Keep every\nother line exactly as it is" in asked[0]
+    (sd / "caption.txt").write_text("")
+    assert K.follow_card("surf", "w01-02", ask=ask) == "" and len(asked) == 1   # no caption yet: nothing to change
+
+
+def test_a_video_card_that_says_the_same_keeps_the_account_s_caption_endings(clients):
+    same = {"closing_card": {"brand": "Surf Co Kids", "cta": SURF["cta"], "destination": SURF["destination"]}}   # what the page saves on a new name
+    assert B.cta_words("surf", same) == B.cta_words("surf")
+    tail = "\n\nb\n.\n.\n.\n#a #b #c\n"
+    assert K.lint("Hook. Free at surf.example, link in bio." + tail, "surf", same) == []
+
+
+def test_a_caption_that_still_does_not_end_on_the_video_s_card_is_not_written(clients):
+    sd = clients / "surf" / "posts" / "w01-03"
+    sd.mkdir(parents=True)
+    (sd / "meta.json").write_text(json.dumps({"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://workshop.example/"}}}))
+    was = "Hook line.\n\nFree at surf.example, link in bio.\n.\n.\n.\n#a #b #c\n"
+    (sd / "caption.txt").write_text(was)
+    with pytest.raises(RuntimeError, match="does not fit the video's card"):
+        K.follow_card("surf", "w01-03", ask=lambda p: "<caption>Hook line.\n\nNothing to do here.\n.\n.\n.\n#a #b #c</caption>")
+    assert (sd / "caption.txt").read_text() == was
