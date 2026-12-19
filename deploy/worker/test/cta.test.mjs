@@ -51,3 +51,11 @@ test("no caption yet: the card changes, nothing is queued (the caption written l
   assert.equal(await card(slot, { brand: "Rosa", cta: "Join the workshop", kind: "website_url", value: "https://rosa.surf/workshop", handle: "" }), 303);
   assert.deepEqual(await jobs(slot), []);
 });
+
+test("a second change while the first rewrite waits is a rewrite of its own: the newest card wins", async () => {
+  const slot = "2039-w01-01";
+  const n = (await jobs(slot)).length;
+  assert.equal(await card(slot, { brand: "Rosa", cta: "Join the workshop", kind: "website_url", value: "https://rosa.surf/workshop", handle: "" }), 303);
+  assert.equal(await card(slot, { brand: "Rosa", cta: "Join the camp", kind: "website_url", value: "https://rosa.surf/camp", handle: "" }), 303);
+  assert.equal((await jobs(slot)).filter((j) => j.kind === "cta").length - (await jobs(slot)).slice(0, n).filter((j) => j.kind === "cta").length, 2);
+});

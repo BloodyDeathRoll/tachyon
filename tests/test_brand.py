@@ -272,3 +272,21 @@ def test_the_caption_s_call_to_action_follows_the_video_s_card(clients):
     assert "workshop.example" in asked[0] and "Keep every\nother line exactly as it is" in asked[0]
     (sd / "caption.txt").write_text("")
     assert K.follow_card("surf", "w01-02", ask=ask) == "" and len(asked) == 1   # no caption yet: nothing to change
+
+
+def test_a_video_card_that_says_the_same_keeps_the_account_s_caption_endings(clients):
+    same = {"closing_card": {"brand": "Surf Co Kids", "cta": SURF["cta"], "destination": SURF["destination"]}}   # what the page saves on a new name
+    assert B.cta_words("surf", same) == B.cta_words("surf")
+    tail = "\n\nb\n.\n.\n.\n#a #b #c\n"
+    assert K.lint("Hook. Free at surf.example, link in bio." + tail, "surf", same) == []
+
+
+def test_a_caption_that_still_does_not_end_on_the_video_s_card_is_not_written(clients):
+    sd = clients / "surf" / "posts" / "w01-03"
+    sd.mkdir(parents=True)
+    (sd / "meta.json").write_text(json.dumps({"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://workshop.example/"}}}))
+    was = "Hook line.\n\nFree at surf.example, link in bio.\n.\n.\n.\n#a #b #c\n"
+    (sd / "caption.txt").write_text(was)
+    with pytest.raises(RuntimeError, match="does not fit the video's card"):
+        K.follow_card("surf", "w01-03", ask=lambda p: "<caption>Hook line.\n\nNothing to do here.\n.\n.\n.\n#a #b #c</caption>")
+    assert (sd / "caption.txt").read_text() == was

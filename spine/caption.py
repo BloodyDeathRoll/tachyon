@@ -317,6 +317,9 @@ Caption:
 
 Answer with the caption between <caption> and </caption> and nothing else.""")
     new = ensure(client, _between(out), ask=ask, meta=meta)
+    left = lint(new, client, meta)
+    if left:   # never a caption that does not end on the video's card: the job fails, the caption stays as it was
+        raise RuntimeError(f"the caption still does not fit the video's card: {'; '.join(left)}")
     cap.write_text(new)
     return new
 

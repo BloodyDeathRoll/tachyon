@@ -188,9 +188,9 @@ def _caption_card(client: str | None, meta: dict | None) -> dict | None:
     own card changes the CTA or where it leads drops the account's caption endings: they name the
     account's line and site, not the video's (operator, 2026-12-19)."""
     card = closing_card(client, meta) if client else None
-    own = (meta or {}).get("closing_card")
-    if card and isinstance(own, dict) and ("cta" in own or "destination" in own):
-        card = {k: v for k, v in card.items() if k != "caption_ctas"}
+    base = closing_card(client) if client else None
+    if card and base and (card.get("cta") != base.get("cta") or card.get("destination") != base.get("destination")):
+        card = {k: v for k, v in card.items() if k != "caption_ctas"}   # a video's card that says the same keeps them
     return card
 
 
