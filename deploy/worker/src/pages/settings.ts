@@ -19,10 +19,10 @@ import { open } from "../crypto.ts";
 import { OPS } from "../db.ts";
 import { GraphError, type Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
-import { keyInfo, MUSE_PER_DAY, museSlots } from "../muse.ts";
+import { keyInfo, MUSE_PER_DAY, museSlots, museZone } from "../muse.ts";
 import { pickup } from "../pickup.ts";
 import { slots } from "./schedule.ts";
-import { esc, header, icon, path, redirect, shell, whenTime, type Json, type Page } from "./shell.ts";
+import { esc, header, icon, path, redirect, shell, type Json, type Page } from "./shell.ts";
 import { field } from "./video.ts";
 
 const FLAGS: Record<string, [string, string]> = {
@@ -66,7 +66,7 @@ async function museCard(p: Page, origin: string, key?: string): Promise<string> 
   const info = await keyInfo(p.env.DB, p.client.id);
   const day = (ms: number) => `<time datetime='${new Date(ms).toISOString()}'>${new Date(ms).toISOString().slice(0, 10)}</time>`;
   const state = !info ? "No key yet." : `Key made ${day(info.created_at)}, ${info.used_at ? `last used ${day(info.used_at)}` : "not used yet"}.`;
-  const times = museSlots(p.client.grants).map(whenTime).join(", ");
+  const times = `${museSlots(p.client.grants).join(", ")} (${esc(museZone(p.client.grants))}) of the day the brief comes, never the next`;
   const ask = info ? ` onclick="return confirm('Make a new key? Muse stops sending until it has the new one.')"` : "";
   const line = (label: string, value: string) => `<label class=muted style='display:block;margin-top:12px;font-size:13px'>${label}<span style='display:flex;gap:8px;align-items:center;margin-top:4px'><textarea readonly rows=${value.length > 60 ? 2 : 1} style='min-height:0;resize:none;font:13px/1.5 ui-monospace,monospace;word-break:break-all'>${esc(value)}</textarea><button type=button class='btn dark small' onclick="navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent='Copied'">Copy</button></span></label>`;
   const shown = key

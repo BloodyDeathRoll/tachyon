@@ -16,14 +16,15 @@
 // (`template_id` is not read), and a CTA is an idea like the rest (rule 13 holds). A job this side
 // leaves out (expired, classified "ignore") has the status "skipped", which the spec does not name.
 
-import { type Ctx } from "./db.ts";
+import { iso, type Ctx } from "./db.ts";
 import { HttpError, json } from "./http.ts";
 import { booking } from "./pages/newvideo.ts";
-import { nextFree, takenSlots } from "./pages/schedule.ts";
+import { takenSlots } from "./pages/schedule.ts";
 import { parse, parseJson, path, type Json } from "./pages/shell.ts";
 import { newSlotId } from "./pickup.ts";
 
-export const MUSE_SLOTS = ["10:30", "14:30", "22:30"]; // UTC, the daily slots of Muse's videos (operator, 2026-12-18): between the weekly's two, which stay the weekly's
+export const MUSE_SLOTS = ["12:30", "16:30", "18:30"]; // the account's local time: the daily slots of Muse's videos (operator, 2026-12-19)
+export const MUSE_ZONE = "Asia/Jerusalem"; // an account with no time zone of its own: the operator's times are Israel time
 export const MUSE_PER_DAY = 3;
 export const MAX_BRIEF_BYTES = 256 * 1024;
 const SCHEMA = "ros-surf.tachyon-brief/v1";
@@ -64,7 +65,49 @@ async function sha(text: string): Promise<string> {
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** The daily "HH:MM" slots of Muse's videos: the client's own (grants `muse_slots`), else MUSE_SLOTS. */
+/** The account's time zone (grants `timezone`), else MUSE_ZONE. */
+export function museZone(grants: Json): string {
+  const z = typeof grants.timezone === "string" ? grants.timezone : "";
+  try {
+    if (z) new Intl.DateTimeFormat("en-US", { timeZone: z });
+    return z || MUSE_ZONE;
+  } catch {
+    return MUSE_ZONE;
+  }
+}
+
+/** `ms` read on the clock of `zone`: [year, month, day, hour, minute]. */
+function wallOf(ms: number, zone: string): number[] {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(ms);
+  return ["year", "month", "day", "hour", "minute"].map((t) => Number(parts.find((x) => x.type === t)?.value));
+}
+
+/** The instant `zone`'s clock reads `hh:mm` on the day `ms` falls on there. */
+function onSameDay(ms: number, hhmm: string, zone: string): number {
+  const [y, mo, d] = wallOf(ms, zone);
+  const [h, mi] = hhmm.split(":").map(Number);
+  const want = Date.UTC(y!, mo! - 1, d!, h, mi);
+  let at = want;
+  for (let i = 0; i < 2; i++) {   // the zone's offset at that instant (twice: a clock change between)
+    const [wy, wmo, wd, wh, wmi] = wallOf(at, zone);
+    at += want - Date.UTC(wy!, wmo! - 1, wd!, wh, wmi);
+  }
+  return at;
+}
+
+/** A brief is for the day it came, on the account's clock: its next free Muse slot that day far
+    enough ahead to be made and approved, or null when none is left. Never the next day (operator,
+    2026-12-19: the brief answers what DD found for right now). */
+export function todaysSlot(taken: Set<string>, grants: Json, now: number): string | null {
+  const zone = museZone(grants);
+  for (const t of museSlots(grants)) {
+    const ms = onSameDay(now, t, zone);
+    if (ms > now + LEAD_MS && !taken.has(iso(ms))) return iso(ms);
+  }
+  return null;
+}
+
+/** The daily "HH:MM" slots of Muse's videos, on the account's clock: the client's own (grants `muse_slots`), else MUSE_SLOTS. */
 export function museSlots(grants: Json): string[] {
   const own = Array.isArray(grants.muse_slots) ? grants.muse_slots.map(String).filter((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) : [];
   return (own.length ? own : MUSE_SLOTS).slice().sort();
@@ -176,7 +219,7 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
   if (had && had.sha !== hash) throw new HttpError(409, "idempotency", "this brief_id came before with another body");
 
   const c: Ctx = { env, client, by: null, now };
-  const grants = { slots: museSlots(parseJson(info.grants)) };
+  const grants = parseJson(info.grants);
   const made = "SELECT m.opportunity_id, m.rank, m.slot_id, m.skip, p.scheduled_at FROM muse_jobs m LEFT JOIN posts p ON p.client = m.client AND p.slot_id = m.slot_id WHERE m.client = ? AND m.brief_id = ?";
   type Made = JobRow & { scheduled_at: string | null };
   const done = new Map((await env.DB.prepare(made).bind(client, brief.id).all<Made>()).results.map((j) => [j.opportunity_id, j]));
@@ -191,8 +234,8 @@ async function ingest(req: Request, env: { DB: D1Database }, client: string, bod
     }
     try {
       // read again for each one: the same brief sent twice at once is two loops, and each sees what the other booked
-      const at = it.skip ? null : nextFree(await takenSlots(c), grants, now + LEAD_MS);
-      const skip = it.skip ?? (it.expires !== null && parse(at)! > it.expires ? "expires before the next free slot" : null);
+      const at = it.skip ? null : todaysSlot(await takenSlots(c), grants, now);
+      const skip = it.skip ?? (at === null ? "no slot left today" : it.expires !== null && parse(at)! > it.expires ? "expires before the next free slot" : null);
       const slot = skip ? null : await newSlotId(c, at!);
       const row = env.DB.prepare("INSERT INTO muse_jobs (client, brief_id, opportunity_id, rank, title, slot_id, skip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(client, brief.id, it.id, it.rank, it.title.slice(0, 200), slot, skip, now);
       await env.DB.batch(slot ? [row, ...booking(c, slot, at!, "html", it.prompt, it.title.slice(0, 40))] : [row]);

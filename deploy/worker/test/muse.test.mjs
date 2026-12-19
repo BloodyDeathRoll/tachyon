@@ -1,6 +1,9 @@
 // The daily brief of a client's Muse agent (src/muse.ts, the agent's own spec): the client's key
 // from the Settings page, POST /v1/briefs once per brief_id with a video per opportunity on a Muse
-// slot, then the status and the numbers of those videos.
+// slot, then the status and the numbers of those videos. A brief is for the day it came, on the
+// account's clock: 12:30, 16:30 and 18:30 of that day, never the next (operator, 2026-12-19). Each
+// test runs with the account in a time zone where it is just past midnight now, so all of today's
+// slots are ahead; one that needs free slots again gets its own minute past the half hour.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
@@ -10,9 +13,30 @@ import { NOW, SECRET, start } from "./harness.mjs";
 let mf;
 let env;
 let key;
+let fresh = 0;
+
+/** A zone whose clock reads `h`:xx now (Etc/GMT+N reads UTC minus N). */
+const zoneAt = (h) => {
+  const n = (((new Date().getUTCHours() - h) % 24) + 24) % 24;
+  const N = n > 12 ? n - 24 : n;
+  return `Etc/GMT${N >= 0 ? "+" : "-"}${Math.abs(N)}`;
+};
+/** The account with all of today's slots free and ahead: a zone just past midnight; after the first
+    call, its own slots a minute later each time (12:31, 16:31, 18:31…), so none is taken already. */
+async function freshDay(client = "rosa") {
+  const z = zoneAt(0);
+  const i = fresh++;
+  const slots = i ? ["12", "16", "18"].map((h) => `${h}:${30 + i}`) : null;
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.timezone', ?, '$.muse_slots', json(?)) WHERE id = ?").bind(z, JSON.stringify(slots), client).run();
+  return z;
+}
+const onClock = (at, zone) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at));
+const dayOn = (ms, zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+let zone;
 
 before(async () => {
   ({ mf, env } = await start());
+  zone = await freshDay();
 });
 after(() => mf.dispose());
 
@@ -56,7 +80,7 @@ test("Settings makes the key and shows it once with the address; the table holds
   const page = await (await mf.dispatchFetch("http://t/rosa/settings", { headers: { Cookie: await cookie(1) } })).text();
   assert.match(page, /<b>Muse<\/b>/);
   assert.match(page, /No key yet\./);
-  assert.match(page, /10:30 UTC<\/time>, .*14:30 UTC<\/time>, .*22:30 UTC<\/time>/);
+  assert.match(page, new RegExp(`for 12:30, 16:30, 18:30 \\(${zone.replace("+", "\\+")}\\) of the day the brief comes, never the next\\.`));
   const made = await makeKey();
   assert.equal(made.status, 200);
   assert.ok(made.key);
@@ -83,8 +107,9 @@ test("a brief: 202, three videos on Muse's slots, each a produce job; sent again
   assert.deepEqual(r.body.jobs.map((j) => [j.opportunity_id, j.rank, j.status]), [1, 2, 3].map((n) => [`opp_2026-12-18_${n}`, n, "queued"]));
   const ats = r.body.jobs.map((j) => j.publish_at);
   assert.equal(new Set(ats).size, 3);
+  assert.deepEqual(ats.map((at) => onClock(at, zone)), ["12:30", "16:30", "18:30"]);   // the account's clock
   for (const at of ats) {
-    assert.ok(["10:30", "14:30", "22:30"].includes(at.slice(11, 16)), at);
+    assert.equal(dayOn(Date.parse(at), zone), dayOn(Date.now(), zone), at);   // the day the brief came
     assert.ok(Date.parse(at) >= Date.now() + 2 * 3600_000 - 60_000, at);
   }
   assert.deepEqual([...ats].sort(), ats); // rank 1 first
@@ -159,21 +184,27 @@ test("the status follows the videos; the numbers come once one is live", async (
   assert.equal((await call("GET", "/v1/nothing")).status, 404);
 });
 
-test("a second brief the same day: 429 with Retry-After; the next day's is taken", async () => {
+test("a second brief the same day: 429 with Retry-After; one let in after it finds the day full and takes nothing of the next", async () => {
   const b = brief("2026-12-19");
   const r = await send(b);
   assert.equal(r.status, 429);
   assert.ok(Number(r.headers.get("Retry-After")) > 0);
   assert.equal(await count("SELECT count(*) AS n FROM muse_briefs"), 1);
   await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
-  const taken = (await env.DB.prepare("SELECT scheduled_at FROM posts WHERE state IN ('BRIEFED', 'NEEDS_APPROVAL', 'QUEUED')").all()).results.map((x) => x.scheduled_at);
+  const posts = await count("SELECT count(*) AS n FROM posts");
   const next = await send(b);
   assert.equal(next.status, 202);
-  for (const j of next.body.jobs) assert.ok(!taken.includes(j.publish_at));
+  for (const j of next.body.jobs) {   // the slots the first one left free today, then nothing: never the next day
+    if (j.status === "queued") assert.equal(dayOn(Date.parse(j.publish_at), zone), dayOn(Date.now(), zone), j.publish_at);
+    else assert.deepEqual([j.status, j.job_id, j.error], ["skipped", null, "no slot left today"]);
+  }
+  assert.ok(next.body.jobs.some((j) => j.error === "no slot left today"));
+  assert.equal(await count("SELECT count(*) AS n FROM posts"), posts + next.body.jobs.filter((j) => j.status === "queued").length);   // a video only for a slot today
 });
 
 test("expired and ignored opportunities are left out; one that expires before its slot too", async () => {
   await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  await freshDay();
   const day = "2026-12-20";
   const soon = new Date(Date.now() + 60_000).toISOString();
   const r = await send(brief(day, { opportunities: [opp(day, 1, { time_sensitive: true, expires_at: "2020-01-01T00:00:00Z" }), opp(day, 2, { classification: "ignore" }), opp(day, 3, { time_sensitive: true, expires_at: soon })] }));
@@ -207,11 +238,12 @@ test("a brief off the schema is a 400 that names each field", async () => {
 });
 
 test("the key says which client; its own slots; a client still in setup; a new key in place of the old", async () => {
-  await env.DB.prepare("UPDATE clients SET grants = ? WHERE id = 'acme'").bind(JSON.stringify({ muse_slots: ["03:15"] })).run();
+  const acmeZone = zoneAt(0);
+  await env.DB.prepare("UPDATE clients SET grants = ? WHERE id = 'acme'").bind(JSON.stringify({ muse_slots: ["03:15", "03:30", "03:45"], timezone: acmeZone })).run();
   const acme = { Authorization: `Bearer ${(await makeKey(3, "acme")).key}` };
   const r = await send(brief("2026-12-18"), acme); // rosa's brief_id is no conflict: another client
   assert.equal(r.status, 202);
-  assert.deepEqual(r.body.jobs.map((j) => j.publish_at.slice(11, 16)), ["03:15", "03:15", "03:15"]);
+  assert.deepEqual(r.body.jobs.map((j) => onClock(j.publish_at, acmeZone)), ["03:15", "03:30", "03:45"]);   // its own slots, on its own clock
   assert.equal(await count("SELECT count(*) AS n FROM posts WHERE client = 'acme'"), 3);
   assert.equal((await call("GET", "/v1/briefs/brief_2026-12-20", undefined, acme)).status, 404); // rosa's
   await env.DB.prepare("UPDATE clients SET status = 'setup' WHERE id = 'acme'").run();
@@ -225,6 +257,7 @@ test("the key says which client; its own slots; a client still in setup; a new k
 
 test("the agent's own sample brief (2026-12-18, as it sent it): 202, three jobs queued", async () => {
   await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  await freshDay();
   const sample = JSON.parse(readFileSync(new URL("./muse-brief.sample.json", import.meta.url), "utf8"));
   sample.brief_id = "brief_sample"; // rosa's brief_2026-12-18 is taken above
   sample.opportunities[0].expires_at = "2099-12-21T23:59:59Z"; // the sample's own has passed by the time this runs
@@ -241,6 +274,7 @@ test("the agent's own sample brief (2026-12-18, as it sent it): 202, three jobs 
 
 test("the same brief sent twice at once: one video per opportunity, and both answers name the same jobs", async () => {
   await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  await freshDay();
   const b = brief("2026-12-27");
   const [x, y] = await Promise.all([send(b), send(b)]);
   assert.equal(x.status, 202);
@@ -256,6 +290,7 @@ test("the same brief sent twice at once: one video per opportunity, and both ans
 
 test("two different briefs sent at once: one is the day's, the other a 429; a deep field is still text", async () => {
   await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  await freshDay();
   const deep = (day) => brief(day, { opportunities: [opp(day, 1, { tachyon_fields: { a: { b: { c: { d: { e: 1 } } } } } }), opp(day, 2), opp(day, 3)] });
   const [x, y] = await Promise.all([send(deep("2026-12-28")), send(deep("2026-12-29"))]);
   assert.deepEqual([x.status, y.status].sort(), [202, 429]);
@@ -269,6 +304,7 @@ test("two different briefs sent at once: one is the day's, the other a 429; a de
 
 test("nothing could be queued: a 503, and the day is not used up", async () => {
   await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  await freshDay();
   const posts = await count("SELECT count(*) AS n FROM posts");
   await env.DB.prepare("CREATE TRIGGER muse_down BEFORE INSERT ON muse_jobs BEGIN SELECT RAISE(ABORT, 'down'); END").run();
   const r = await send(brief("2027-01-02"));
@@ -280,4 +316,15 @@ test("nothing could be queued: a 503, and the day is not used up", async () => {
   const next = await send(brief("2027-01-03")); // a corrected brief under a new id, the same day
   assert.equal(next.status, 202);
   assert.deepEqual(next.body.jobs.map((j) => j.status), ["queued", "queued", "queued"]);
+});
+
+test("a brief late in the day: the slots gone or too near are not moved to tomorrow; it is skipped", async () => {
+  await env.DB.prepare("UPDATE muse_briefs SET created_at = created_at - 86400000").run();
+  const late = zoneAt(17);   // 17:xx there: 12:30 and 16:30 are past, 18:30 is under two hours away
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.timezone', ?, '$.muse_slots', json('null')) WHERE id = 'rosa'").bind(late).run();
+  const posts = await count("SELECT count(*) AS n FROM posts");
+  const r = await send(brief("2027-01-09"));
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.body.jobs.map((j) => [j.status, j.error]), [1, 2, 3].map(() => ["skipped", "no slot left today"]));
+  assert.equal(await count("SELECT count(*) AS n FROM posts"), posts);
 });
