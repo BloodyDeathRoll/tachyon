@@ -15,8 +15,10 @@ let env;
 let mine;
 let theirs;
 let theirMsg;
+let myMsg;
 const ctx = (client) => ({ env, client, by: 1, now: Date.now() });
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+const big = (n) => { const b = new Uint8Array(n); b.set(PNG); return b; };   // a real PNG's first bytes, then padding: only its size is wrong
 const cookie = async (as) => `s=${await mint({ sub: String(as), exp: NOW + 3600_000, ep: 0 }, SECRET)}`;
 
 async function call(method, path, { as = 1, form, json, multipart } = {}) {
@@ -57,10 +59,24 @@ before(async () => {
   // an acme thread with a file, written by root (an admin of every account)
   assert.equal((await call("POST", "/acme/thread", { as: 3, multipart: { target: `task:${theirs}`, body: "acme only", file: PNG } })).status, 303);
   theirMsg = (await env.DB.prepare("SELECT id FROM messages WHERE client = 'acme' AND file_key IS NOT NULL").first()).id;
+  // and a rosa thread with a file, written by alice (rosa's member)
+  assert.equal((await call("POST", "/rosa/thread", { multipart: { target: `task:${mine}`, body: "rosa only", file: new Uint8Array([...PNG, 8]) } })).status, 303);
+  myMsg = (await env.DB.prepare("SELECT id FROM messages WHERE client = 'rosa' AND file_key IS NOT NULL").first()).id;
 });
 after(() => mf.dispose());
 
-test("another account's task, video, file or logo under one's own address: 404 on every route", async () => {
+test("another account's task, video or file under one's own address: 404 on every route; one's own: there", async () => {
+  // the control: the same routes reach one's own things
+  for (const path of [`/rosa/needs/${mine}`, "/rosa/v/2038-w01-01", `/rosa/files/${myMsg}`, "/rosa/settings/brand/logo"]) assert.equal((await call("GET", path)).status, 200, path);
+  const snapshot = async () => ({
+    media: (await env.MEDIA.list()).objects.map((o) => o.key).sort(),
+    messages: (await env.DB.prepare("SELECT count(*) AS n FROM messages").first()).n,
+    drafts: (await env.DB.prepare("SELECT count(*) AS n FROM blocker_drafts").first()).n,
+    tasks: (await env.DB.prepare("SELECT id, status, assignee, updated_at FROM blockers ORDER BY id").all()).results,
+    videos: (await env.DB.prepare("SELECT blocker_id, slot_id, value, resolved_at FROM blocker_videos ORDER BY blocker_id, slot_id").all()).results,
+    jobs: (await env.DB.prepare("SELECT count(*) AS n FROM jobs").first()).n,
+  });
+  const was = await snapshot();
   const routes = [
     ["GET", `/rosa/needs/${theirs}`], ["POST", `/rosa/needs/${theirs}`, { form: { "l:2038-w01-09": "y y y" } }],
     ["POST", `/rosa/needs/${theirs}/draft`, { json: { slot_id: "2038-w01-09", text: "x" } }], ["POST", `/rosa/needs/${theirs}/suggest`, { json: { slot_id: "2038-w01-09" } }],
@@ -68,11 +84,11 @@ test("another account's task, video, file or logo under one's own address: 404 o
     ["POST", "/rosa/thread", { multipart: { target: `task:${theirs}`, body: "hi" } }], ["POST", "/rosa/thread", { multipart: { target: "video:2038-w01-09", body: "hi" } }],
   ];
   for (const [method, path, opts] of routes) assert.equal((await call(method, path, opts)).status, 404, `${method} ${path}`);
-  // a guessed id never reaches anything either
+  // an id that is nobody's is not there either (0 and "1 OR 1=1" never pass the route's own check)
   for (const id of [theirs + 100, 0, "1 OR 1=1"]) assert.equal((await call("GET", `/rosa/needs/${encodeURIComponent(id)}`)).status, 404, String(id));
-  // nothing of acme's moved
+  // nothing moved anywhere: no file, message, draft, task, video answer or job of anyone's
+  assert.deepEqual(await snapshot(), was);
   assert.deepEqual((await events(ctx("acme"), theirs)).map((e) => e.what), ["created", "video_added"]);
-  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM messages WHERE client = 'rosa'").first()).n, 0);
 });
 
 test("another account's address: 403 for a member who is not its member; no member at all reaches nothing", async () => {
@@ -83,17 +99,29 @@ test("another account's address: 403 for a member who is not its member; no memb
   const logo = await mf.dispatchFetch("http://t/api/brand/acme/logo", { headers: { Authorization: `Bearer ${await mint({ sub: "1", exp: NOW + 3600_000, ep: 0 }, SECRET)}` } });
   assert.equal(logo.status, 403);
   assert.equal((await call("GET", "/admin/needs")).status, 403);
+  // and no one signed in reaches nothing at all
+  for (const path of [`/rosa/needs/${mine}`, `/rosa/files/${myMsg}`, "/rosa/settings/brand/logo", "/rosa"]) {
+    const res = await mf.dispatchFetch(`http://t${path}`, { redirect: "manual" });
+    const text = await res.text();
+    assert.notEqual(res.status, 200, path);
+    assert.doesNotMatch(text, /Rosa&#39;s lines|rosa only/, path);
+  }
 });
 
 test("uploads: checked by bytes and size, kept under the account's own prefix", async () => {
-  const keys = (await env.MEDIA.list()).objects.map((o) => o.key);
-  assert.ok(keys.every((k) => k.startsWith("rosa/") || k.startsWith("acme/")), keys.join());
-  assert.ok(keys.some((k) => /^acme\/threads\/[\w-]+\.png$/.test(k)));
+  const keys = async () => (await env.MEDIA.list()).objects.map((o) => o.key).sort();
+  const before = await keys();
+  assert.ok(before.every((k) => k.startsWith("rosa/") || k.startsWith("acme/")), before.join());
+  assert.ok(before.some((k) => /^acme\/threads\/[\w-]+\.png$/.test(k)));   // root's upload on acme: acme's prefix
+  assert.ok(before.some((k) => /^rosa\/threads\/[\w-]+\.png$/.test(k)));   // alice's on rosa: rosa's
   const html = new TextEncoder().encode("<!doctype html><script>x</script>");
   assert.equal((await call("POST", "/rosa/thread", { multipart: { target: `task:${mine}`, body: "", file: html } })).status, 400);
   assert.equal((await call("POST", "/rosa/settings/brand", { multipart: { brand: "R", cta: "C", kind: "link_in_bio", logo: html } })).status, 422);
-  const huge = new Uint8Array(11 * 1024 * 1024).fill(0x89);
-  assert.equal((await call("POST", "/rosa/thread", { multipart: { target: `task:${mine}`, body: "", file: huge } })).status, 413);
+  assert.equal((await call("POST", "/rosa/thread", { multipart: { target: `task:${mine}`, body: "", file: big(11 * 1024 * 1024) } })).status, 413);   // a real PNG, too large
+  const logo = await call("POST", "/rosa/settings/brand", { multipart: { brand: "R", cta: "C", kind: "link_in_bio", logo: big(2 * 1024 * 1024 + 1) } });
+  assert.equal(logo.status, 422);
+  assert.match(logo.text, /The logo is larger than 2 MB\./);
+  assert.deepEqual(await keys(), before);   // nothing refused was kept
 });
 
 test("the audit trail names who: the member's lines, the operator's lines, the operator's moves", async () => {
@@ -102,5 +130,7 @@ test("the audit trail names who: the member's lines, the operator's lines, the o
   await call("POST", `/admin/needs/acme/${theirs}`, { as: 3, form: { action: "escalate" } });
   const r = (await events(ctx("rosa"), mine)).map((e) => [e.actor, e.by, e.what]);
   assert.deepEqual(r.filter(([, , w]) => w === "rejected" || w === "supplied"), [["member", 1, "rejected"], ["operator", 3, "supplied"]]);
-  assert.deepEqual((await events(ctx("acme"), theirs)).at(-1), { ...(await events(ctx("acme"), theirs)).at(-1), actor: "operator", by: 3, what: "status", new: "escalated" });
+  const last = (await events(ctx("acme"), theirs)).at(-1);
+  assert.deepEqual([last.actor, last.by, last.what, last.new], ["operator", 3, "status", "escalated"]);
+  assert.ok((await events(ctx("rosa"), mine)).every((e) => e.by === null || e.by === 1 || e.by === 3), "rosa's trail names only rosa's member and the operator");
 });
