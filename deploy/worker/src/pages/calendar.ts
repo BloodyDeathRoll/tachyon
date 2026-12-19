@@ -126,7 +126,7 @@ function cell(p: Page, it: Item, meta: Json, past: boolean, hl: string | null, m
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 12)}</span>`
     : `<span class='tag ${cls}${label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
   if (mini) {
-    return `<a class='cell mini${slot === hl ? " hl" : ""}' data-cls='${cls}' href='${href}' title='${t}'${dnd}>${img}<span class=chips><span class=no>#${no}</span></span><span class='mdot ${cls}'></span><span class=mt>${time(it.at)}</span>${pvButton(p, it.row)}</a>`;
+    return `<a class='cell mini${slot === hl ? " hl" : ""}' data-cls='${cls}' href='${href}' title='${t}'${dnd}>${img}<span class=chips><span class=no>#${no}</span></span><span class='mdot ${FAIL_TAGS.has(label) ? "fail" : cls}'></span><span class=mt>${time(it.at)}</span>${pvButton(p, it.row)}</a>`;
   }
   const vo = meta.voiceover ? "<span class=vo title='Has a voice-over'>VO</span>" : "";
   return `<a class='cell${slot === hl ? " hl" : ""}' data-cls='${cls}' href='${href}' title='${t}'${dnd}>${img}<span class=chips><span class=no>#${no}</span>${vo}</span><span class=tools>${grip}${pvButton(p, it.row)}</span><span class=cb><span class=ct>${t}</span>${badge}</span></a>`;
