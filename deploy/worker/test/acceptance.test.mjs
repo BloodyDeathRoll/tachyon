@@ -197,12 +197,14 @@ test("9. (as decided: no deadline) with no answer the videos wait, nothing is ma
   const control = "2041-w53-09";   // a made, approved video due in the same run: the cron does send it
   await planned("acme", control, "Control", "2041-12-31T06:30:00+00:00");
   const ran = [];
+  let sentState;
   const was = await env.DB.prepare("SELECT scheduled_at FROM posts WHERE client = 'acme' AND slot_id = ?").bind(slot).first();
   try {
     await env.DB.prepare("UPDATE clients SET publisher = 'worker', status = 'active', token_enc = ?, ig_user_id = '178' WHERE id = 'acme'").bind(await seal("tok", "token-secret")).run();
     await env.DB.prepare("UPDATE posts SET scheduled_at = ? WHERE client = 'acme' AND slot_id = ?").bind(new Date(month.getTime() - 86400_000).toISOString(), slot).run();
     await env.DB.prepare("UPDATE posts SET state = 'QUEUED', r2_key = 'acme/control/v.mp4', scheduled_at = ? WHERE client = 'acme' AND slot_id = ?").bind(new Date(month.getTime() - 86400_000).toISOString(), control).run();
     for (const at of [month.getTime(), resume]) ran.push(await tick({ ...env, TOKEN_SECRET: "token-secret" }, at, fetcher));
+    sentState = (await env.DB.prepare("SELECT state FROM posts WHERE client = 'acme' AND slot_id = ?").bind(control).first()).state;
   } finally {
     await env.DB.prepare("UPDATE clients SET publisher = 'local', token_enc = NULL, ig_user_id = NULL WHERE id = 'acme'").run();
     await env.DB.prepare("UPDATE posts SET scheduled_at = ? WHERE client = 'acme' AND slot_id = ?").bind(was.scheduled_at, slot).run();
@@ -214,8 +216,10 @@ test("9. (as decided: no deadline) with no answer the videos wait, nothing is ma
     assert.ok(!r.acme.some((l) => /error|not connected/.test(l)), JSON.stringify(r.acme));          // connected, and nothing failed
   }
   const sent = calls.filter((c) => !c.startsWith("GET "));
-  assert.ok(sent.length > 0 && sent.every((c) => c.includes("acme/control/v.mp4") || !c.includes("mp4")), JSON.stringify(calls));   // the due video was sent
-  assert.ok(!calls.some((c) => c.includes(slot)), JSON.stringify(calls));                                                     // the waiting one never
+  assert.ok(sent.length > 0 && sent.every((c) => c.includes("caption=Control.") || c.includes("creation_id=")), JSON.stringify(calls));   // the due video was sent, and only it
+  assert.equal(sentState, "PUBLISHING");                                                                                              // its row says so too
+  const waiting = (await env.DB.prepare("SELECT text FROM post_files WHERE client = 'acme' AND slot_id = ? AND name = 'caption.txt'").bind(slot).first()).text;
+  assert.ok(!calls.some((c) => c.includes(waiting)), JSON.stringify(calls));                                                          // the waiting one's caption never went
   assert.equal((await blocker(ctx(), t)).status, "open");      // still waiting, not closed or failed by time
   assert.equal(await events(), before);                         // nothing escalated: no event at all on the task
   assert.equal((await produce()).includes(slot), false);        // nothing made
