@@ -35,7 +35,7 @@ a day with three ranked opportunities, to its own spec (`src/muse.ts`, schema
 idempotency key), `GET /v1/briefs/<id>` (where each video stands), `GET /v1/briefs/<id>/performance`
 (the newest numbers of the live ones), `GET /v1/health`. An opportunity is the prompt of a
 `produce` job, as Calendar > Add new makes one, on the next free Muse slot at least two hours ahead
-(`MUSE_SLOTS`, UTC, or the client's grants `muse_slots`); the video waits for approval like any
+(`MUSE_SLOTS`, 12:30, 16:30 and 18:30 on the account's clock (grants `timezone`, else Israel time), or the client's grants `muse_slots`; only the day the brief came, never the next); the video waits for approval like any
 other. An expired opportunity, one classified `ignore`, or one that would expire before its slot is
 left out (`skipped`). Not read, the operator's call: `approval_mode` (always review),
 `target_platforms` (Instagram only), `template_id`. The agent is no user: it sends the client's
