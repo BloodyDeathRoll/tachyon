@@ -781,6 +781,10 @@ def prepare(client: str, week: str) -> int:
 
 
 def auto(client: str) -> int:
+    try:   # every day: a planned video not made yet is held to today's rules, and what it lacks is a task (spine/validate.py)
+        VAL.sweep(client)
+    except Exception as e:   # the day's own work goes on: tomorrow's run looks again
+        print(f"{client}: planned videos not validated: {e}", file=sys.stderr)
     s = settings(client)
     today = datetime.now(timezone.utc)
     if not s["auto"] or today.strftime("%A") != s["day"] or C.stopped(client):

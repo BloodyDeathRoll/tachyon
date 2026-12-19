@@ -309,6 +309,7 @@ def produce(client: str, slot: str) -> int:
             finally:
                 db.close()
             out.unlink(missing_ok=True)   # the item lives in the slot now
+        VAL.renew(client, slot)   # one planned before today's rules is held to them
         VAL.check(client, "", [slot])   # what it lacks is a task for the account; produce then refuses it
         R._write_status(client, slot, step="making")
         W.produce(client, slot)
