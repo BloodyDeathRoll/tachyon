@@ -98,5 +98,11 @@ test("a double click sends the message once; a voice note must be audio, not a v
   assert.equal((await thread(`video:${SLOT}`)).length, before + 1);
   const box = (b) => new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode(`ftyp${b}`), 0, 0, 0, 0]);
   assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: box("M4A "), name: "note.m4a" })).status, 303);
-  for (const b of ["isom", "heic", "qt  "]) assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: box(b), name: "x.m4a" })).status, 400, b);
+  for (const b of ["isom", "mp42", "3gp4"]) assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: box(b), name: `${b}.m4a` })).status, 303, b);   // what phones record
+  for (const b of ["heic", "avif"]) assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: box(b), name: "x.m4a" })).status, 400, b);   // a photo is no voice note
+  // two different files of the same name at once are two messages; the same one sent twice is one
+  const n = (await thread(`video:${SLOT}`)).length;
+  await Promise.all([new Uint8Array([...PNG, 3]), new Uint8Array([...PNG, 1])].map((bytes) => send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes, name: "same.png" })));
+  await Promise.all([1, 2].map(() => send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: new Uint8Array([...PNG, 2]), name: "twice.png" })));
+  assert.equal((await thread(`video:${SLOT}`)).length, n + 3);
 });

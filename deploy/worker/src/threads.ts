@@ -26,6 +26,8 @@ export interface Message {
   at: number;
 }
 
+const PHOTO_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1", "avif", "avis"]);
+
 // what a file may be, by its first bytes, never its name: images and the voice-note formats phones record
 const FILES: [string, string, (b: Uint8Array) => boolean][] = [
   ["png", "image/png", (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47],
@@ -33,7 +35,7 @@ const FILES: [string, string, (b: Uint8Array) => boolean][] = [
   ["webp", "image/webp", (b) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP"],
   ["wav", "audio/wav", (b) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WAVE"],
   ["ogg", "audio/ogg", (b) => ascii(b, 0, 4) === "OggS"],
-  ["m4a", "audio/mp4", (b) => ascii(b, 4, 8) === "ftyp" && ["M4A ", "M4B "].includes(ascii(b, 8, 12))],   // an audio brand: not a video or a HEIC photo
+  ["m4a", "audio/mp4", (b) => ascii(b, 4, 8) === "ftyp" && !PHOTO_BRANDS.has(ascii(b, 8, 12))],   // phones record voice as M4A, isom, mp42 or 3gp: anything but a HEIC/AVIF photo
   ["webm", "audio/webm", (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3],
   ["mp3", "audio/mpeg", (b) => ascii(b, 0, 3) === "ID3" || (b[0] === 0xff && (b[1]! & 0xe0) === 0xe0)],
 ];
@@ -71,19 +73,23 @@ export async function fileOf(f: unknown): Promise<{ bytes: Uint8Array; ext: stri
 export async function say(c: Ctx & { env: { MEDIA?: R2Bucket } }, target: string, author: Author, body: string, file: { bytes: Uint8Array; ext: string; type: string; name: string } | null = null): Promise<number> {
   const text = body.trim().slice(0, BODY_MAX);
   if (!text && !file) throw new HttpError(400, "body", "write something or attach a file");
-  // the same words (and file name) from the same person on the same thread moments ago: a double click, sent once
-  const same = await c.env.DB.prepare("SELECT id FROM messages WHERE client = ? AND target = ? AND author = ? AND by IS ? AND body = ? AND file_name IS ? AND at > ? ORDER BY id DESC LIMIT 1")
-    .bind(c.client, target, author, author === "system" ? null : c.by, text, file?.name ?? null, c.now - SAME_MS).first<{ id: number }>();
-  if (same) return same.id;
+  // a file is kept under its content's hash: the same file sent twice is one object, never an orphan
   let key: string | null = null;
   if (file) {
     if (!c.env.MEDIA) throw new HttpError(500, "media", "no file store");
-    key = `${c.client}/threads/${crypto.randomUUID()}.${file.ext}`;
+    const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", file.bytes))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    key = `${c.client}/threads/${sha.slice(0, 32)}.${file.ext}`;
     await c.env.MEDIA.put(key, file.bytes, { httpMetadata: { contentType: file.type } });
   }
-  const r = await c.env.DB.prepare("INSERT INTO messages (client, target, author, by, body, file_key, file_name, file_type, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(c.client, target, author, author === "system" ? null : c.by, text, key, file?.name ?? null, file?.type ?? null, c.now).run();
-  return r.meta.last_row_id;
+  // one statement: the same words and file from the same person on the same thread moments ago is a
+  // double click, sent once, even when both requests arrive together
+  const by = author === "system" ? null : c.by;
+  const SAME = "SELECT id FROM messages WHERE client = ?1 AND target = ?2 AND author = ?3 AND by IS ?4 AND body = ?5 AND file_key IS ?6 AND at > ?10";
+  const r = await c.env.DB.prepare(`INSERT INTO messages (client, target, author, by, body, file_key, file_name, file_type, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE NOT EXISTS (${SAME})`)
+    .bind(c.client, target, author, by, text, key, file?.name ?? null, file?.type ?? null, c.now, c.now - SAME_MS).run();
+  if (r.meta.changes) return r.meta.last_row_id;
+  const same = await c.env.DB.prepare(`${SAME} ORDER BY id DESC LIMIT 1`).bind(c.client, target, author, by, text, key, null, null, null, c.now - SAME_MS).first<{ id: number }>();
+  return same?.id ?? 0;
 }
 
 /** Tachyon's own line on a thread: "Lines received", "Being made now", "Ready for your review".
