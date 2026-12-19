@@ -24,6 +24,7 @@ import { cardFor, cardOf, lacks, parseCard } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { waitingSlots } from "../blockers.ts";
 import { gotNote, videoNeeds } from "./needs.ts";
+import { threadCard } from "./thread.ts";
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
 
 const RATIOS: Record<string, string> = { "1x1": "1:1", "4x5": "4:5", "2x3": "2:3", "16x9": "16:9" }; // spine/formats.py LABEL
@@ -422,6 +423,7 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
   const right: string[] = [await whenCard(s, label, cls)];
   right.push(captionCard(s));
   right.push(closingCard(s));
+  right.push(await threadCard(p, `video:${slot}`, path(p.client.id, slot), "A question or a note about this video? Write it here: the Tachyon team reads it."));
   if (HAND_FROM.has(row.state) && row.state !== "MANUAL_HANDOFF" && row.state !== "FAILED") {   // those two have their own card with Link
     right.push(`<section class=card><h2>Posted it by hand?</h2><div class=crow><p>Want to use a song only the Instagram app has? Post manually in the app, then link the post here so it gets tracked.</p><a class='btn sec' href='${path(p.client.id, slot)}/byhand'>${icon("link", 16)}Link</a></div></section>`);
   }

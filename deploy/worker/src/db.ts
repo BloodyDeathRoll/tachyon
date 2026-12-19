@@ -12,6 +12,7 @@
 // Times in the Python tables stay ISO-8601 seconds with +00:00, as spine/db.py writes
 // them: callers compare them as strings.
 
+import { system } from "./threads.ts";
 import { blocker, blockers, blockersOf, detach, events as blockerEvents, raise, type Raise } from "./blockers.ts";
 import { HttpError } from "./http.ts";
 import { check, IllegalTransition } from "./state.ts";
@@ -194,6 +195,7 @@ export async function setState(c: Ctx, slot: string, to: string, note: string | 
     throw e;
   }
   if (r[0]!.meta.changes !== 1) throw changed();
+  if (to === "NEEDS_APPROVAL" && frm !== to) await system(c, `video:${slot}`, "Ready for your review.");   // the video's conversation says so
   return post(c, slot);
 }
 

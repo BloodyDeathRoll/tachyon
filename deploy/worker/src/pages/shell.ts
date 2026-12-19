@@ -237,6 +237,13 @@ export const CSS = LOCAL_CSS + `
 .nact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nact .btn,.nsug .btn{padding:8px 14px;font-size:13.5px;background:#fff;border:1px solid var(--rule)}
 .nsug{margin-top:12px;padding:14px;border:1px dashed #C9B26A;border-radius:12px;background:#fff}.nsugh{margin:0;font-size:12px;font-weight:600;color:#8A6D1A;text-transform:uppercase;letter-spacing:.04em}.nsugt{margin:6px 0 10px;font-size:15px;line-height:24px}
 .nsubmit{display:flex;justify-content:flex-end;margin-top:20px}
+/* a task's or a video's conversation (src/pages/thread.ts) */
+.thread h2{display:flex;align-items:center;gap:8px}.tlist{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto}
+.tmsg{padding:10px 12px;border-radius:12px;background:var(--ground);font-size:14px}.tmsg.member{background:#F2FCE0}.tmsg.system{background:transparent;border:1px dashed var(--rule);color:var(--ink3)}
+.tmeta{display:flex;justify-content:space-between;gap:8px}.tmeta b{font-size:13px}.tmeta small{color:var(--ink3);font-size:12px}.tmsg p{margin:4px 0 0;white-space:pre-line;line-height:21px}
+.tmsg img{display:block;max-width:220px;max-height:220px;border-radius:8px;margin-top:8px}.tmsg audio{display:block;width:100%;margin-top:8px}
+.tform{margin-top:14px}.tform textarea{display:block;width:100%;padding:10px 12px;border:1px solid #DEDEDE;border-radius:10px;font-size:14.5px;resize:vertical}.tform textarea:focus{outline:none;border-color:var(--ink)}
+.trow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.tfile{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink2);font-size:14px;font-weight:500}.tfile span{color:var(--ink3);font-weight:400;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Brand & closing card (src/pages/brand.ts) */
 .cardf .cgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}@media (max-width:900px){.cardf .cgrid{grid-template-columns:1fr}}
 .cardf .fl{display:flex;flex-direction:column;gap:6px;margin:0 0 18px;padding:0;border:0;font-size:14px;font-weight:500}.cardf legend{padding:0;margin-bottom:6px;font-weight:500}
