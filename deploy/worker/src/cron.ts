@@ -12,7 +12,7 @@ import { open } from "./crypto.ts";
 import { type Fetcher } from "./graph.ts";
 import { step as insights } from "./insights.ts";
 import { BUNDLE_KEY } from "./pc.ts";
-import { resumeWeeks } from "./jobs.ts";
+import { resumeStopped, resumeWeeks } from "./jobs.ts";
 import { pickup } from "./pickup.ts";
 import { publishClient, type ClientRow, type PublishEnv } from "./publish.ts";
 
@@ -142,10 +142,11 @@ export async function tick(raw: CronEnv, now: number, fetcher: Fetcher = fetch, 
       out.auto = `error: ${e}`;
     }
   }
-  // a week Claude's limit stopped goes on by itself once the limit resets (jobs.ts resumeWeeks)
-  if (new Date(now).getUTCMinutes() % RESUME_EVERY === 0 && budget.has(3)) {
+  // anything Claude's limit stopped goes on by itself once the limit resets: a week (jobs.ts
+  // resumeWeeks) and every other job, a video, an edit (resumeStopped)
+  if (new Date(now).getUTCMinutes() % RESUME_EVERY === 0 && budget.has(6)) {
     try {
-      out.resumed = await resumeWeeks(env.DB, now);
+      out.resumed = [...(await resumeWeeks(env.DB, now)), ...(await resumeStopped(env.DB, now))];
     } catch (e) {
       out.resumed = `error: ${e}`;
     }
