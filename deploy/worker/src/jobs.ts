@@ -67,6 +67,26 @@ export async function resumeWeeks(db: D1Database, now: number): Promise<string[]
   return out;
 }
 
+/** The cron's part for everything else Claude's limit stops mid-creation (a video, an edit, formats,
+    a caption, the industry study): once the reset has come, the same job is queued again, once.
+    Not when its video is gone (deleted), nor when any newer job has been asked for that video since
+    (a Re-run by hand, another edit), nor for a video-less job when a newer one of its kind exists. */
+export async function resumeStopped(db: D1Database, now: number): Promise<string[]> {
+  const rows = (await db.prepare(
+    "SELECT * FROM jobs j WHERE j.kind NOT IN ('plan', 'pc') AND j.state = 'failed' AND j.result LIKE '%Claude limit reached:%' AND j.updated_at > ?1"
+    + " AND (j.slot_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.client = j.client AND p.slot_id = j.slot_id))"
+    + " AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.client = j.client AND k.id > j.id AND (CASE WHEN j.slot_id IS NULL THEN k.kind = j.kind AND k.slot_id IS NULL ELSE k.slot_id = j.slot_id END))",
+  ).bind(now - ONCE_MS).all<JobRow>()).results;
+  const out: string[] = [];
+  for (const j of rows) {
+    const l = limitOf(j);
+    if (!l || l.until > now) continue;
+    await insertJob(db, j.kind, j.client, j.slot_id, j.payload, j.by, now);
+    out.push(`${j.client} ${j.kind}${j.slot_id ? ` ${j.slot_id}` : ""}`);
+  }
+  return out;
+}
+
 export const HOST_SEEN_MS = 2 * 60 * 1000; // hosts.last_seen is written at most this often (a PC polls, and beats in a job, every minute)
 export const HOST_GONE_MS = 5 * 60 * 1000; // a PC silent this long is not answering: the pages say so
 

@@ -12,7 +12,7 @@ import { open } from "../crypto.ts";
 import { files, iso, journal, journalOutcome, OPS, post, posts, setState, type PostRow } from "../db.ts";
 import { Graph, GraphError, type Fetcher } from "../graph.ts";
 import { HttpError } from "../http.ts";
-import { insertJob, latestJobs, pausedUntil, slotJobs, working, type JobRow } from "../jobs.ts";
+import { insertJob, latestJobs, limitOf, pausedUntil, slotJobs, working, type JobRow } from "../jobs.ts";
 import { FIELDS, HAND_FROM, linkByHand } from "../pickup.ts";
 import { dropVideo } from "../publish.ts";
 import { viewsBlock } from "./overview.ts";
@@ -233,9 +233,10 @@ function publishFailedCard(s: Slot, at: string): string {
   return `<section class=card><h2>This video was not published</h2><p>Instagram did not take it, so it is not on Instagram.${due}${why}</p><form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry_publish>${icon("timer")}<span>Schedule it for ${when(at)}</span></button><a class='btn sec' href='${path(s.p.client.id, s.slot)}/byhand'>${icon("link", 16)}Posted it by hand</a></div><p class=hint>Nothing goes out now: it is published at that time. A second failure hands it to you to post by hand.</p></form></section>`;
 }
 
-/** In place of Re-run while Claude's usage limit is reached: why, and when it comes back. */
-function pausedNote(l: { said: string; until: number }): string {
-  return `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}. Re-run comes back at ${when(new Date(l.until).toISOString())}.</div>`;
+/** In place of Re-run while Claude's usage limit is reached: why, and when it comes back. `own`:
+    the limit stopped this video's own job, which then goes on by itself (jobs.ts resumeStopped). */
+function pausedNote(l: { said: string; until: number }, own = false): string {
+  return `<div class=note><b>Paused: Claude&#39;s session limit is reached.</b> Claude said: ${esc(l.said)}. Re-run comes back at ${when(new Date(l.until).toISOString())}.${own ? " It goes on by itself then, from where it stopped: nothing to do." : ""}</div>`;
 }
 
 function errorCard(s: Slot, st: JobRow): string {
@@ -244,7 +245,7 @@ function errorCard(s: Slot, st: JobRow): string {
   const asked = typeof payload.prompt === "string" ? payload.prompt : typeof payload.notes === "string" ? payload.notes : "";
   return `<section class='card errcard' id=error><h2>${isNew ? "Making it failed" : "Re-render failed"}</h2><p class=hint>Failed ${esc(ago(iso(st.updated_at), s.p.now))}. ${
     isNew && !s.row.r2_key && !s.host ? "Nothing was made yet.</p>" : "The video here is still the previous cut, so you can approve it or send new notes.</p>"}${
-    asked ? `<p class=hint><b>${isNew ? "Your prompt" : "Your notes"}:</b> ${esc(asked)}</p>` : ""}<pre class=errlog>${esc(jobResult(st) || "No error text.")}</pre>${st.kind === "pc" ? "" : s.paused ? pausedNote(s.paused) : `<form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry>${icon("redo")}Re-run</button></div><p class=hint>${parseJson(st.payload).from_brief ? "Makes it again from its brief." : isNew ? "Tries again from where it stopped, with the same prompt." : "Runs the edit and the render again with the same notes."}</p></form>`}</section>`;
+    asked ? `<p class=hint><b>${isNew ? "Your prompt" : "Your notes"}:</b> ${esc(asked)}</p>` : ""}<pre class=errlog>${esc(jobResult(st) || "No error text.")}</pre>${st.kind === "pc" ? "" : s.paused ? pausedNote(s.paused, !!limitOf(st)) : `<form method=post action='${path(s.p.client.id, s.slot)}/decide'><div class=btns><button class='btn pri' name=action value=retry>${icon("redo")}Re-run</button></div><p class=hint>${parseJson(st.payload).from_brief ? "Makes it again from its brief." : isNew ? "Tries again from where it stopped, with the same prompt." : "Runs the edit and the render again with the same notes."}</p></form>`}</section>`;
 }
 
 /** app.py's Review card: Approve | Edit (notes) | Generate New. */
