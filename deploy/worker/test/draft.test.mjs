@@ -61,3 +61,12 @@ test("never over the account's own card; the member's save makes it theirs", asy
   assert.equal(saved.status, 303);
   assert.equal((await grants()).closing_card.made_by, undefined);   // theirs now
 });
+
+test("a card the member began (a name, no line yet) is theirs to finish: nothing made over it", async () => {
+  await env.DB.prepare("UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = 'acme'").bind(JSON.stringify({ brand: "Acme", cta: "" })).run();
+  const res = await mf.dispatchFetch("http://t/api/db/acme/card_draft", { method: "POST", body: JSON.stringify({ card: CARD }),
+    headers: { Authorization: `Bearer ${await mint({ sub: "3", exp: NOW + 3600_000, ep: 0 }, SECRET)}`, "Content-Type": "application/json" } });
+  assert.equal((await res.json()).result.saved, false);
+  const g = JSON.parse((await env.DB.prepare("SELECT grants FROM clients WHERE id = 'acme'").first()).grants);
+  assert.deepEqual(g.closing_card, { brand: "Acme", cta: "" });
+});

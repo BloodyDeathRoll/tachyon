@@ -343,3 +343,35 @@ def test_a_draft_that_made_no_card_waits_a_day_before_it_is_tried_again(clients,
     monkeypatch.setattr(B, "_ask_claude", fails)
     assert B.ensure_card("bare") is False and calls == [clients / "bare"]   # asked in the account's own folder
     assert B.ensure_card("bare") is False and len(calls) == 1   # not again on the next plan check
+
+
+def test_a_card_the_member_began_is_never_replaced_by_one_made_for_them(clients):
+    import yaml as Y
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    g = Y.safe_load((clients / "bare" / "grants.yaml").read_text())
+    (clients / "bare" / "grants.yaml").write_text(Y.safe_dump({**g, "closing_card": {"brand": "Bare", "cta": ""}}))
+    assert B.draft_card("bare", lambda p: '{"brand": "X", "cta": "Y", "destination": {"kind": "link_in_bio"}}') is None
+
+
+def test_another_account_s_name_counts_only_as_a_whole_word_and_a_generic_title_not_at_all(clients):
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    (clients / "coach" / "brand.md").write_text("# Brand\n")   # a generic title names nobody
+    ok = B.draft_card("bare", lambda p: '{"brand": "Bare Studio", "cta": "Shop the brand new mugs", "destination": {"kind": "link_in_bio"}}')
+    assert ok and ok["cta"] == "Shop the brand new mugs"
+    (clients / "surf" / "brand.md").write_text("# Ace\n")
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare Studio", "cta": "Make space for clay", "destination": {"kind": "link_in_bio"}}')   # "ace" inside "space": not a name
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare Studio", "cta": "Better than Ace", "destination": {"kind": "link_in_bio"}}') is None
+
+
+def test_claude_s_limit_does_not_hold_the_draft_for_a_day(clients, monkeypatch, tmp_path):
+    from spine import limit as LIM
+    monkeypatch.setattr(B, "_draft_marks", lambda: tmp_path)
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    calls = []
+
+    def limited(prompt, cwd=None):
+        calls.append(1)
+        raise LIM.LimitReached("You've hit your limit · resets 3am")
+    monkeypatch.setattr(B, "_ask_claude", limited)
+    assert B.ensure_card("bare") is False and B.ensure_card("bare") is False
+    assert len(calls) == 2   # asked again on the next check

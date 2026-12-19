@@ -236,8 +236,19 @@ def _ask_claude(prompt: str, cwd: Path | None = None) -> str:
     return r.stdout
 
 
+GENERIC = {"brand", "brand voice", "about", "overview", "product", "strategy", "audience", "the brand", "business"}
+
+
+def unwritten(card: dict | None) -> bool:
+    """No card written at all: no name and no line. One begun (a name, no link) is the member's to
+    finish, never replaced by one made for them (the Worker checks it in its write too)."""
+    return not card or (not _text(card.get("brand")) and not _text(card.get("cta")))
+
+
 def _names_of(client: str) -> set[str]:
-    """What names another account: its card's brand and site, and its brand.md's title."""
+    """What names another account: its card's brand and site, and its brand.md's title (not a
+    generic one like "Brand"). Read from this PC's own files and grants: an account not pulled here
+    is not known to it, which is the best this side can do; the Worker keeps a member's own card."""
     out = set()
     card = closing_card(client)
     if card:
@@ -247,7 +258,7 @@ def _names_of(client: str) -> set[str]:
         m = re.search(r"^#\s+(.+)$", p.read_text(errors="replace"), re.M)
         if m:
             out.add(m.group(1).strip().lower())
-    return {n for n in out if len(n) >= 3}
+    return {n for n in out if len(n) >= 3 and n not in GENERIC}
 
 
 def draft_card(client: str, ask=None) -> dict | None:
@@ -256,7 +267,7 @@ def draft_card(client: str, ask=None) -> dict | None:
     files' text goes in the prompt and Claude runs with no tools, in the account's own folder: it
     reads nothing else. None when the account has a whole card, has no files to make it from, or
     the answer is not whole or names another account. Never written here: the caller saves it."""
-    if not missing(closing_card(client)):
+    if not unwritten(closing_card(client)):
         return None
     d = C.client_dir(client)
     texts = [(n, (d / n).read_text(errors="replace")[:20000]) for n in DRAFT_FILES if (d / n).exists()]
@@ -295,7 +306,7 @@ Never "comment for the link". When unsure where it leads, use link_in_bio."""
         return None
     said = " ".join([card["brand"], card["cta"], dest.get("value", "")]).lower()
     for other in C.list_clients():   # nothing that names another account: its name, its site, its title
-        if other != client and any(n in said for n in _names_of(other)):
+        if other != client and any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", said) for n in _names_of(other)):
             return None
     return {"brand": card["brand"].strip(), "cta": card["cta"].strip(), "destination": dest}
 
@@ -317,17 +328,24 @@ def ensure_card(client: str, ask=None) -> bool:
     import time
     mark = _draft_marks() / f"card-draft-{client}"
     if ask is None and mark.exists() and time.time() - mark.stat().st_mtime < DRAFT_WAIT:
-        return False   # tried lately and no card came of it: the member's task stands until then
-    if ask is None:
-        mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.touch()
+        return False   # an answer that made no card came lately: the member's task stands until then
+
+    def refused() -> bool:   # Claude answered and no card came of it: not asked again for a day
+        if ask is None:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.touch()
+        return False
+    from . import limit as LIM
     try:
         card = draft_card(client, ask)
-    except Exception as e:  # noqa: BLE001 — no card made: the member's task stands, nothing breaks
+    except LIM.LimitReached as e:   # Claude's limit: tried again on the next check, not held a day
         print(f"{client}: no closing card made: {e}", file=sys.stderr)
         return False
+    except Exception as e:  # noqa: BLE001 — no card made: the member's task stands, nothing breaks
+        print(f"{client}: no closing card made: {e}", file=sys.stderr)
+        return refused()
     if not card:
-        return False
+        return refused()
     from .db import DB
     db = DB.for_client(C.client_dir(client))
     try:

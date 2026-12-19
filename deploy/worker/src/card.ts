@@ -146,8 +146,8 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json
 
 /** A card Tachyon made for an account that had none, from the account's own files (a PC, spine/brand.py
     draft_card): saved as the account's, marked made for it, and the tasks for a missing card resolve.
-    Never over a card the account has, checked in the write itself: a member's save landing meanwhile
-    stands. The Worker trusts nothing of it but a name, a line and a destination it rebuilds. A logo
+    Only where the account has written no card at all, checked in the write itself: a member's save
+    landing meanwhile stands, and so does a card they began. The Worker trusts nothing of it but a name, a line and a destination it rebuilds. A logo
     task stays: no logo was given. The videos it freed. */
 export async function draftCard(c: Ctx, given: Json): Promise<{ saved: boolean; freed: string[] }> {
   const line = (v: unknown) => (typeof v === "string" && v.trim() && v.trim().length <= 120 ? v.trim() : null);
@@ -158,8 +158,10 @@ export async function draftCard(c: Ctx, given: Json): Promise<{ saved: boolean; 
   const cta = line(given.cta);
   if (!brand || !cta || !destination) throw new HttpError(400, "card", "a made card is a name, a call to action and a link in bio or an https:// address");
   const card: Json = { brand, cta, destination, made_by: "tachyon" };
-  const whole = "json_extract(grants, '$.closing_card.brand') IS NOT NULL AND json_extract(grants, '$.closing_card.cta') IS NOT NULL AND json_extract(grants, '$.closing_card.destination') IS NOT NULL";
-  const r = await c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = ? AND NOT (${whole})`).bind(JSON.stringify(card), c.client).run();
+  // only where the account has written no card at all: not a name, not a line. One it began (a name,
+  // no link) is the member's to finish, its task says what is left
+  const none = "trim(COALESCE(json_extract(grants, '$.closing_card.brand'), '')) = '' AND trim(COALESCE(json_extract(grants, '$.closing_card.cta'), '')) = ''";
+  const r = await c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = ? AND ${none}`).bind(JSON.stringify(card), c.client).run();
   if (!r.meta.changes) return { saved: false, freed: [] };   // the account's own stands
   const freed: string[] = [];
   for (const b of (await blockers(c)).filter((x) => x.assignee === "member" && (x.type === "missing_closing_card" || x.type === "missing_link_or_destination"))) {

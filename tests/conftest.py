@@ -20,7 +20,7 @@ def no_card_drafted(monkeypatch, tmp_path_factory):
     wants a card made passes its own `ask`. Without one, the account has no card made, as before."""
     from spine import brand as B
 
-    def refuse(prompt):
+    def refuse(prompt, cwd=None):
         raise RuntimeError("a test asked the real Claude for a closing card")
     monkeypatch.setattr(B, "_ask_claude", refuse)
     marks = tmp_path_factory.mktemp("card-drafts")

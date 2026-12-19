@@ -199,7 +199,7 @@ def check(client: str, week: str, slots: list[str]) -> dict[str, list[str]]:
     """Validate the planned videos before any is made and raise a blocker per cause, each with the
     videos it blocks. Returns {slot: [what it waits for]} for the videos that are held. With no
     Worker (the local dashboard) nothing is raised online; the videos are held all the same."""
-    if B.missing(B.closing_card(client)):
+    if B.unwritten(B.closing_card(client)):
         B.ensure_card(client)   # none defined: Tachyon makes one from the account's own files first (operator, 2026-12-19)
     d = C.client_dir(client)
     tasks: dict[tuple[str, str], dict] = {}
