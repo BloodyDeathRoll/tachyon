@@ -93,10 +93,15 @@ function videoOf(b: Blocker, slot: string): BlockerVideo {
   return v;
 }
 
+export interface Draft {
+  text: string;
+  ours: boolean; // written by Tachyon before they wrote: shown as a draft until they change it
+}
+
 /** The drafts of a task's videos, by slot. */
-export async function drafts(c: Ctx, id: number): Promise<Map<string, string>> {
-  const rows = (await c.env.DB.prepare("SELECT slot_id, text FROM blocker_drafts WHERE blocker_id = ? AND client = ?").bind(id, c.client).all<{ slot_id: string; text: string }>()).results;
-  return new Map(rows.map((r) => [r.slot_id, r.text]));
+export async function drafts(c: Ctx, id: number): Promise<Map<string, Draft>> {
+  const rows = (await c.env.DB.prepare("SELECT slot_id, text, made_by FROM blocker_drafts WHERE blocker_id = ? AND client = ?").bind(id, c.client).all<{ slot_id: string; text: string; made_by: string | null }>()).results;
+  return new Map(rows.map((r) => [r.slot_id, { text: r.text, ours: r.made_by === "tachyon" && r.text !== "" }]));
 }
 
 /** Keep what the member has typed so far for one video. */
@@ -105,7 +110,7 @@ export async function saveDraft(c: Ctx, id: number, slot: unknown, text: unknown
   const b = await linesTask(c, id);
   const v = videoOf(b, slot);
   if (v.resolved_at != null) return;   // its lines are in: nothing to keep
-  await c.env.DB.prepare("INSERT INTO blocker_drafts (blocker_id, client, slot_id, text, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(blocker_id, slot_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at")
+  await c.env.DB.prepare("INSERT INTO blocker_drafts (blocker_id, client, slot_id, text, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(blocker_id, slot_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at, made_by = NULL")
     .bind(id, c.client, slot, text, c.now).run();
 }
 
@@ -221,4 +226,54 @@ export async function suggest(c: Ctx, id: number, slot: unknown, attempt: unknow
     if (text && !check(text, r).length) return text;
   }
   return null;
+}
+
+export const DRAFTS_PER_HOUR = 3; // videos drafted in one hourly look: each is up to TRIES x MODELS calls
+export const DRAFT_COST = TRIES * MODELS.length + 4; // subrequests one video's draft may take: the calls and the reads
+export const DRAFT_RETRY_MS = 6 * 60 * 60 * 1000; // a video the writer could not answer for is asked again after this
+
+/** Before a member writes: for each video of an open spoken-lines task that has nothing in its box,
+    a version that already fits, kept as Tachyon's draft. It is never applied: the member edits it or
+    submits it as it is, through the same checks as their own. Never over what they typed. A video
+    the writer answered but no version fitted is marked tried (an empty draft) and not asked again;
+    one it could not answer for (refused, out of quota) is marked to retry and asked again after
+    DRAFT_RETRY_MS, behind the videos never tried, so it never holds the others up. */
+export async function draftLines(env: Ctx["env"], now: number, generate: Generate, budget: { has(n: number): boolean } = { has: () => true }): Promise<string[]> {
+  const rows = (await env.DB.prepare(
+    `SELECT b.id, b.client, v.slot_id FROM blockers b JOIN blocker_videos v ON v.blocker_id = b.id AND v.client = b.client
+     LEFT JOIN blocker_drafts d ON d.blocker_id = b.id AND d.slot_id = v.slot_id
+     WHERE b.type = 'missing_spoken_lines' AND b.assignee = 'member' AND b.status = 'open' AND v.resolved_at IS NULL
+       AND (d.blocker_id IS NULL OR (d.made_by = 'retry' AND d.updated_at <= ?))
+     ORDER BY d.blocker_id IS NOT NULL, d.updated_at, b.id, v.slot_id LIMIT ?`).bind(now - DRAFT_RETRY_MS, DRAFTS_PER_HOUR).all<{ id: number; client: string; slot_id: string }>()).results;
+  const out: string[] = [];
+  const keep = (r: { id: number; client: string; slot_id: string }, text: string, by: "tachyon" | "retry") =>
+    env.DB.prepare(`INSERT INTO blocker_drafts (blocker_id, client, slot_id, text, updated_at, made_by) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(blocker_id, slot_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at, made_by = excluded.made_by
+      WHERE blocker_drafts.made_by = 'retry'`).bind(r.id, r.client, r.slot_id, text, now, by).run();   // never over what they typed
+  for (const r of rows) {
+    if (!budget.has(DRAFT_COST)) break; // the next hour takes the rest
+    const c: Ctx = { env, client: r.client, by: null, now };
+    let answered = false;
+    const watched: Generate = async (model, prompt) => {
+      const g = await generate(model, prompt);
+      if (g.status === 200) answered = true;
+      return g;
+    };
+    let text: string | null;
+    try {
+      text = await suggest(c, r.id, r.slot_id, "", watched);
+    } catch (e) {
+      await keep(r, "", "retry");
+      out.push(`${r.client} ${r.slot_id}: ${(e as { detail?: string | null }).detail ?? (e instanceof Error ? e.message : e)}`);
+      continue;
+    }
+    if (!text && !answered) {
+      await keep(r, "", "retry");
+      out.push(`${r.client} ${r.slot_id}: no answer from the writer`);
+      continue;
+    }
+    await keep(r, text ?? "", "tachyon");
+    out.push(`${r.client} ${r.slot_id}: ${text ? "drafted" : "none fits"}`);
+  }
+  return out;
 }
