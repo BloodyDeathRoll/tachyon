@@ -159,3 +159,117 @@ def test_the_blockers_reach_the_worker_one_task_per_cause(worker, monkeypatch, t
     video = mine["rosa:missing_spoken_lines:2031-W02"]["videos"][0]
     assert video["segment"] == {"start_sec": 2, "end_sec": 12} and video["need"]["must_say"] == ["price", "who you are"] and video["need"]["words"] == [20, 28]
     assert sorted(b["type"] for b in db.blockers(slot_id=slots[2])) == ["missing_closing_card"]
+
+
+# ── a video planned before these rules (renew, sweep) ───────────────────────────────────────────
+
+OTHERS = {"cta": "link in bio (rosa.surf on the end card)", "landing": "https://rosa.surf/", "bio_link_while_live": "https://rosa.surf/?utm_campaign=x"}
+PLANNER_VO = {"voiceover_script": "Lines the planner wrote for the person on camera.", "voiceover_voice": "g38lite:Kore",
+              "voiceover": {"script": "Lines the planner wrote for the person on camera.", "file": "vo.wav"}}
+
+
+def old(client, slot, item, plan="2026-W01", **more):
+    """A video as a plan from before the rules left it: no `spoken` record, the planner's own lines
+    recorded for whoever is on camera, and the CTA and links it was given then."""
+    meta = write(client, slot, item, plan)
+    meta.pop("spoken", None)
+    meta.update(PLANNER_VO | more)
+    sd = C.client_dir(client) / "posts" / slot
+    (sd / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    (sd / "vo.wav").write_bytes(b"RIFF")
+    return sd
+
+
+def test_a_video_planned_before_the_rules_is_brought_to_them(coach):
+    grants(coach, None)   # the account has no card of its own: what the plan carries is another account's
+    sd = old("coach", "w01-01", SPEAKS, **OTHERS)
+    assert V.renew("coach", "w01-01") is True
+    meta = json.loads((sd / "meta.json").read_text())
+    assert meta["spoken"] == V.spoken_of(SPEAKS)   # who speaks, read from the brief
+    assert not {"voiceover_script", "voiceover_voice", "voiceover"} & meta.keys() and not (sd / "vo.wav").exists()   # their words are theirs
+    assert [meta[k] for k in V.LINKS] == [None, None, None]
+    assert V.renew("coach", "w01-01") is False   # once
+    assert V.renew("coach", "no-such-video") is False
+
+
+def test_what_today_s_rules_allow_is_left_as_it_is(coach):
+    own = {"cta": "link in bio (coach.co on the end card)", "landing": "https://coach.co/", "bio_link_while_live": None}
+    sd = old("coach", "w01-01", PLAIN, **own)   # nobody on camera: the voice-over is a narrator's, and the card is the account's
+    was = (sd / "meta.json").read_text()
+    assert V.renew("coach", "w01-01") is False
+    assert (sd / "meta.json").read_text() == was and (sd / "vo.wav").exists()
+    sd = old("coach", "w01-02", SPEAKS, **own)   # a person on camera: only the lines go, the account's own links stay
+    assert V.renew("coach", "w01-02") is True
+    meta = json.loads((sd / "meta.json").read_text())
+    assert "voiceover_script" not in meta and {k: meta[k] for k in own} == own
+    asked = write("coach", "w01-03", SPEAKS)   # planned under the rules, its lines written since by the member
+    sd = C.client_dir("coach") / "posts" / "w01-03"
+    (sd / "meta.json").write_text(json.dumps(asked | {"voiceover_script": "My own words."}))
+    assert V.renew("coach", "w01-03") is False and json.loads((sd / "meta.json").read_text())["voiceover_script"] == "My own words."
+
+
+def test_every_planned_video_not_made_gets_its_tasks_and_is_not_made(coach, raised):
+    grants(coach, None)
+    slots = ["w01-01", "w01-02"]
+    for slot in (*slots, "w01-03"):
+        old("coach", slot, SPEAKS, **OTHERS)
+    db = DB.for_client(coach)
+    for st in ("SCRIPTED", "RENDERED", "QA", "NEEDS_APPROVAL"):   # the third is made: it is not anyone's to hold
+        db.set_state("w01-03", st)
+    db.close()
+    made = (coach / "posts" / "w01-03" / "meta.json").read_text()
+    assert V.sweep("coach") == {s: ["missing_closing_card", "missing_spoken_lines"] for s in slots}
+    assert [(b["type"], b["scope"], b.get("scope_key"), [v["slot_id"] for v in b["videos"]]) for b in raised] == [
+        ("missing_closing_card", "account", None, slots), ("missing_spoken_lines", "batch", "2026-W01", slots), ("system_fix", "batch", "2026-W01:ai-label", slots)]
+    assert (coach / "posts" / "w01-03" / "meta.json").read_text() == made
+    with pytest.raises(B.MissingCard):   # and no film is asked for (the fixture fails on one)
+        W.produce("coach", "w01-01")
+    del raised[:]
+    V.sweep("coach")   # the next day: the same tasks, nothing rewritten
+    assert [b["type"] for b in raised] == ["missing_closing_card", "missing_spoken_lines", "system_fix"]
+    (C.CLIENTS / "new").mkdir()
+    (C.CLIENTS / "new" / "grants.yaml").write_text("{}")
+    assert V.sweep("new") == {}   # an account with nothing planned
+
+
+def test_the_daily_run_validates_the_planned_videos_and_goes_on_when_that_fails(coach, monkeypatch):
+    seen = []
+    monkeypatch.setattr(V, "sweep", lambda client: seen.append(client))
+    assert W.auto("coach") == 0 and seen == ["coach"]
+    monkeypatch.setattr(V, "sweep", lambda client: (_ for _ in ()).throw(OSError("the Worker is down")))
+    assert W.auto("coach") == 0   # tomorrow's run looks again
+
+
+def test_a_re_run_holds_an_old_plan_to_the_rules_before_it_is_made(coach, raised, monkeypatch):
+    from spine import manual as M
+    from spine import revise as R
+    grants(coach, CARD)
+    sd = old("coach", "w01-01", SPEAKS)
+    (sd / "brief.md").write_text("planned already")
+    assert M.produce("coach", "w01-01") == 1   # held: it is not made with the planner's lines
+    assert "voiceover_script" not in json.loads((sd / "meta.json").read_text())
+    assert [b["type"] for b in raised] == ["missing_spoken_lines", "system_fix"]
+    assert "Write the lines you say" in (R.status("coach", "w01-01") or {}).get("error", "")
+
+
+def test_the_sweep_reads_the_plan_as_it_is_online_first(worker, monkeypatch, tmp_path):
+    """Against the real Worker: lines a member wrote online are on the plan there and not yet on
+    this PC. The sweep takes the online plan before it touches anything, so they are neither asked
+    for again nor sent back as they were."""
+    monkeypatch.setattr(C, "CLIENTS", tmp_path)
+    monkeypatch.setattr(C, "_GRANTS", {})
+    (tmp_path / "rosa" / "posts").mkdir(parents=True)
+    (tmp_path / "rosa" / "grants.yaml").write_text("{}")
+    monkeypatch.setenv("TACHYON_API", worker["url"])
+    monkeypatch.setenv("TACHYON_TOKEN", worker["token"])
+    asked, answered = "2031-w05-01", "2031-w05-02"
+    for slot in (asked, answered):
+        write("rosa", slot, SPEAKS, plan="2031-W05")
+    db = DB.for_client(tmp_path / "rosa")
+    assert isinstance(db, RemoteDB)
+    here = json.loads((tmp_path / "rosa" / "posts" / answered / "meta.json").read_text())
+    db.set_files(answered, {"meta.json": json.dumps(here | {"voiceover_script": "My own words, written online."})})
+    assert V.sweep("rosa") == {asked: ["missing_closing_card", "missing_spoken_lines"], answered: ["missing_closing_card"]}
+    assert json.loads((tmp_path / "rosa" / "posts" / answered / "meta.json").read_text())["voiceover_script"] == "My own words, written online."
+    lines = next(b for b in db.blockers() if b["fingerprint"] == "rosa:missing_spoken_lines:2031-W05")
+    assert [v["slot_id"] for v in lines["videos"]] == [asked]

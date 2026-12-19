@@ -12,6 +12,10 @@ on the account, one task per cause:
 A video with one of the first four is not made: it stays planned, and `produce` (spine/week.py)
 refuses it whichever way it is asked. There is no deadline and no fallback: the video waits until
 the account supplies what is missing, and it never takes another account's.
+
+A video planned before these rules is held to them too (`renew`, `sweep`): every day, and before it
+is made, each planned video not yet made is brought to today's rules and validated, so what it
+lacks is a task with that video on it, with nobody pressing Re-run.
 """
 
 from __future__ import annotations
@@ -24,6 +28,8 @@ from . import brand as B
 from . import clients as C
 from .db import DB
 
+NOT_MADE = ("IDEA", "BRIEFED", "SCRIPTED")   # planned, not made yet (deploy/worker/src/requeue.ts NOT_MADE)
+LINKS = ("cta", "landing", "bio_link_while_live")   # what a plan takes from its account's closing card (spine/brand.py meta)
 HOLDS = ("missing_closing_card", "missing_link_or_destination", "missing_brand_asset", "missing_spoken_lines")   # the video waits for these
 WORDS_PER_SEC = (2.0, 2.8)   # spoken words that fit a second: 20 to 28 in a 10 s segment
 
@@ -134,6 +140,59 @@ def require(client: str, slot: str, meta: dict) -> None:
     waits = held(needs(client, slot, meta))
     if waits:
         raise Blocked(client, slot, waits)
+
+
+def renew(client: str, slot: str) -> bool:
+    """A planned video brought to today's rules, before it is validated. One planned before them may
+    carry what they forbid:
+    - a person speaks to camera in its brief and it has no `spoken` record: the record is read from
+      the brief, and the lines the planner wrote for that person go, with their recording. Their
+      words are theirs (the plan prompt, spine/week.py): the member is asked for them;
+    - a CTA and links, and its account has no whole closing card: they were never this account's,
+      so they go. `produce` fills them from the account's own card once it has one.
+    True when meta.json changed."""
+    sd = C.client_dir(client) / "posts" / slot
+    p = sd / "meta.json"
+    if not p.exists():
+        return False
+    meta = json.loads(p.read_text())
+    was = json.dumps(meta, sort_keys=True)
+    if "spoken" not in meta:
+        sp = spoken_of({"brief": meta.get("angle")})
+        if sp:
+            meta["spoken"] = sp
+            for k in ("voiceover_script", "voiceover_voice", "voiceover"):
+                meta.pop(k, None)
+            (sd / "vo.wav").unlink(missing_ok=True)   # the planner's lines, recorded: produce would use the file it finds
+    if B.missing(B.closing_card(client, meta)):
+        for k in LINKS:
+            if meta.get(k) is not None:
+                meta[k] = None
+    if json.dumps(meta, sort_keys=True) == was:
+        return False
+    p.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    return True
+
+
+def sweep(client: str) -> dict[str, list[str]]:
+    """Every planned video of the client that is not made yet, on this PC: brought to today's rules
+    (`renew`) and validated (`check`), so one planned before the rules, or left failed, has its task.
+    The daily run (spine/week.py auto). {slot: [what it waits for]} for the videos that are held."""
+    from . import jobs as J
+    d = C.client_dir(client)
+    db = DB.for_client(d)
+    try:
+        slots = [r["slot_id"] for r in db.posts() if r["state"] in NOT_MADE and (d / "posts" / r["slot_id"] / "meta.json").exists()]
+        if hasattr(db, "files"):   # with a Worker: the plan as it is online now (lines a member wrote there), never an older copy sent back over it
+            for slot in slots:
+                for name, text in db.files(slot).items():
+                    if name in J.POST_FILES:
+                        (d / "posts" / slot / name).write_text(text)
+    finally:
+        db.close()
+    for slot in slots:
+        renew(client, slot)
+    return check(client, "", slots) if slots else {}
 
 
 def check(client: str, week: str, slots: list[str]) -> dict[str, list[str]]:

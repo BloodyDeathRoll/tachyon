@@ -4,7 +4,7 @@
 // whole card resolves the member's account tasks it answers. A video may override the card's words
 // (meta.json `closing_card`); the logo stays the account's.
 
-import { blockers, move, type Blocker } from "./blockers.ts";
+import { blockers, LIVE_SQL, move, type Blocker } from "./blockers.ts";
 import type { Ctx } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { system } from "./threads.ts";
@@ -162,9 +162,38 @@ export async function ensureCardTask(c: Ctx, grants: Json): Promise<void> {
   const live = await c.env.DB.prepare("SELECT 1 FROM blockers WHERE client = ? AND type IN ('missing_closing_card', 'missing_link_or_destination') AND status IN ('open', 'submitted', 'validating', 'escalated') LIMIT 1").bind(c.client).first();
   if (live) return;   // already asked: a plain read of the Overview writes nothing
   const { raise } = await import("./blockers.ts");
-  await raise(c, left.some((k) => k !== "destination")
+  await raise(c, cardAsk(left), "system");
+}
+
+const ASKS = "'missing_closing_card', 'missing_link_or_destination'";   // the two tasks that ask for the card itself
+const HELD_MAX = 90;   // videos in one raise (src/blockers.ts VIDEOS_MAX); the next look takes the rest
+
+/** The task an account with no whole card gets: the card, or only where its call to action leads. */
+function cardAsk(left: string[], type?: string): { type: string; scope: string; title: string; explanation: string } {
+  return (type ?? (left.some((k) => k !== "destination") ? "missing_closing_card" : "missing_link_or_destination")) === "missing_closing_card"
     ? { type: "missing_closing_card", scope: "account", title: "Define your closing card", explanation: "Your videos end on a closing card: your name, your call to action and where it leads. This account has not defined one yet, so its videos wait for it." }
-    : { type: "missing_link_or_destination", scope: "account", title: "Say where your call to action leads", explanation: "Your closing card has a call to action, and where it leads is not defined: the link in your bio, a website, a WhatsApp number or something else." }, "system");
+    : { type: "missing_link_or_destination", scope: "account", title: "Say where your call to action leads", explanation: "Your closing card has a call to action, and where it leads is not defined: the link in your bio, a website, a WhatsApp number or something else." };
+}
+
+/** An account with no whole card: its task holds every video of the account that is planned and
+    not made. None can be made without the card (spine/validate.py), whenever it was planned, so a
+    video from before the tasks existed waits on the member instead of reading "Failed", and saving
+    the card makes it (src/requeue.ts makes what a task held). The cron asks every hour
+    (src/cron.ts cardTasks): no page has to be opened, and the account's PC may be off. With the
+    task there and no video left to add, nothing is written. The videos it added. */
+export async function holdForCard(c: Ctx, grants: Json): Promise<string[]> {
+  const left = lacks(cardOf(grants));
+  if (!left.length) return [];
+  const live = await c.env.DB.prepare(`SELECT type FROM blockers WHERE client = ? AND type IN (${ASKS}) AND status IN (${LIVE_SQL}) ORDER BY id LIMIT 1`).bind(c.client).first<{ type: string }>();
+  const loose = (await c.env.DB.prepare(
+    "SELECT p.slot_id FROM posts p WHERE p.client = ?1 AND p.state IN ('IDEA', 'BRIEFED', 'SCRIPTED')"   // not made yet (src/requeue.ts NOT_MADE)
+    + ` AND NOT EXISTS (SELECT 1 FROM blocker_videos v JOIN blockers b ON b.id = v.blocker_id WHERE v.client = ?1 AND b.client = ?1 AND v.slot_id = p.slot_id AND v.resolved_at IS NULL AND b.type IN (${ASKS}) AND b.status IN (${LIVE_SQL}))`
+    + ` ORDER BY p.slot_id LIMIT ${HELD_MAX}`,
+  ).bind(c.client).all<{ slot_id: string }>()).results.map((r) => r.slot_id);
+  if (live && !loose.length) return [];   // already asked, and it holds them all
+  const { raise } = await import("./blockers.ts");
+  await raise(c, { ...cardAsk(left, live?.type), videos: loose.map((slot_id) => ({ slot_id, segment: null, need: {} })) }, "system");   // the task that is open takes the videos
+  return loose;
 }
 
 /** The account's logo from R2 for its own member or PC; another client's key is never read. */

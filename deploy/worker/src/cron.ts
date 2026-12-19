@@ -1,13 +1,15 @@
 // The one Cron Trigger, every minute (docs/CLOUDFLARE-PLAN.md, "Split"): for each client
 // the Worker publishes for, under one lease (D1 has no locks; a lease is one conditional
 // UPDATE): a publish step, then the hour's pickup (minute 17, as the crontab ran it) or a
-// few insight snapshots; then the daily R2 sweep and the daily `week auto` job per client.
+// few insight snapshots; then the daily R2 sweep and the daily `week auto` job per client, and
+// once an hour the closing-card task of an account that has no whole card (src/card.ts holdForCard).
 // Every D1, R2 and fetch call is a subrequest (50 per invocation on the Free plan): the
 // minute counts them (src/budget.ts) and stops at the budget; the clients take turns
 // going first, so none starves. A publish step is up to ~20 calls, a media snapshot 5,
 // pickup a list plus two per import, the sweep 3.
 
 import { Budget, countedDB, countedFetch, countedR2 } from "./budget.ts";
+import { holdForCard } from "./card.ts";
 import { open } from "./crypto.ts";
 import { type Fetcher } from "./graph.ts";
 import { step as insights } from "./insights.ts";
@@ -25,6 +27,8 @@ export const GRACE_MS = DAY_MS; // an object this young may belong to an upload 
 export const FORMAT_KEEP_MS = 30 * DAY_MS; // a reel's other formats (post_formats) stay this long: R2's free 10 GB holds the reels first (spine/worker.py FORMAT_KEEP)
 export const AUTO_HOUR_UTC = 7; // the crontab ran `week auto` at 07:00 local; here 07:00 UTC
 export const PICKUP_MINUTE = 17; // the crontab's insights hour: `17 * * * *`
+export const CARD_MINUTE = 47; // the hour's look at the accounts with no whole closing card (cardTasks)
+export const CARD_COST = 10; // subrequests one account's look may take: two reads, and a raise when it has something to add
 export const RESUME_EVERY = 5; // minutes between looks for a week whose Claude limit has reset (jobs.ts resumeWeeks)
 export const PICKUP_COST = 4; // the list, the posts, the captions; each link or import then checks its own cost
 type Json = Record<string, unknown>;
@@ -72,6 +76,26 @@ export async function enqueueAuto(env: { DB: D1Database }, clients: ClientRow[],
       .bind(client.id, JSON.stringify({ argv: ["spine.week", "auto", client.id] }), now, now)
       .run();
     out.push(client.id);
+  }
+  return out;
+}
+
+/** An account with no whole closing card has its task, holding its planned videos, without anyone
+    opening a page (card.ts holdForCard): a video planned before the tasks existed waits on the
+    member, and a member who never signs in still has the task. "<client>: <videos added>". */
+export async function cardTasks(env: { DB: D1Database }, clients: ClientRow[], now: number, budget = new Budget()): Promise<string[]> {
+  const out: string[] = [];
+  for (const client of clients) {
+    if ((client as { status?: string }).status !== "active") continue; // still being set up: its Overview asks when it is opened
+    if (!budget.has(CARD_COST)) break; // the next hour takes the rest
+    let grants: Json = {};
+    try {
+      grants = (JSON.parse(client.grants || "{}") ?? {}) as Json;
+    } catch {
+      // grants nobody can read: no card can be read from them either
+    }
+    const held = await holdForCard({ env, client: client.id, by: null, now }, grants);
+    if (held.length) out.push(`${client.id}: ${held.length}`);
   }
   return out;
 }
@@ -140,6 +164,13 @@ export async function tick(raw: CronEnv, now: number, fetcher: Fetcher = fetch, 
     } catch (e) {
       await releaseLease(env, "week-auto", holder); // not done: the next minute tries again
       out.auto = `error: ${e}`;
+    }
+  }
+  if (new Date(now).getUTCMinutes() === CARD_MINUTE) {
+    try {
+      out.cards = await cardTasks(env, all, now, budget);
+    } catch (e) {
+      out.cards = `error: ${e}`;
     }
   }
   // anything Claude's limit stopped goes on by itself once the limit resets: a week (jobs.ts
