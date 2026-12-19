@@ -359,3 +359,11 @@ test("the card: confirmed over the card as it is then, not as it was read; an ad
   await sayAcme(t3, "תודה", [{ text: JSON.stringify({ nothing: true }) }]);   // the model leaves "unclear" out
   assert.equal((await blocker(ctx("acme"), t3)).status, "open");
 });
+
+test("the card: the same place it leads, without an address, keeps the address it has", async () => {
+  const { cardFields } = await import("../src/understand.ts");
+  const grants = { closing_card: { brand: "A", cta: "B", destination: { kind: "website_url", value: "https://a.example" } } };
+  assert.equal(cardFields({ kind: "website_url" }, grants).value, "https://a.example");
+  assert.equal(cardFields({ kind: "whatsapp" }, grants).value, "");   // a new place: its address is asked for
+  assert.equal(cardFields({ kind: "website_url", value: "https://b.example" }, grants).value, "https://b.example");
+});

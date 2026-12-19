@@ -170,7 +170,8 @@ export function cardFields(given: Record<string, string>, grants: Json): Record<
   const colors = before.colors;
   return {
     brand: given.brand ?? keep(before.brand), cta: given.cta ?? keep(before.cta),
-    kind: given.kind ?? keep(d.kind), value: given.kind ? (given.value ?? "") : keep(d.value),
+    kind: given.kind ?? keep(d.kind),
+    value: given.value ?? (given.kind && given.kind !== keep(d.kind) ? "" : keep(d.value)), // the same place, no new address: the one it has
     handle: given.handle ?? keep(before.handle),
     ...(Array.isArray(colors) ? { colors: colors.join(",") } : { colors_pref: "none" }),
     ...(typeof before.font === "string" && before.font !== "none" ? { font: before.font } : { font_pref: "none" }),
