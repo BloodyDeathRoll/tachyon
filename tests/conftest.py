@@ -15,7 +15,7 @@ def local_db(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_card_drafted(monkeypatch):
+def no_card_drafted(monkeypatch, tmp_path_factory):
     """No test reaches the real Claude to make a closing card (spine/brand.py draft_card): one that
     wants a card made passes its own `ask`. Without one, the account has no card made, as before."""
     from spine import brand as B
@@ -23,6 +23,8 @@ def no_card_drafted(monkeypatch):
     def refuse(prompt):
         raise RuntimeError("a test asked the real Claude for a closing card")
     monkeypatch.setattr(B, "_ask_claude", refuse)
+    marks = tmp_path_factory.mktemp("card-drafts")
+    monkeypatch.setattr(B, "_draft_marks", lambda: marks)   # never this PC's own ~/.tachyon
 
 
 @pytest.fixture(scope="session")

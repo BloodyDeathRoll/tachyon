@@ -113,7 +113,7 @@ const LOGO_FIELDS = ["logo", "logo_key", "logo_sha", "logo_type"];
     Neither a new file nor `removed`: the logo stays the one the card names when it is written, not
     the one the form was opened with, since a save from another tab may have changed it meanwhile.
     The videos those tasks held, now freed of them (src/requeue.ts makes the ones nothing else holds). */
-export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false, actor: "member" | "system" = "member"): Promise<string[]> {
+export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json, logo: { bytes: Uint8Array; ext: string; type: string } | null, removed = false): Promise<string[]> {
   if (logo) {
     const sha = await sha256(logo.bytes);
     const key = `${c.client}/brand/logo-${sha.slice(0, 16)}.${logo.ext}`;
@@ -139,25 +139,34 @@ export async function saveCard(c: Ctx & { env: { MEDIA: R2Bucket } }, card: Json
     // a missing logo is answered by an upload, or by a card that names no logo any more
     if (b.type === "missing_brand_asset" && !logo && saved.logo) continue;
     done.push(...b.videos.filter((v) => v.resolved_at == null).map((v) => v.slot_id));
-    await resolveAll(c, b, saved, actor);
+    await resolveAll(c, b, saved);
   }
   return done;
 }
 
 /** A card Tachyon made for an account that had none, from the account's own files (a PC, spine/brand.py
-    draft_card): saved as the account's, marked made for it, and the card tasks resolve. Never over a
-    card the account has: then nothing changes. The videos it freed, as saveCard. */
-export async function draftCard(c: Ctx & { env: { MEDIA: R2Bucket } }, given: Json): Promise<{ saved: boolean; freed: string[] }> {
-  const now = await c.env.DB.prepare("SELECT grants FROM clients WHERE id = ?").bind(c.client).first<{ grants: string | null }>();
-  let grants: Json = {};
-  try {
-    grants = JSON.parse(now?.grants || "{}") as Json;
-  } catch { /* none readable: none */ }
-  if (!lacks(cardOf(grants)).length) return { saved: false, freed: [] };   // the account's own stands
-  const card: Json = { brand: given.brand, cta: given.cta, destination: given.destination, ...(typeof given.handle === "string" && given.handle ? { handle: given.handle } : {}), made_by: "tachyon" };
-  if (lacks(card).length) throw new HttpError(400, "card", `the card is missing ${lacks(card).join(", ")}`);
-  if ([card.brand, card.cta, card.handle].some((v) => v !== undefined && (typeof v !== "string" || v.length > 120))) throw new HttpError(400, "card", "a field is too long");
-  return { saved: true, freed: await saveCard(c, card, null, false, "system") };
+    draft_card): saved as the account's, marked made for it, and the tasks for a missing card resolve.
+    Never over a card the account has, checked in the write itself: a member's save landing meanwhile
+    stands. The Worker trusts nothing of it but a name, a line and a destination it rebuilds. A logo
+    task stays: no logo was given. The videos it freed. */
+export async function draftCard(c: Ctx, given: Json): Promise<{ saved: boolean; freed: string[] }> {
+  const line = (v: unknown) => (typeof v === "string" && v.trim() && v.trim().length <= 120 ? v.trim() : null);
+  const d = given.destination && typeof given.destination === "object" ? (given.destination as Json) : {};
+  const url = typeof d.value === "string" ? d.value.trim() : "";
+  const destination = d.kind === "link_in_bio" ? { kind: "link_in_bio" } : d.kind === "website_url" && /^https:\/\/[^\s/$.?#][^\s]*$/i.test(url) && url.length <= 300 ? { kind: "website_url", value: url } : null;
+  const brand = line(given.brand);
+  const cta = line(given.cta);
+  if (!brand || !cta || !destination) throw new HttpError(400, "card", "a made card is a name, a call to action and a link in bio or an https:// address");
+  const card: Json = { brand, cta, destination, made_by: "tachyon" };
+  const whole = "json_extract(grants, '$.closing_card.brand') IS NOT NULL AND json_extract(grants, '$.closing_card.cta') IS NOT NULL AND json_extract(grants, '$.closing_card.destination') IS NOT NULL";
+  const r = await c.env.DB.prepare(`UPDATE clients SET grants = json_set(COALESCE(grants, '{}'), '$.closing_card', json(?)) WHERE id = ? AND NOT (${whole})`).bind(JSON.stringify(card), c.client).run();
+  if (!r.meta.changes) return { saved: false, freed: [] };   // the account's own stands
+  const freed: string[] = [];
+  for (const b of (await blockers(c)).filter((x) => x.assignee === "member" && (x.type === "missing_closing_card" || x.type === "missing_link_or_destination"))) {
+    freed.push(...b.videos.filter((v) => v.resolved_at == null).map((v) => v.slot_id));
+    await resolveAll(c, b, card, "system");
+  }
+  return { saved: true, freed };
 }
 
 /** Every video of an account task resolved with the card, and the task with them. */

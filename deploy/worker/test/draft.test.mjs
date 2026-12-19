@@ -31,12 +31,19 @@ after(() => mf.dispose());
 
 test("made for an account with none: saved and marked, the task resolved by the system, its video made", async () => {
   const id = (await raise(ctx(), { type: "missing_closing_card", scope: "account", title: "Define your closing card", videos: ["2040-w01-01"] })).id;
+  await OPS.create_post(ctx(), { slot_id: "2040-w01-02", fields: {} });
+  const logoTask = (await raise(ctx(), { type: "missing_brand_asset", scope: "account", title: "Upload your logo", videos: ["2040-w01-02"] })).id;
   assert.equal((await op({ brand: "Bare Studio" })).status, 400);   // not whole: nothing saved
+  for (const destination of [{ kind: "whatsapp", value: "+972501234567" }, { kind: "website_url", value: "http://bare.example" }, { kind: "other", value: "x" }]) {
+    assert.equal((await op({ ...CARD, destination })).status, 400, JSON.stringify(destination));   // a made card leads to its link in bio or its own https site only
+  }
+  assert.equal((await grants()).closing_card, undefined);
   const r = await op({ ...CARD, made_by: "member", logo_key: "acme/brand/x.png" });
   assert.equal(r.status, 200);
   assert.deepEqual([r.body.result.saved, r.body.result.freed, r.body.result.making], [true, ["2040-w01-01"], ["2040-w01-01"]]);
   assert.deepEqual((await grants()).closing_card, { ...CARD, made_by: "tachyon" });   // only the card's own fields; marked as made for it
   assert.equal((await blocker(ctx(), id)).status, "resolved");
+  assert.equal((await blocker(ctx(), logoTask)).status, "open");   // no logo was given: that task stays the member's
   assert.deepEqual((await events(ctx(), id)).filter((e) => e.what === "status").at(-1).actor, "system");
 });
 

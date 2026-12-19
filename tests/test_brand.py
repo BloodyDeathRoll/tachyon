@@ -260,11 +260,6 @@ def test_the_caption_s_call_to_action_follows_the_video_s_card(clients):
     sd.mkdir(parents=True)
     (sd / "meta.json").write_text(json.dumps({"closing_card": {"cta": "Join the workshop", "destination": {"kind": "website_url", "value": "https://workshop.example/"}}}))
     (sd / "caption.txt").write_text("Hook line.\n\nWhat it shows.\nFree at surf.example, link in bio.\n.\n.\n.\n#a #b #c\n")
-
-
-def test_an_account_with_no_card_gets_one_made_from_its_own_files(clients, monkeypatch):
-    """Operator, 2026-12-19: Tachyon prepares the card itself; the member can change it any time."""
-    (clients / "bare" / "brand.md").write_text("# Bare Studio\nA pottery studio in Haifa.\n")
     asked = []
 
     def ask(prompt):
@@ -297,6 +292,13 @@ def test_a_caption_that_still_does_not_end_on_the_video_s_card_is_not_written(cl
     assert (sd / "caption.txt").read_text() == was
 
 
+def test_an_account_with_no_card_gets_one_made_from_its_own_files(clients, monkeypatch):
+    """Operator, 2026-12-19: Tachyon prepares the card itself; the member can change it any time."""
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\nA pottery studio in Haifa.\n")
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
         return '{"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}'
 
     assert B.draft_card("bare", ask) == {"brand": "Bare Studio", "cta": "Book a class", "destination": {"kind": "link_in_bio"}}
@@ -318,3 +320,26 @@ def test_a_made_card_is_never_another_account_s_and_not_made_without_files(clien
     assert B.draft_card("bare", lambda p: '{"brand": "Bare"}') is None   # not whole
     assert B.draft_card("bare", lambda p: "no json") is None
     assert B.ensure_card("bare") is False   # the real Claude is not reached in tests: no card, nothing breaks
+
+
+def test_a_made_card_leads_only_to_its_link_in_bio_or_its_own_https_site(clients):
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    for dest in ('{"kind": "whatsapp", "value": "+972501234567"}', '{"kind": "website_url", "value": "http://bare.example"}', '{"kind": "other", "value": "x"}'):
+        assert B.draft_card("bare", lambda p, d=dest: f'{{"brand": "Bare", "cta": "Hi", "destination": {d}}}') is None, dest
+    got = B.draft_card("bare", lambda p: '{"brand": "Bare", "cta": "Hi", "destination": {"kind": "website_url", "value": "https://bare.example", "evil": 1}}')
+    assert got["destination"] == {"kind": "website_url", "value": "https://bare.example"}   # nothing but its kind and address
+    (clients / "coach" / "brand.md").write_text("# Dana Coaching\n")
+    assert B.draft_card("bare", lambda p: '{"brand": "Bare", "cta": "Book with Dana Coaching", "destination": {"kind": "link_in_bio"}}') is None   # another account's title
+
+
+def test_a_draft_that_made_no_card_waits_a_day_before_it_is_tried_again(clients, monkeypatch, tmp_path):
+    monkeypatch.setattr(B, "_draft_marks", lambda: tmp_path)
+    (clients / "bare" / "brand.md").write_text("# Bare Studio\n")
+    calls = []
+
+    def fails(prompt, cwd=None):
+        calls.append(cwd)
+        raise RuntimeError("no answer")
+    monkeypatch.setattr(B, "_ask_claude", fails)
+    assert B.ensure_card("bare") is False and calls == [clients / "bare"]   # asked in the account's own folder
+    assert B.ensure_card("bare") is False and len(calls) == 1   # not again on the next plan check

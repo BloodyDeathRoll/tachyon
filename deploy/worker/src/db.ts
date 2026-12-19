@@ -546,7 +546,7 @@ export const OPS: Record<string, (c: Ctx, a: Args) => Promise<unknown>> = {
       account has its own, the card tasks resolved, the videos they held made. {saved, freed, making}. */
   async card_draft(c, a) {
     const card = a.card && typeof a.card === "object" && !Array.isArray(a.card) ? (a.card as Record<string, unknown>) : {};
-    const out = await draftCard(c as Ctx & { env: { MEDIA: R2Bucket } }, card);
+    const out = await draftCard(c, card);
     return { ...out, making: out.freed.length ? (await requeue(c, out.freed)).making : [] };
   },
   /** The video was cancelled or expired: it leaves its blockers. The blockers it left. */
