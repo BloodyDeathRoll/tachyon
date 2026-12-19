@@ -163,6 +163,14 @@ export async function renderTask(p: Page, id: string, all: PostRow[], meta: Map<
   return sent ? new Response(res.body, { status: 422, headers: res.headers }) : res;
 }
 
+/** Who is acting on this account: its member, or the operator (an admin who is no member of it).
+    An admin answering for their own account acts as its member. */
+export async function actorOf(p: Page): Promise<"member" | "operator"> {
+  if (!p.user.admin) return "member";
+  const own = await p.env.DB.prepare("SELECT 1 FROM memberships WHERE user = ? AND client = ?").bind(p.user.id, p.client.id).first();
+  return own ? "member" : "operator";
+}
+
 /** The submission's key: a page sends each submission once (src/requeue.ts firstTime). */
 export function keyField(): string {
   return `<input type=hidden name=key value='${crypto.randomUUID()}'>`;
@@ -191,8 +199,10 @@ async function memberTask(p: Page, id: string): Promise<Blocker> {
 /** POST /<client>/needs/<id>/help: the member asks the Tachyon team; the task goes to the operator's queue. */
 export async function helpTask(p: Page, id: string): Promise<Response> {
   const b = await memberTask(p, id);
-  if (b.status === "open") await move(p.c, b.id, "escalated", "member", { why: "the member asked for help" });
-  await system(p.c, `task:${b.id}`, "You asked for help. The Tachyon team answers here.");
+  if (b.status === "open") {   // only an open task: one already with the team, done or being checked says so on its page
+    await move(p.c, b.id, "escalated", "member", { why: "the member asked for help" });
+    await system(p.c, `task:${b.id}`, "You asked for help. The Tachyon team answers here.");
+  }
   return redirect(`${path(p.client.id)}/needs/${b.id}#thread`);
 }
 
@@ -213,7 +223,7 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
   }
   const fromVideo = form.get("back") === "video" && typeof only === "string";
   const done = await answer(p.c, form.get("key"), async () => {
-    const out = await submit(p.c, b.id, given, p.user.admin ? "operator" : "member");
+    const out = await submit(p.c, b.id, given, await actorOf(p));
     return { value: out, freed: out.taken };   // a video nothing holds any more is made now
   });
   if (!done) return redirect(fromVideo ? path(p.client.id, only as string) : `${path(p.client.id)}/needs/${b.id}`);   // the same submission again: it was taken

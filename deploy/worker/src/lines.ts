@@ -163,7 +163,9 @@ export const ESCALATE_AFTER = 3; // tries that did not fit before the operator i
 async function rejected(c: Ctx, b: Blocker, actor: string, slots: string[]): Promise<void> {
   await c.env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new, detail) VALUES (?, ?, ?, ?, ?, 'rejected', NULL, NULL, ?)")
     .bind(b.id, c.client, c.now, c.by, actor, JSON.stringify({ videos: slots })).run();
-  const n = (await c.env.DB.prepare("SELECT count(*) AS n FROM blocker_events WHERE blocker_id = ? AND client = ? AND what = 'rejected'").bind(b.id, c.client).first<{ n: number }>())?.n ?? 0;
+  // the tries since the task last came back from the team: a reopened task starts counting again
+  const n = (await c.env.DB.prepare("SELECT count(*) AS n FROM blocker_events WHERE blocker_id = ?1 AND client = ?2 AND what = 'rejected'"
+    + " AND id > COALESCE((SELECT max(id) FROM blocker_events WHERE blocker_id = ?1 AND client = ?2 AND what = 'status' AND old = 'escalated'), 0)").bind(b.id, c.client).first<{ n: number }>())?.n ?? 0;
   if (n >= ESCALATE_AFTER && b.status === "open") {
     await move(c, b.id, "escalated", "system", { why: `${n} tries did not fit` });
     await system(c, `task:${b.id}`, "This did not fit a few times, so the Tachyon team will look at it with you here.");

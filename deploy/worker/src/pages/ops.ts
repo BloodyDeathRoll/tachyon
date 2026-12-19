@@ -74,7 +74,7 @@ export async function renderOps(p: Page, q: URLSearchParams): Promise<Response> 
     `SELECT b.id, b.client, c.name, b.type, b.title, b.status, b.assignee, b.created_at, b.updated_at, b.resolved_at,
        (SELECT count(*) FROM blocker_videos v WHERE v.blocker_id = b.id AND v.resolved_at IS NULL) AS videos
      FROM blockers b JOIN clients c ON c.id = b.client ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-     ORDER BY (b.status = 'escalated' OR b.assignee != 'member') DESC, b.created_at LIMIT 200`,
+     ORDER BY (b.status = 'escalated' OR b.assignee != 'member') DESC, b.created_at, b.id LIMIT 200`,
   ).bind(...args).all<Row>()).results;
   const clients = (await p.env.DB.prepare("SELECT id, name FROM clients ORDER BY name").all<{ id: string; name: string }>()).results;
   const sel = (name: string, cur: string, opts: [string, string][]) => `<select name=${name} class=dd onchange='this.form.submit()'>${opts.map(([v, l]) => `<option value='${esc(v)}'${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -117,6 +117,7 @@ export async function opsAct(p: Page, client: string, id: string, form: FormData
   } else if (action === "assign") {
     const to = String(form.get("to") ?? "");
     if (!ASSIGNEES.has(to)) throw new HttpError(400, "to", `assign to one of ${[...ASSIGNEES].join(", ")}`);
+    if (!LIVE.includes(b.status)) throw new HttpError(409, "status", `the task is ${b.status}: nothing to assign`);
     if (to !== b.assignee) {
       await p.env.DB.batch([
         p.env.DB.prepare("UPDATE blockers SET assignee = ?, updated_at = ? WHERE id = ? AND client = ?").bind(to, p.now, b.id, client),

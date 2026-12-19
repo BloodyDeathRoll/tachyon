@@ -79,3 +79,38 @@ test("the operator closes with a reason, reassigns, and the trail says it was th
   assert.deepEqual((await events(ctx("acme"), card)).at(-1).what, "assignee");
   assert.equal((await call("POST", `/admin/needs/rosa/${card}`, { action: "escalate" }, 3)).status, 404);   // its id under the wrong account
 });
+
+test("I need help on a task that is not open posts nothing; a closed task can't be reassigned", async () => {
+  const msgs = async (id) => (await env.DB.prepare("SELECT count(*) AS n FROM messages WHERE target = ?").bind(`task:${id}`).first()).n;
+  const acme = ctx("acme");
+  const before = await msgs(card);   // escalated above: already with the team
+  await call("POST", `/acme/needs/${card}/help`, null, 3);
+  await call("POST", `/acme/needs/${card}/help`, null, 3);   // a replay
+  assert.equal(await msgs(card), before);
+  assert.equal((await blocker(acme, card)).status, "escalated");
+  assert.equal((await call("POST", `/admin/needs/rosa/${label}`, { action: "assign", to: "member" }, 3)).status, 409);   // closed above
+  assert.equal((await blocker(ctx(), label)).assignee, "operator");
+});
+
+test("an admin answering for an account of their own is its member; for another account, the operator", async () => {
+  const slot = "2037-w02-02";
+  await OPS.create_post(ctx("acme"), { slot_id: slot, fields: {} });
+  const id = (await raise(ctx("acme"), { type: "missing_spoken_lines", scope: "video", scope_key: slot, title: "Write the lines you say", videos: [{ slot_id: slot, need: { must_say: ["x"], words: [3, 5] } }] })).id;
+  await call("POST", `/acme/needs/${id}`, { [`l:${slot}`]: "the x line" }, 3);
+  assert.equal((await events(ctx("acme"), id)).find((e) => e.what === "supplied").actor, "operator");   // root is no member of acme
+  await env.DB.prepare("INSERT INTO memberships (user, client) VALUES (3, 'acme')").run();
+  const slot2 = "2037-w02-03";
+  await OPS.create_post(ctx("acme"), { slot_id: slot2, fields: {} });
+  const own = (await raise(ctx("acme"), { type: "missing_spoken_lines", scope: "video", scope_key: slot2, title: "Write the lines you say", videos: [{ slot_id: slot2, need: { must_say: ["x"], words: [3, 5] } }] })).id;
+  await call("POST", `/acme/needs/${own}`, { [`l:${slot2}`]: "the x line" }, 3);
+  assert.equal((await events(ctx("acme"), own)).find((e) => e.what === "supplied").actor, "member");   // now theirs: as its member
+  await env.DB.prepare("DELETE FROM memberships WHERE user = 3 AND client = 'acme'").run();
+});
+
+test("a task the team handed back counts its misfits again from zero", async () => {
+  await call("POST", `/admin/needs/rosa/${lines}`, { action: "assign", to: "member" }, 3);
+  await env.DB.prepare("UPDATE blockers SET status = 'open' WHERE id = ?").bind(lines).run();
+  await env.DB.prepare("INSERT INTO blocker_events (blocker_id, client, at, by, actor, what, old, new) VALUES (?, 'rosa', ?, 3, 'operator', 'status', 'escalated', 'open')").bind(lines, Date.now()).run();   // the team reopened it
+  await call("POST", `/rosa/needs/${lines}`, { [`l:${SLOT}`]: "no" });
+  assert.equal((await blocker(ctx(), lines)).status, "open");   // one try since: not escalated again
+});
