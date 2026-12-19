@@ -11,6 +11,7 @@ import { HttpError } from "./http.ts";
 export type Author = "member" | "operator" | "system";
 export const BODY_MAX = 4000;
 export const FILE_MAX = 10 * 1024 * 1024;
+const SAME_MS = 10_000;   // a message sent again this soon is the same message
 const TARGET = /^(task:\d{1,12}|video:[\w-]{1,64})$/;
 
 export interface Message {
@@ -32,7 +33,7 @@ const FILES: [string, string, (b: Uint8Array) => boolean][] = [
   ["webp", "image/webp", (b) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP"],
   ["wav", "audio/wav", (b) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WAVE"],
   ["ogg", "audio/ogg", (b) => ascii(b, 0, 4) === "OggS"],
-  ["m4a", "audio/mp4", (b) => ascii(b, 4, 8) === "ftyp"],
+  ["m4a", "audio/mp4", (b) => ascii(b, 4, 8) === "ftyp" && ["M4A ", "M4B "].includes(ascii(b, 8, 12))],   // an audio brand: not a video or a HEIC photo
   ["webm", "audio/webm", (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3],
   ["mp3", "audio/mpeg", (b) => ascii(b, 0, 3) === "ID3" || (b[0] === 0xff && (b[1]! & 0xe0) === 0xe0)],
 ];
@@ -70,6 +71,10 @@ export async function fileOf(f: unknown): Promise<{ bytes: Uint8Array; ext: stri
 export async function say(c: Ctx & { env: { MEDIA?: R2Bucket } }, target: string, author: Author, body: string, file: { bytes: Uint8Array; ext: string; type: string; name: string } | null = null): Promise<number> {
   const text = body.trim().slice(0, BODY_MAX);
   if (!text && !file) throw new HttpError(400, "body", "write something or attach a file");
+  // the same words (and file name) from the same person on the same thread moments ago: a double click, sent once
+  const same = await c.env.DB.prepare("SELECT id FROM messages WHERE client = ? AND target = ? AND author = ? AND by IS ? AND body = ? AND file_name IS ? AND at > ? ORDER BY id DESC LIMIT 1")
+    .bind(c.client, target, author, author === "system" ? null : c.by, text, file?.name ?? null, c.now - SAME_MS).first<{ id: number }>();
+  if (same) return same.id;
   let key: string | null = null;
   if (file) {
     if (!c.env.MEDIA) throw new HttpError(500, "media", "no file store");
@@ -81,9 +86,14 @@ export async function say(c: Ctx & { env: { MEDIA?: R2Bucket } }, target: string
   return r.meta.last_row_id;
 }
 
-/** Tachyon's own line on a thread: "Lines received", "Being made now", "Ready for your review". */
+/** Tachyon's own line on a thread: "Lines received", "Being made now", "Ready for your review".
+    A line that can't be written never fails what it tells of: that is done already. */
 export async function system(c: Ctx, target: string, body: string): Promise<void> {
-  await c.env.DB.prepare("INSERT INTO messages (client, target, author, by, body, at) VALUES (?, ?, 'system', NULL, ?, ?)").bind(c.client, target, body, c.now).run();
+  try {
+    await c.env.DB.prepare("INSERT INTO messages (client, target, author, by, body, at) VALUES (?, ?, 'system', NULL, ?, ?)").bind(c.client, target, body, c.now).run();
+  } catch (e) {
+    console.error("thread line not written", target, e);
+  }
 }
 
 /** A message's file, for this client's member or the operator only. */

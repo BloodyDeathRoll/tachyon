@@ -91,3 +91,12 @@ test("another client's task or video: nothing to read or write, whatever id is s
   // only back into this client's pages
   assert.equal((await send("rosa", { target: `task:${task}`, body: "x", back: "https://evil.example/" })).headers.get("Location"), "/rosa#thread");
 });
+
+test("a double click sends the message once; a voice note must be audio, not a video", async () => {
+  const before = (await thread(`video:${SLOT}`)).length;
+  for (let i = 0; i < 2; i++) assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "once please", back: "/rosa" })).status, 303);
+  assert.equal((await thread(`video:${SLOT}`)).length, before + 1);
+  const box = (b) => new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode(`ftyp${b}`), 0, 0, 0, 0]);
+  assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: box("M4A "), name: "note.m4a" })).status, 303);
+  for (const b of ["isom", "heic", "qt  "]) assert.equal((await send("rosa", { target: `video:${SLOT}`, body: "", back: "/rosa" }, { bytes: box(b), name: "x.m4a" })).status, 400, b);
+});
