@@ -478,6 +478,32 @@ def test_live_video_cannot_be_deleted(server, client_dir):
     assert (client_dir / "posts" / "w01-s1").exists()
 
 
+def test_a_removed_video_says_removed_in_grey_and_is_never_shown_as_live(server, client_dir):
+    db = DB.for_client(client_dir)
+    for st in ["APPROVED", "QUEUED", "PUBLISHING"]:
+        db.set_state("w01-s1", st)
+    db.set_state("w01-s1", "PUBLISHED", ig_media_id="m1", published_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    db.set_state("w01-s1", "REMOVED", note="removed from Instagram")
+    db.close()
+    # its own page: the tag says Removed, and no Live tag
+    _, body, _ = req(server, "GET", "/demo/v/w01-s1")
+    assert "<span class='tag gone'>Removed</span>" in body
+    assert "<span class='tag live'>" not in body
+    assert "Removed from Instagram" in body
+    assert ".tag.gone{background:#DCDCDC;color:var(--ink2)}" in body   # grey, not the live tag's black and lime
+    # the Overview: its own group, so the Live filter neither shows nor counts it
+    _, body, _ = req(server, "GET", "/demo")
+    assert "<a class=vid data-cls='gone' href='/demo/v/w01-s1'>" in body
+    assert "<span class='tag gone'>Removed</span>" in body and "<p>Removed from Instagram</p>" in body
+    assert "data-cls='live'" not in body and "data-f='live'" not in body
+    # the calendar: the week's tag and the month's dot
+    _, body, _ = req(server, "GET", "/demo/calendar")
+    assert "data-cls='gone' href='/demo/v/w01-s1'" in body and "<span class='tag gone'>Removed</span>" in body
+    _, body, _ = req(server, "GET", "/demo/calendar?view=month")
+    assert "data-cls='gone' href='/demo/v/w01-s1'" in body and "<span class='mdot gone'></span>" in body
+    assert "data-cls='live'" not in body and ".mdot.gone{background:#9A9A9A}" in body
+
+
 def test_unslotted_video_shows_on_the_calendar_where_the_page_says(server, client_dir):
     _, body, _ = req(server, "GET", "/demo/v/w01-s1")
     m = re.search(r"Planned for</span><p class=big[^>]*>([^<]+)<", body)

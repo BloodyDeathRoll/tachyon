@@ -51,13 +51,15 @@ export const TAG: Record<string, [string, string]> = {
   APPROVED: ["Scheduled", "sched"], QUEUED: ["Scheduled", "sched"], PUBLISHING: ["Scheduled", "sched"],
   PAUSED: ["Paused", "sched"], // still a scheduled video, held off Instagram
   PUBLISHED: ["Live", "live"], MEASURING: ["Live", "live"], ANALYZED: ["Live", "live"],
-  REMOVED: ["Removed", "live"],
+  REMOVED: ["Removed", "gone"], // taken down from Instagram: its own group, never drawn or counted as live
   MANUAL_HANDOFF: ["Post by hand", "need"], // publishing failed twice: post it in the app, then link it
   FAILED: ["Publish failed", "need"], // the first publish failed: Schedule it puts it on the next free slot
   BRIEFED: ["In production", "busy"], SCRIPTED: ["In production", "busy"],
   RENDERED: ["In production", "busy"], QA: ["In production", "busy"],
 };
-export const ORDER: Record<string, number> = { need: 0, busy: 1, sched: 2, live: 3 };
+export const ORDER: Record<string, number> = { need: 0, busy: 1, sched: 2, live: 3, gone: 3 }; // gone sorts among the live ones, by date
+/** The groups of a video that was published: on Instagram now (live) or taken down since (gone). */
+export const POSTED = new Set(["live", "gone"]);
 
 /** The tag for a row given the slot's newest job per kind (app.py read revise.json for this).
     A queued job counts as running: app.py wrote "running" the moment it forked. */

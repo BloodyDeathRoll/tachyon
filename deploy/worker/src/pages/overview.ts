@@ -17,7 +17,7 @@ import { ensureCardTask } from "../card.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
 import { waitingSlots } from "../blockers.ts";
-import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, redirect, shell, slotNo, tagFor, titleOf, when as whenText, FAIL_TAGS, fileSlots, NO_FILE, WAITING, type Page, type Json } from "./shell.ts";
+import { ENGINES, esc, header, icon, jobLine, jobResult, mediaLatest, num, ORDER, parse, parseJson, path, POSTED, redirect, shell, slotNo, tagFor, titleOf, when as whenText, FAIL_TAGS, fileSlots, NO_FILE, WAITING, type Page, type Json } from "./shell.ts";
 import type { PostRow } from "../db.ts";
 
 const DAY_MS = 86400_000;
@@ -159,7 +159,8 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
   const file = `/m/${encodeURIComponent(p.client.id)}/${encodeURIComponent(slot)}`;
   const img = row.cover_key ? `<img src='${file}/cover' alt='' loading=lazy>` : "";
   let line: string;
-  if (cls === "live") {
+  if (cls === "gone") line = "Removed from Instagram";
+  else if (cls === "live") {
     const [m] = await mediaLatest(p.c, slot);
     line = m ? `${num(m.views)} views · ${num(m.reach)} reached` : `Live since ${whenText(row.published_at)}`;
   } else if (label === "Paused") line = row.scheduled_at ? `Paused · was ${whenText(row.scheduled_at)}` : "Paused";
@@ -175,7 +176,7 @@ async function videoCard(p: Page, row: PostRow, tag: [string, string], meta: Jso
     : "";
   const badge = cls === "sched"
     ? `<span class=stw title='${esc(label)}' aria-label='${esc(label)}'>${icon(label === "Paused" ? "pause" : "timer", 14)}</span>`
-    : `<span class='tag ${cls}${label === "Removed" ? " gone" : label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
+    : `<span class='tag ${cls}${label === WAITING ? " wait" : FAIL_TAGS.has(label) ? " fail" : ""}'>${esc(label)}</span>`;
   return `<a class=vid data-cls='${cls}' href='${href}'><div class=thumb>${img}<span class=chips><span class=no title='${esc(wk)} video ${esc(no)}'>${esc(wk ? `${wk} · ` : "")}#${esc(no)}</span>${vo}</span>${pv}${badge}</div>`
     + `<h3>${esc(titleOf(row, meta))}</h3>${cls === "need" ? "" : `<p>${line}</p>`}</a>`;
 }
@@ -310,7 +311,7 @@ export async function renderOverview(p: Page, q: URLSearchParams): Promise<Respo
   const key = (r: PostRow) => parse(r.published_at || r.scheduled_at || String(r.updated_at)) ?? 0;
   rows.sort((a, b) => ORDER[a[1][1]]! - ORDER[b[1][1]]! || (["sched", "busy"].includes(a[1][1]) ? key(a[0]) - key(b[0]) : key(b[0]) - key(a[0])));
   const busy = rows.filter((x) => x[1][1] === "busy").length;
-  rows = [...rows.filter((x) => x[1][1] !== "live"), ...rows.filter((x) => x[1][1] === "live").slice(0, 8)];
+  rows = [...rows.filter((x) => !POSTED.has(x[1][1])), ...rows.filter((x) => POSTED.has(x[1][1])).slice(0, 8)];
   const shown = (c: string) => rows.filter((x) => x[1][1] === c).length;
   const filt = ([["all", "All", rows.length], ["need", "Needs approval", shown("need")], ["busy", "In production", shown("busy")], ["sched", "Scheduled", shown("sched")], ["live", "Live", shown("live")]] as [string, string, number][])
     .filter(([k, , n]) => k === "all" || n)
