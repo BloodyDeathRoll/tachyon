@@ -33,6 +33,7 @@ def language(script: str) -> str:
 def words(s: str) -> list[str]:
     """The words of a line in any alphabet, without Hebrew points or accents (the model writes neither)."""
     s = "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+    s = s.replace("\u05f3", "'").replace("\u05f4", '"')   # the geresh in ג׳ינס is its apostrophe, written either way
     return re.findall(r"[\w']+", s.replace("-", " ").replace("_", " "))
 
 
@@ -65,6 +66,7 @@ assert check("Okay so, the pass. Raza shows me. Just check Raza.", "Okay so, The
 # Hebrew (#174): the script's own words are counted, with or without points
 assert (language("תראו מי אתם."), language("Packing the car now.")) == ("he", "en")
 assert words("תִּרְאוּ מי־אתם.") == ["תראו", "מי", "אתם"]
+assert words("ג׳ינס") == words("ג'ינס") == ["ג'ינס"]
 assert not check("אז תפסיקו להסביר מה אתם עושים, תראו מי אתם", "אז תפסיקו להסביר מה אתם עושים. תראו מי אתם.")
 assert check("אז תפסיקו להסביר מה אתם עושים", "אז תפסיקו להסביר מה אתם עושים. תראו מי אתם.")
 assert check("תראו מי אתם. תראו מי אתם.", "תראו מי אתם.")

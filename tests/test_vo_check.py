@@ -27,6 +27,7 @@ def vo(monkeypatch):
 def test_a_hebrew_script_has_words_and_is_heard_in_hebrew(vo):
     assert vo.words(HE) == ["אז", "תפסיקו", "להסביר", "מה", "אתם", "עושים", "תראו", "מי", "אתם"]
     assert vo.words("תִּרְאוּ מי־אתם") == ["תראו", "מי", "אתם"]          # points and the maqaf are not letters
+    assert vo.words("ג׳ינס וצ'אט") == ["ג'ינס", "וצ'אט"]                 # the geresh or the apostrophe: one word either way
     assert vo.MODELS[vo.language(HE)].endswith("large-v3-turbo")
     assert vo.check("אז תפסיקו להסביר מה אתם עושים, תראו מי אתם", HE) == []
 
