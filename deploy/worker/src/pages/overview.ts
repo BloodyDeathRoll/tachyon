@@ -200,7 +200,7 @@ export function prepareForm(base: string, wk: string, label: string, last = "", 
   const engines = Object.entries(ENGINES).map(([k, v]) => `<label class=chk><input type=radio name=engine value=${k}${k === "html" ? " checked" : ""}>${esc(v)}</label>`).join("");
   const box = `<form method=post action='${base}/week' class='rgbox wide'><input type=hidden name=action value=prepare><input type=hidden name=week value='${esc(wk)}'>`
     + `<h2>${esc(label)}</h2>${warn}<fieldset class=engines><legend>Animate with</legend>${engines}</fieldset>`
-    + `<label>Instructions for this batch<textarea name=instructions rows=6 placeholder='e.g. Add our Rosa app particles to the empty dark areas. Try a light, airy style with new layouts.'>${esc(last)}</textarea></label>`
+    + `<label>Instructions for this batch<textarea name=instructions rows=6 placeholder='e.g. Try a light, airy style with new layouts, and show the product in the first three seconds.'>${esc(last)}</textarea></label>`
     + `<p class=hint style='margin:0'>Applies to every video in the batch. Leave it empty and Claude comes up with the idea. ${last ? "Prefilled with the last batch&#39;s instructions." : ""}</p>`
     + `<div class=btns><button class='btn pri small'>Start</button><button type=button class='btn sec small' data-close>Cancel</button></div></form>`;
   return `<div class=pop><button type=button class='btn pri small' data-open>${esc(label)}</button><div class=rgm hidden>${box}</div>${POPUP_JS}</div>`;
