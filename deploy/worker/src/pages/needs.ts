@@ -261,7 +261,8 @@ for(const box of f.querySelectorAll('.nbox')){const ta=box.querySelector('textar
  const draw=()=>{const k=n(ta.value);wc.textContent=k+(max?' / '+min+'–'+max:'')+' words';wc.className='wc'+(max&&(k<min||k>max)?' off':k?' ok':'');du.textContent='≈ '+Math.round(k/RATE)+' s';
   const low=ta.value.toLowerCase();for(const li of box.querySelectorAll('.nticks li'))li.classList.toggle('on',low.includes(li.dataset.w.toLowerCase()));};
  const keep=()=>{clearTimeout(tm);tm=setTimeout(()=>fetch(url+'/draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})}).catch(()=>{}),700);};
- ta.addEventListener('input',()=>{draw();keep();const dr=box.querySelector('.ndraft');if(dr)dr.hidden=true;});draw();
+ const send=()=>fetch(url+'/draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})}).catch(()=>{});
+ ta.addEventListener('input',()=>{draw();const dr=box.querySelector('.ndraft');if(dr&&!dr.hidden){dr.hidden=true;clearTimeout(tm);send();}else keep();});draw();
  const sug=box.querySelector('.nsug'),btn=box.querySelector('[data-suggest]');
  btn.addEventListener('click',async()=>{btn.disabled=true;sug.hidden=false;sug.querySelector('.nsugt').textContent='Writing a version…';sug.querySelector('[data-use]').hidden=true;
   try{const r=await fetch(url+'/suggest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:slot,text:ta.value})});const j=r.ok?await r.json():{};

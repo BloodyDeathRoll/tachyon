@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { blocker, raise } from "../src/blockers.ts";
 import { DRAFT_MINUTE, tick } from "../src/cron.ts";
 import { OPS, setState } from "../src/db.ts";
-import { DRAFTS_PER_HOUR } from "../src/lines.ts";
+import { DRAFT_RETRY_MS, DRAFTS_PER_HOUR } from "../src/lines.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
 
@@ -47,8 +47,9 @@ function writer(answers) {
 
 let hour = 0;
 /** The cron at its drafting minute, a new hour each time. */
-async function draftHour(answers, key = "test-gemini-key") {
-  const at = new Date(Date.now() + ++hour * 3600_000);
+async function draftHour(answers, key = "test-gemini-key", step = 1) {
+  hour += step;
+  const at = new Date(Date.now() + hour * 3600_000);
   at.setUTCMinutes(DRAFT_MINUTE, 0, 0);
   const w = writer(answers);
   const out = await tick({ ...env, GEMINI_API_KEY: key }, at.getTime(), w.fetcher);
@@ -127,7 +128,7 @@ test("submitted as it is, a draft goes through the same checks as their own", as
   assert.deepEqual((await blocker(ctx(), t)).videos.map((v) => v.resolved_at != null), [true, false]);
 });
 
-test("no version fits: marked tried, no label, not asked again; a refusal is tried again next hour", async () => {
+test("no version fits: marked tried, no label, not asked again; a refusal is asked again later", async () => {
   const slots = ["2033-w10-01", "2033-w10-02"];
   for (const s of slots) await planned("rosa", s);
   const t = await task("2033-W10", slots, [["א"], ["ב"]]);
@@ -135,11 +136,48 @@ test("no version fits: marked tried, no label, not asked again; a refusal is tri
   assert.deepEqual(first.out.drafts.map((l) => l.replace(/: .*/, "")), [`rosa ${slots[0]}`, `rosa ${slots[1]}`]);
   assert.match(first.out.drafts[0], /none fits$/);
   assert.match(first.out.drafts[1], /refused \(400\)/);
-  assert.deepEqual({ ...(await row(t, slots[0])) }, { text: "", made_by: "tachyon" });
-  assert.equal(await row(t, slots[1]), null);
+  assert.deepEqual({ ...(await row(t, slots[0])) }, { text: "", made_by: "tachyon" });   // answered, none fitted: not asked again
+  assert.deepEqual({ ...(await row(t, slots[1])) }, { text: "", made_by: "retry" });     // refused: asked again later
   assert.doesNotMatch((await call("GET", `/rosa/needs/${t}`)).text, /<p class=ndraft>/);
-  const next = await draftHour([{ text: fits(["ב"]) }]);
-  assert.deepEqual(next.out.drafts, [`rosa ${slots[1]}: drafted`]);   // only the refused one, again
+  assert.deepEqual((await draftHour([])).out.drafts, []);   // not within the hour after
+  const later = await draftHour([{ text: fits(["ב"]) }], undefined, DRAFT_RETRY_MS / 3600_000);
+  assert.deepEqual(later.out.drafts, [`rosa ${slots[1]}: drafted`]);   // only the refused one
+  assert.deepEqual({ ...(await row(t, slots[1])) }, { text: fits(["ב"]), made_by: "tachyon" });
+});
+
+test("out of quota on every model is not 'none fits': it is asked again later", async () => {
+  const slot = "2033-w12-01";
+  await planned("rosa", slot);
+  const t = await task("2033-W12", [slot], [["ד"]]);
+  const { out } = await draftHour(Array.from({ length: 6 }, () => ({ status: 429 })));
+  assert.deepEqual(out.drafts, [`rosa ${slot}: no answer from the writer`]);
+  assert.deepEqual({ ...(await row(t, slot)) }, { text: "", made_by: "retry" });
+  assert.deepEqual((await draftHour([{ text: fits(["ד"]) }], undefined, DRAFT_RETRY_MS / 3600_000)).out.drafts, [`rosa ${slot}: drafted`]);
+});
+
+test("videos the writer keeps failing never hold up the ones behind them", async () => {
+  const bad = Array.from({ length: DRAFTS_PER_HOUR }, (_, i) => `2033-w13-0${i + 1}`);
+  for (const s of bad) await planned("rosa", s);
+  const held = await task("2033-W13", bad, bad.map(() => ["ה"]));
+  await draftHour(bad.map(() => ({ status: 400 })));   // all refused
+  const behind = "2033-w14-01";
+  await planned("rosa", behind);
+  await task("2033-W14", [behind], [["ו"]]);
+  const { out } = await draftHour([{ text: fits(["ו"]) }, ...Array.from({ length: DRAFTS_PER_HOUR - 1 }, () => ({ status: 400 }))], undefined, DRAFT_RETRY_MS / 3600_000);
+  assert.equal(out.drafts[0], `rosa ${behind}: drafted`);   // the never-tried one first, then the retries
+  assert.equal(out.drafts.length, DRAFTS_PER_HOUR);
+  assert.deepEqual((await draftHour([{ status: 400 }])).out.drafts, [`rosa ${bad[DRAFTS_PER_HOUR - 1]}: the writer refused (400)`]);   // the last retry, the hour after
+  await env.DB.prepare("UPDATE blockers SET status = 'resolved' WHERE id = ?").bind(held).run();   // done with: not the next tests'
+});
+
+test("the member types in a box marked to retry: it is theirs, never drafted over", async () => {
+  const slot = "2033-w15-01";
+  await planned("rosa", slot);
+  const t = await task("2033-W15", [slot], [["ז"]]);
+  await draftHour([{ status: 400 }]);
+  assert.equal((await call("POST", `/rosa/needs/${t}/draft`, { json: { slot_id: slot, text: "mine" } })).status, 204);
+  assert.deepEqual((await draftHour([], undefined, DRAFT_RETRY_MS / 3600_000)).out.drafts, []);
+  assert.deepEqual({ ...(await row(t, slot)) }, { text: "mine", made_by: null });
 });
 
 test("at most a few videos an hour, across accounts; none without a key", async () => {
