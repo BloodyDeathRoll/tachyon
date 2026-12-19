@@ -44,6 +44,10 @@ after(() => mf.dispose());
 test("admins only; every account's open tasks, ours first; the member sees ours as 'we are fixing this'", async () => {
   assert.equal((await call("GET", "/admin/needs")).status, 403);   // alice is a member, not an admin
   const q = (await call("GET", "/admin/needs", null, 3)).text;
+  // the link: at the bottom of the sidebar, right above the admin's own tab, outside the account's menu (#176)
+  assert.match(q, /<\/nav><nav class=ops><a href='\/admin\/needs' class='on'>[^]*?Operator queue<\/a><\/nav><a class='me/);
+  assert.doesNotMatch((await call("GET", "/rosa")).text, /Operator queue|class=ops/);   // a member's sidebar has none
+  assert.match((await call("GET", "/rosa", null, 3)).text, /<nav class=ops><a href='\/admin\/needs' class=''>/);   // not marked on another page
   const order = [...q.matchAll(/href='\/(\w+)\/needs\/(\d+)'/g)].map((m) => `${m[1]}:${m[2]}`);
   assert.deepEqual(order, [`rosa:${label}`, `rosa:${lines}`, `acme:${card}`]);
   assert.match(q, /Ours to fix/);
