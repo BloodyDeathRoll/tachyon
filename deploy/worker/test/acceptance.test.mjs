@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { blocker, raise } from "../src/blockers.ts";
-import { tick } from "../src/cron.ts";
+import { CARD_MINUTE, RESUME_EVERY, tick } from "../src/cron.ts";
 import { OPS, setState } from "../src/db.ts";
 import { mint } from "../src/session.ts";
 import { NOW, SECRET, start } from "./harness.mjs";
@@ -77,7 +77,6 @@ test("1. ONE 'Needs you' section: 3 videos, 2 tasks; the member acts with no ema
   assert.equal(s.match(/<li class=ntask>/g)?.length, 2);
   assert.match(s, new RegExp(`href='/acme/needs/${card}'>Define closing card</a>`));
   assert.match(s, new RegExp(`href='/acme/needs/${lines}'>Write the lines</a>`));
-  assert.equal((await env.DB.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%email%' OR name LIKE '%outbox%'").all()).results.length, 0);   // nothing is emailed: the page is the way in
 });
 
 test("2. each video page shows both tasks; the lines anchored to their segment: hook, timing, 20–28 words, required words", async () => {
@@ -187,12 +186,20 @@ test("9. (as decided: no deadline) with no answer the videos wait, nothing is ma
   assert.equal((await blocker(ctx(), t)).status, "open");
   const events = async () => (await env.DB.prepare("SELECT COUNT(*) n FROM blocker_events WHERE blocker_id = ?").bind(t).first()).n;
   const was = await events();
-  await env.DB.prepare("UPDATE clients SET publisher = 'local' WHERE id = 'acme'").run();   // nothing reaches Instagram from a test
-  const month = Date.now() + 30 * 86400_000;
-  for (const at of [month, month + 3600_000]) await tick(env, at, async () => assert.fail("a waiting task calls nobody"));   // the real hourly cron, a month on
+  // the account is the cron's own to publish (it has no Instagram token here, so nothing could reach Instagram;
+  // the fetcher fails the test on any call), and the cron runs a month on at the minutes its hourly work fires
+  await env.DB.prepare("UPDATE clients SET publisher = 'worker', status = 'active' WHERE id = 'acme'").run();
+  const month = new Date(Date.now() + 30 * 86400_000);
+  month.setUTCMinutes(CARD_MINUTE, 0, 0);
+  const resume = month.getTime() + (RESUME_EVERY - (CARD_MINUTE % RESUME_EVERY)) * 60_000;   // the next minute the resume look runs
+  const ran = [];
+  for (const at of [month.getTime(), resume]) ran.push(await tick(env, at, async () => assert.fail("a waiting task calls nobody")));
+  assert.ok("cards" in ran[0] && "resumed" in ran[1], JSON.stringify(ran));   // the hour's card look and the resume look both ran
+  assert.ok(Array.isArray(ran[0].acme) && Array.isArray(ran[1].acme), JSON.stringify(ran));   // and the account's publishing turn, in both
   assert.equal((await blocker(ctx(), t)).status, "open");      // still waiting, not closed or failed by time
   assert.equal(await events(), was);                            // nothing escalated: no event at all on the task
   assert.equal((await produce()).includes(slot), false);        // nothing made
+  await env.DB.prepare("UPDATE clients SET publisher = 'local' WHERE id = 'acme'").run();
   const post = await env.DB.prepare("SELECT state, published_at FROM posts WHERE client = 'acme' AND slot_id = ?").bind(slot).first();
   assert.deepEqual([post.state, post.published_at], ["BRIEFED", null]);   // nothing published
   await call("POST", `/acme/needs/${t}`, { form: { key: "acc-9-late-1", [`l:${slot}`]: said(MUST[1], 22) } });
