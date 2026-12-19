@@ -11,6 +11,7 @@ import { CARD_TASKS, cardOf } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { answer, gotQuery, missed } from "../requeue.ts";
 import { threadCard } from "./thread.ts";
+import { close, pending } from "../understand.ts";
 import { system } from "../threads.ts";
 import { asked, drafts, gemini, MAX_CHARS, rulesOf, saveDraft, submit, suggest, WORDS_PER_SEC, type Draft, type Outcome, type Problem } from "../lines.ts";
 import type { Fetcher } from "../graph.ts";
@@ -236,6 +237,36 @@ export async function submitTask(p: Page, id: string, form: FormData, all: PostR
   if (fromVideo && out.taken.includes(only as string)) return redirect(`${path(p.client.id, only as string)}${q}`);   // from the video page: back to it
   const left = out.blocker.videos.some((v) => v.resolved_at == null);
   return redirect(left ? `${path(p.client.id)}/needs/${b.id}${q}` : `${path(p.client.id)}${q}#needs`);
+}
+
+/** POST /<client>/needs/<id>/apply {proposal, do, key, back}: what Tachyon understood from the
+    member's message, used (do=use: the form's own submit, through the same checks) or set aside. */
+export async function applyTask(p: Page, id: string, form: FormData, all: PostRow[], meta: Map<string, Json>): Promise<Response> {
+  const b = await memberTask(p, id);
+  const x = await pending(p.c, form.get("proposal"));
+  if (x.blocker_id !== b.id) throw new HttpError(404, "proposal", "no such proposal");
+  const home = path(p.client.id);
+  const want = String(form.get("back") ?? "");
+  const back = `${want === home || want.startsWith(`${home}/`) ? want : `${home}/needs/${b.id}`}#thread`;   // only back into this client's pages
+  if (form.get("do") === "dismiss") {
+    if (await close(p.c, x.id, "dismissed")) await system(p.c, `task:${b.id}`, "Set aside. Write it again here, or use the boxes above.");
+    return redirect(back);
+  }
+  if (x.status !== "pending") return redirect(back);   // used already: a double click
+  if (!["open", "escalated"].includes(b.status)) {
+    await missed(p.c);
+    return redirect(`${home}/needs/${b.id}`);
+  }
+  const given = Object.fromEntries(x.values.map((v) => [v.slot_id, v.text]));
+  const done = await answer(p.c, form.get("key"), async () => {
+    const out = await submit(p.c, b.id, given, await actorOf(p));
+    if (!Object.keys(out.problems).length) await close(p.c, x.id, "applied");
+    return { value: out, freed: out.taken };
+  });
+  if (!done) return redirect(back);
+  const { value: out, made } = done;
+  if (Object.keys(out.problems).length) return renderTask(p, id, all, meta, out, gotQuery(out.taken.length, made));
+  return redirect(`${back.replace(/#thread$/, "")}${back.includes("?") ? "&" : "?"}${gotQuery(out.taken.length, made)}#thread`);
 }
 
 /** POST /<client>/needs/<id>/draft {slot_id, text}: what the member has typed, kept. */

@@ -2,7 +2,7 @@
 // the users, clients and memberships the tests share. Used by the .test.mjs files
 // and by serve.mjs (the Python tests' server).
 import { readFileSync } from "node:fs";
-import { Miniflare } from "miniflare";
+import { Miniflare, Response as MfResponse } from "miniflare";
 
 export const SECRET = "test-secret";
 export const NOW = Date.now();
@@ -13,6 +13,8 @@ export async function start({ port } = {}) {
     ...(port === undefined ? {} : { port, host: "127.0.0.1" }),
     workers: [
       {
+        // no test reaches the internet: a call out (Gemini, Graph) is a 503 unless a test hands in its own fetcher
+        dev: { outboundService: { type: "fetcher", handler: (req) => new MfResponse(`no network in tests: ${new URL(req.url).host}`, { status: 503 }) } },
         config: {
           name: "tachyon",
           compatibilityDate: "2026-08-01",
