@@ -164,7 +164,7 @@ async function routes(req: Request, env: Page["env"], _ctx: ExecutionContext, us
           throw e;
         }
       }
-      if (req.method === "GET") return renderTask(page, slot, await posts(page.c, null), await metas(page.c));
+      if (req.method === "GET") return renderTask(page, slot, await posts(page.c, null), await metas(page.c), undefined, url.search.slice(1));
       if (req.method === "POST") return submitTask(page, slot, await formOf(req), await posts(page.c, null), await metas(page.c));
       throw new HttpError(405, "method", "not here");
     });

@@ -103,9 +103,13 @@ export async function insertJob(
   db: D1Database, kind: string, client: string, slot: string | null, payload: string | null, by: number | null, now: number,
 ): Promise<{ id: number; same?: true }> {
   if (ONCE_KINDS.has(kind)) {
-    const same = await db.prepare("SELECT id FROM jobs WHERE kind = ? AND client = ? AND payload IS ? AND state IN ('queued', 'running') AND created_at > ? ORDER BY id DESC LIMIT 1")
-      .bind(kind, client, payload, now - ONCE_MS)
-      .first<{ id: number }>();
+    // one statement: two requests at the same moment can't both find none and both insert
+    const SAME = "SELECT id FROM jobs WHERE kind = ?1 AND client = ?2 AND payload IS ?4 AND state IN ('queued', 'running') AND created_at > ?7";
+    const r = await db.prepare(`INSERT INTO jobs (kind, client, slot_id, payload, by, created_at, updated_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6 WHERE NOT EXISTS (${SAME})`)
+      .bind(kind, client, slot, payload, by, now, now - ONCE_MS)
+      .run();
+    if (r.meta.changes) return { id: r.meta.last_row_id };
+    const same = await db.prepare(`${SAME} ORDER BY id DESC LIMIT 1`).bind(kind, client, null, payload, null, null, now - ONCE_MS).first<{ id: number }>();
     if (same) return { id: same.id, same: true };
   }
   const r = await db.prepare("INSERT INTO jobs (kind, client, slot_id, payload, by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")

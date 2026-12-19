@@ -8,6 +8,8 @@
 //   GET  /<client>/settings/brand/logo    the account's logo, for the preview
 
 import { cardOf, KINDS, lacks, LOGO_MAX, logoFile, logoOf, parseCard, saveCard, type Json } from "../card.ts";
+import { answer, gotQuery } from "../requeue.ts";
+import { keyField } from "./needs.ts";
 import { esc, header, icon, path, redirect, shell, type Page } from "./shell.ts";
 
 const KIND_LABEL: Record<string, string> = { link_in_bio: "The link in my bio", website_url: "A website", whatsapp: "WhatsApp", other: "Something else" };
@@ -35,7 +37,7 @@ export function cardForm(p: Page, card: Json | null, errors: Record<string, stri
 <input type=text name=font value='${esc(font)}' placeholder='e.g. Playfair Display'>${err("font")}</fieldset>`;
   const preview = `<div class=cprev aria-label='Preview of your closing card'>${["dark", "light"].map((t) => `<div class='cframe ${t}'><div class=cin>`
     + `<img class=clogo alt=''${hasLogo && !opts.words ? ` src='${logoUrl}'` : " hidden"}><b class=cname dir=auto></b><span class=ccta dir=auto></span><small class=chandle></small></div></div>`).join("")}</div>`;
-  return `<form method=post action='${opts.action}' enctype=multipart/form-data class=cardf>${opts.back ? `<input type=hidden name=back value='${esc(opts.back)}'>` : ""}`
+  return `<form method=post action='${opts.action}' enctype=multipart/form-data class=cardf>${keyField()}${opts.back ? `<input type=hidden name=back value='${esc(opts.back)}'>` : ""}`
     + `<div class=cgrid><div>`
     + text("brand", "Name on the card", "Exactly as it should appear.", s(c.brand), "maxlength=120 required")
     + text("cta", "Call to action", "Word for word, e.g. “Book a strategy call”.", s(c.cta), "maxlength=120 required")
@@ -76,8 +78,14 @@ export async function saveBrand(p: Page, form: FormData): Promise<Response> {
   if (logo && "error" in logo) errors.logo = logo.error;
   if (Object.keys(errors).length && logo && !("error" in logo)) errors.logo = "Nothing was saved: choose the logo again with the fixes below.";   // a browser never keeps a chosen file
   if (Object.keys(errors).length) return renderBrand(p, new URLSearchParams({ back: String(form.get("back") ?? "") }), card, errors, 422);
-  await saveCard({ ...p.c, env: p.env }, card, logo && !("error" in logo) ? logo : null, form.get("logo_remove") === "1");
-  return redirect(form.get("back") === "needs" ? `${path(p.client.id)}#needs` : `${path(p.client.id)}/settings`, "saved");
+  const back = form.get("back") === "needs" ? path(p.client.id) : `${path(p.client.id)}/settings`;
+  const done = await answer(p.c, form.get("key"), async () => {
+    const freed = await saveCard({ ...p.c, env: p.env }, card, logo && !("error" in logo) ? logo : null, form.get("logo_remove") === "1");
+    return { value: null, freed };   // the videos the card was the last thing holding are made now
+  });
+  if (!done) return redirect(back);   // the same save again: it was taken
+  const { freed, made } = done;
+  return freed.length ? redirect(`${back}?${gotQuery(freed.length, made)}${back === path(p.client.id) ? "#needs" : ""}`) : redirect(`${back}${back === path(p.client.id) ? "#needs" : ""}`, "saved");
 }
 
 /** GET /<client>/settings/brand/logo. */

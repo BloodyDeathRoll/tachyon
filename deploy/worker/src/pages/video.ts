@@ -23,7 +23,7 @@ import {
 import { cardFor, cardOf, lacks, parseCard } from "../card.ts";
 import { cardForm } from "./brand.ts";
 import { waitingSlots } from "../blockers.ts";
-import { videoNeeds } from "./needs.ts";
+import { gotNote, videoNeeds } from "./needs.ts";
 import { AUDIO_JS, EMPTY_HINT, GEN_BTN, MOTION_STYLES } from "./ui.gen.ts";
 
 const RATIOS: Record<string, string> = { "1x1": "1:1", "4x5": "4:5", "2x3": "2:3", "16x9": "16:9" }; // spine/formats.py LABEL
@@ -429,7 +429,8 @@ export async function renderVideo(p: Page, slot: string, q: URLSearchParams = ne
   right.push(`<div class=links>${links.join("")}</div>`);
 
   const err = (q.get("err") ?? "").slice(0, 400);
-  const body = `<a class=back href='${path(p.client.id)}'>${icon("back", 16)}Overview</a>${err ? `<div class='banner stop' role=alert>Not done: ${esc(err)}</div>` : ""}<h1>${esc(title)} <span class=hno>${esc(slotNo(slot).filter(Boolean).join(" · "))}</span></h1><p class=sub>${whenLine}</p><div class=vpage><div class=player>${player(s, q.get("as"))}</div><div class='stack c2'>${blocks.join("")}</div><div class='stack c3'>${right.join("")}</div></div>`;
+  const got = gotNote(q);   // what the member's last submission did
+  const body = `<a class=back href='${path(p.client.id)}'>${icon("back", 16)}Overview</a>${err ? `<div class='banner stop' role=alert>Not done: ${esc(err)}</div>` : ""}${got}<h1>${esc(title)} <span class=hno>${esc(slotNo(slot).filter(Boolean).join(" · "))}</span></h1><p class=sub>${whenLine}</p><div class=vpage><div class=player>${player(s, q.get("as"))}</div><div class='stack c2'>${blocks.join("")}</div><div class='stack c3'>${right.join("")}</div></div>`;
   const writing = open_(jobs.caption) && !s.caption;
   // a job that waits on a PC that is not answering: the page still comes back by itself, without flickering under the notice
   const refresh = cls === "busy" || publishing(row, p.now) ? 15 : open_(jobs.formats) || writing ? (p.pc ? 30 : 5) : null;

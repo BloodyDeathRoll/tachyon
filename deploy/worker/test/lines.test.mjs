@@ -114,7 +114,7 @@ test("lines that fit, for one video: written into its plan and resolved; the oth
   const lines = `${words(20)} שלום עולם`;
   const r = await call("POST", `/rosa/needs/${task}`, { form: { only: SLOTS[0], [`l:${SLOTS[0]}`]: lines, [`l:${SLOTS[1]}`]: "ignored" } });
   assert.equal(r.status, 303);
-  assert.equal(r.headers.get("Location"), `/rosa/needs/${task}`);
+  assert.equal(r.headers.get("Location"), `/rosa/needs/${task}?got=1&making=1&waits=0`);   // told it is being made
   assert.equal((await meta(SLOTS[0])).voiceover_script, lines);
   assert.equal((await meta(SLOTS[0])).title, "Video 1");   // the rest of the plan as it was
   assert.equal((await meta(SLOTS[1])).voiceover_script, undefined);
@@ -127,7 +127,7 @@ test("lines that fit, for one video: written into its plan and resolved; the oth
   assert.match((await call("GET", "/rosa")).text, /2 videos need you — 1 thing to fix/);
   // the rest at once: the task closes and the member goes back to the Overview
   const done = await call("POST", `/rosa/needs/${task}`, { form: { [`l:${SLOTS[1]}`]: `${words(20)} תקרה שוק`, [`l:${SLOTS[2]}`]: `${words(21)} שעה מותג` } });
-  assert.deepEqual([done.status, done.headers.get("Location")], [303, "/rosa#needs"]);
+  assert.deepEqual([done.status, done.headers.get("Location")], [303, "/rosa?got=2&making=2&waits=0#needs"]);
   b = await OPS.blocker(ctx(), { id: task });
   assert.equal(b.status, "resolved");
   assert.doesNotMatch((await call("GET", "/rosa")).text, /class='card needs'/);

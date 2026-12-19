@@ -12,7 +12,7 @@
 import { OPS, posts, type Ctx } from "../db.ts";
 import { insertJob, latestJobs, limitOf, pausedUntil, type JobRow } from "../jobs.ts";
 import { metas, recsLine } from "./insights.ts";
-import { needsSection } from "./needs.ts";
+import { gotNote, needsSection } from "./needs.ts";
 import { ensureCardTask } from "../card.ts";
 import { scheduleCard } from "./settings.ts";
 import { slots, takenSlots } from "./schedule.ts";
@@ -332,7 +332,7 @@ export async function renderOverview(p: Page, q: URLSearchParams): Promise<Respo
   const side = `${scheduleCard(p)}${await weekCard(p, jobs, all, waiting)}${await droppedCard(p, q.get("up"))}${syncCard(p, q.get("synced"))}`;
   await ensureCardTask(p.c, p.client.grants);   // no whole closing card: its task is there before the first video is planned
   const needs = await needsSection(p, all, meta);   // above the videos, only while the member has something to do
-  const body = `${header(p)}${needs ? `<div style='margin-bottom:28px'>${needs}</div>` : ""}<div class=ovgrid><div class=maincol>${perf}${vids}</div><div class=side>${side}</div></div>${PAGE_JS}`;
+  const body = `${header(p)}${gotNote(q)}${needs ? `<div style='margin-bottom:28px'>${needs}</div>` : ""}<div class=ovgrid><div class=maincol>${perf}${vids}</div><div class=side>${side}</div></div>${PAGE_JS}`;
   const planning = jobs.get("")?.plan?.state === "running";
   return shell(p, "overview", body, "Overview", busy || planning ? 30 : null);
 }
