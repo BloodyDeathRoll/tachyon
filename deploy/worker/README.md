@@ -190,6 +190,13 @@ end) needs `migrations-0005-host-epoch.sql` once, before the deploy.
 A D1 created before `post_formats` (a reel's other formats, for the video page's tabs and downloads)
 needs `npm run db:remote` once, before the deploy.
 
+A D1 created before `blocker_drafts.made_by` (spoken lines Tachyon drafts for a member, #140) needs
+`migrations-0007-draft-made-by.sql` once, before the deploy.
+
+A D1 created before `proposals` (what Tachyon read in a member's message, #138) needs
+`migrations-0008-proposals.sql` once, then `migrations-0009-proposals-once.sql` if it took 0008
+before the unique index, both before the deploy.
+
 ## Run without an account
 
 ```sh

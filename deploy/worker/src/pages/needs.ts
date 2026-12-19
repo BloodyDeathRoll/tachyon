@@ -260,7 +260,8 @@ export async function applyTask(p: Page, id: string, form: FormData, all: PostRo
   const given = Object.fromEntries(x.values.map((v) => [v.slot_id, v.text]));
   const done = await answer(p.c, form.get("key"), async () => {
     const out = await submit(p.c, b.id, given, await actorOf(p));
-    if (!Object.keys(out.problems).length) await close(p.c, x.id, "applied");
+    if (!Object.keys(out.problems).length && out.taken.length) await close(p.c, x.id, "applied");
+    else if (!Object.keys(out.problems).length && (await close(p.c, x.id, "dismissed"))) await system(p.c, `task:${b.id}`, "Those videos have their lines already: nothing was changed.");
     return { value: out, freed: out.taken };
   });
   if (!done) return redirect(back);

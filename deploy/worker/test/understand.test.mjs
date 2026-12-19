@@ -196,3 +196,60 @@ test("the writer can't be reached: nothing is decided, the message stands for th
   assert.equal((await blocker(ctx(), t)).status, "open");
   assert.deepEqual(await proposals(t), []);
 });
+
+test("the same message sent again (a double click): read once, one proposal", async () => {
+  const t = await task("2034-W20", ["2034-w20-01"], [["דגל"]]);
+  const l = fits(["דגל"]);
+  const first = await say(`task:${t}`, l, [read([{ video: 1, lines: l }])]);
+  const again = await say(`task:${t}`, l, []);   // no call to the writer: any call fails the test
+  assert.deepEqual([first.status, again.status], [303, 303]);
+  assert.equal(again.asked.length, 0);   // not read again
+  assert.equal((await proposals(t)).length, 1);
+});
+
+test("only an unbroken run of their own words, as they wrote them; never words dropped, joined or offered twice", async () => {
+  const t = await task("2034-W21", ["2034-w21-01", "2034-w21-02"], [["כן"], ["לא"]]);
+  const one = fits(["כן"]);
+  const msg = `${one} אף פעם לא אומר את זה`;
+  await say(`task:${t}`, msg, [read([{ video: 1, lines: `${one} אומר את זה` }])]);   // "never" dropped from the middle
+  assert.equal((await blocker(ctx(), t)).status, "escalated");
+  const t2 = await task("2034-W22", ["2034-w22-01", "2034-w22-02"], [["אש"], ["אש"]]);
+  const same = fits(["אש"]);
+  await say(`task:${t2}`, same, [read([{ video: 1, lines: same }, { video: 2, lines: same }])]);   // one text for two videos
+  assert.equal((await blocker(ctx(), t2)).status, "escalated");
+  const t3 = await task("2034-W23", ["2034-w23-01"], [["מים"]]);
+  const written = `${words(10)}, ${words(10)}! מים.`;
+  await say(`task:${t3}`, `הנה: ${written}`, [read([{ video: 1, lines: `${words(20)} מים` }])]);   // the writer dropped the punctuation
+  assert.equal(JSON.parse((await proposals(t3))[0].value)[0].text, written);   // offered as they wrote it
+});
+
+test("a thanks or an OK: nothing happens, the task stays theirs", async () => {
+  const t = await task("2034-W24", ["2034-w24-01"], [["עץ"]]);
+  const r = await say(`task:${t}`, "תודה!", [{ text: JSON.stringify({ nothing: true, unclear: false, videos: [] }) }]);
+  assert.equal(r.status, 303);
+  assert.equal((await blocker(ctx(), t)).status, "open");
+  assert.doesNotMatch(await view(`/rosa/needs/${t}`), /I passed this to the Tachyon team/);
+});
+
+test("a confirm after the videos got their lines another way: nothing changed, and it says so", async () => {
+  const t = await task("2034-W25", ["2034-w25-01"], [["ירח"]]);
+  const l = fits(["ירח"]);
+  await say(`task:${t}`, l, [read([{ video: 1, lines: l }])]);
+  const id = (await env.DB.prepare("SELECT id FROM proposals WHERE blocker_id = ?").bind(t).first()).id;
+  await env.DB.prepare("UPDATE blocker_videos SET resolved_at = ? WHERE blocker_id = ?").bind(Date.now(), t).run();   // answered in the form meanwhile
+  await send(`/rosa/needs/${t}/apply`, { form: { proposal: id, do: "use", key: "late-1", back: `/rosa/needs/${t}` } });
+  assert.equal((await proposals(t))[0].status, "dismissed");
+  assert.match(await view(`/rosa/needs/${t}`), /Those videos have their lines already: nothing was changed\./);
+});
+
+test("the writer too slow or unreachable: nothing is decided", async () => {
+  const t = await task("2034-W26", ["2034-w26-01"], [["כוכב"]]);
+  const req = new Request("http://x", { method: "POST", body: (() => { const f = new FormData(); f.append("target", `task:${t}`); f.append("body", fits(["כוכב"])); f.append("back", `/rosa/needs/${t}`); return f; })() });
+  const body = new Uint8Array(await req.arrayBuffer());
+  const r = new Request("http://t/rosa/thread", { method: "POST", headers: { "Content-Type": req.headers.get("Content-Type"), "Content-Length": String(body.length) }, body });
+  const user = await env.DB.prepare("SELECT * FROM users WHERE id = 1").first();
+  const res = await pages(r, { ...env, GEMINI_API_KEY: "k" }, { waitUntil() {} }, user, new URL(r.url), Date.now(), async () => { throw new DOMException("timed out", "TimeoutError"); });
+  assert.equal(res.status, 303);
+  assert.equal((await blocker(ctx(), t)).status, "open");
+  assert.deepEqual(await proposals(t), []);
+});

@@ -16,15 +16,22 @@ import { system } from "./threads.ts";
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 export type Ask = (model: string, parts: Part[]) => Promise<{ status: number; text: string }>;
 const MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest"]; // as src/lines.ts: the second when the first is out of quota
+const CALL_MS = 12_000; // one call's limit: the member's message waits on it
 
 /** Gemini's generateContent, with any parts (a voice note inline); `fetcher` for the tests. */
 export function geminiParts(key: string, fetcher: Fetcher = fetch): Ask {
   return async (model, parts) => {
-    const r = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ role: "user", parts }] }),
-    });
+    let r: Response;
+    try {
+      r = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ role: "user", parts }] }),
+        signal: AbortSignal.timeout(CALL_MS),
+      });
+    } catch {
+      return { status: 504, text: "" }; // too slow, or no network: the next model, then nothing decided
+    }
     if (!r.ok) return { status: r.status, text: "" };
     const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     return { status: 200, text: (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim() };
@@ -55,18 +62,20 @@ export async function hear(bytes: Uint8Array, type: string, ask: Ask): Promise<s
   return text ? text.replace(/\s+/g, " ").trim() : null;
 }
 
-/** The words of a text, for comparing: letters and digits only, in order. */
-const tokens = (t: string): string[] => t.toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+const norm = (w: string): string => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-/** True when every word of `lines` is said, in order, in `said`: the member's own words, never new ones. */
-function theirs(lines: string, said: string): boolean {
-  const s = tokens(said);
-  let i = 0;
-  for (const w of tokens(lines)) {
-    while (i < s.length && s[i] !== w) i++;
-    if (i++ >= s.length) return false;
+/** The lines exactly as the member wrote them: `lines` must be one unbroken run of the words they
+    said (nothing added, changed, dropped or joined from elsewhere), and the run is taken from what
+    they said, as they wrote it. null when it is not. */
+export function theirs(lines: string, said: string): string | null {
+  const raw = said.split(/\s+/).filter((w) => norm(w));
+  const s = raw.map(norm);
+  const want = lines.split(/\s+/).map(norm).filter(Boolean);
+  if (!want.length) return null;
+  for (let i = 0; i + want.length <= s.length; i++) {
+    if (want.every((w, k) => s[i + k] === w)) return raw.slice(i, i + want.length).join(" ");
   }
-  return true;
+  return null;
 }
 
 export interface Reading {
@@ -76,9 +85,10 @@ export interface Reading {
 
 const titleOf = (v: BlockerVideo, i: number): string => (typeof v.need.title === "string" && v.need.title ? v.need.title : `Video ${i + 1}`);
 
-/** Which of the task's open videos the member's words are for: "unclear" when it can't be told (a
-    person reads it), null when the writer could not be reached (nothing is decided). */
-export async function read(b: Blocker, said: string, ask: Ask): Promise<Reading | "unclear" | null> {
+/** Which of the task's open videos the member's words are for: "unclear" when it can't be told or
+    they asked something (a person reads it), "nothing" for a thanks or an OK, null when the writer
+    could not be reached (nothing is decided). */
+export async function read(b: Blocker, said: string, ask: Ask): Promise<Reading | "unclear" | "nothing" | null> {
   const open = b.videos.filter((v) => v.resolved_at == null);
   if (!open.length) return null;
   const list = open.map((v, i) => {
@@ -92,26 +102,30 @@ export async function read(b: Blocker, said: string, ask: Ask): Promise<Reading 
     list,
     `Their message:\n${said}`,
     "Find the lines they wrote for each video. Copy them exactly as written: never change, add, fix or translate a word. Leave out a video they wrote nothing for.",
-    `If you can't tell which lines go to which video, or the message is not lines for these videos, set "unclear" to true.`,
-    `Answer with JSON only: {"unclear": false, "videos": [{"video": 1, "lines": "..."}]}`,
+    `If the message is only a thanks, an OK or a greeting, with no question and no lines, set "nothing" to true.`,
+    `If you can't tell which lines go to which video, or the message asks something or is not lines for these videos, set "unclear" to true.`,
+    `Answer with JSON only: {"nothing": false, "unclear": false, "videos": [{"video": 1, "lines": "..."}]}`,
   ].join("\n\n") }]);
   if (!text) return null;
-  let j: { unclear?: unknown; videos?: unknown };
+  let j: { nothing?: unknown; unclear?: unknown; videos?: unknown };
   try {
     j = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? "");
   } catch {
     return "unclear";
   }
+  if (j.nothing === true && j.unclear !== true && (!Array.isArray(j.videos) || !j.videos.length)) return "nothing";
   if (j.unclear !== false || !Array.isArray(j.videos) || !j.videos.length) return "unclear";
   const out: Reading = { values: [], problems: [] };
   const seen = new Set<number>();
+  const texts = new Set<string>();
   for (const x of j.videos as { video?: unknown; lines?: unknown }[]) {
     const n = Number(x.video);
     if (!Number.isInteger(n) || n < 1 || n > open.length || seen.has(n) || typeof x.lines !== "string" || !x.lines.trim()) return "unclear";
-    if (!theirs(x.lines, said)) return "unclear"; // not their words: a person reads it
+    const lines = theirs(x.lines, said);
+    if (!lines || texts.has(lines)) return "unclear"; // not their words as they wrote them, or one text for two videos: a person reads it
     seen.add(n);
+    texts.add(lines);
     const v = open[n - 1]!;
-    const lines = x.lines.replace(/\s+/g, " ").trim();
     const bad = check(lines, rulesOf(v));
     if (bad.length) out.problems.push({ title: titleOf(v, n - 1), problems: bad });
     else out.values.push({ slot_id: v.slot_id, title: titleOf(v, n - 1), text: lines });
@@ -136,7 +150,7 @@ export async function understand(c: Ctx, target: string, message: number, body: 
     const said = [body.trim(), voice ?? ""].filter(Boolean).join("\n");
     if (!said) return; // an image, or a voice note that could not be heard: a person reads it
     const r = await read(b, said, ask);
-    if (!r) return; // the writer could not be reached: the message stands, the team sees it in the conversation
+    if (!r || r === "nothing") return; // the writer could not be reached, or a thanks: the message stands in the conversation
     if (r === "unclear") {
       if (b.status === "open") {
         await move(c, b.id, "escalated", "system", { why: "a message Tachyon could not read", message });
@@ -145,7 +159,7 @@ export async function understand(c: Ctx, target: string, message: number, body: 
       return;
     }
     if (r.values.length) {
-      await c.env.DB.prepare("INSERT INTO proposals (client, blocker_id, message_id, heard, value, status, at) VALUES (?, ?, ?, ?, ?, 'pending', ?)")
+      await c.env.DB.prepare("INSERT OR IGNORE INTO proposals (client, blocker_id, message_id, heard, value, status, at) VALUES (?, ?, ?, ?, ?, 'pending', ?)")
         .bind(c.client, b.id, message, voice, JSON.stringify(r.values), c.now).run();
     }
     if (r.problems.length) {

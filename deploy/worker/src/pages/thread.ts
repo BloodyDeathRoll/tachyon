@@ -51,9 +51,9 @@ export async function postThread(p: Page, form: FormData, fetcher: Fetcher = fet
   if (file && "error" in file) throw new HttpError(400, "file", file.error);
   const actor = await actorOf(p);
   const body = String(form.get("body") ?? "");
-  const id = await say({ ...p.c, env: p.env }, target, actor, body, file);
-  // the member's own words on a spoken-lines task: read, and offered back to confirm (src/understand.ts)
-  if (actor === "member" && id && p.env.GEMINI_API_KEY) await understand(p.c, target, id, body, file, geminiParts(p.env.GEMINI_API_KEY, fetcher));
+  const sent = await say({ ...p.c, env: p.env }, target, actor, body, file);
+  // the member's own words on a spoken-lines task: read once, and offered back to confirm (src/understand.ts)
+  if (actor === "member" && sent.fresh && p.env.GEMINI_API_KEY) await understand(p.c, target, sent.id, body, file, geminiParts(p.env.GEMINI_API_KEY, fetcher));
   const back = String(form.get("back") ?? "");
   const home = path(p.client.id);
   return redirect(`${back === `${home}` || back.startsWith(`${home}/`) ? back : home}#thread`);   // only back into this client's pages

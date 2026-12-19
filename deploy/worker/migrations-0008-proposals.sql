@@ -12,4 +12,5 @@ CREATE TABLE IF NOT EXISTS proposals (         -- what Tachyon read in a member'
   status     TEXT NOT NULL DEFAULT 'pending',   -- pending | applied | dismissed
   at         INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS proposals_of ON proposals(client, message_id);
+-- one reading per message
+CREATE UNIQUE INDEX IF NOT EXISTS proposals_once ON proposals(client, message_id);
